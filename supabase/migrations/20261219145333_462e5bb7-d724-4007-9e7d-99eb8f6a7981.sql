@@ -1,0 +1,1 @@
+DROP POLICY IF EXISTS "Enable insert for authenticated users only" ON public.profiles;
