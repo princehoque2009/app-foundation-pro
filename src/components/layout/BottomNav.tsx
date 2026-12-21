@@ -85,7 +85,7 @@ export const BottomNav = memo(({ forceCollapsed = false, dimmed = false }: Botto
           {isActive && (
             <motion.span
               layoutId="bottomNavPill"
-              className="absolute inset-0 rounded-full bg-primary/[0.10] border border-primary/15 shadow-[inset_0_1px_0_hsl(var(--primary)/0.1)]"
+              className="absolute inset-0 rounded-full bg-primary/[0.16] border border-primary/25 shadow-[0_2px_10px_hsl(var(--primary)/0.12),inset_0_1px_0_hsl(var(--primary)/0.16)]"
               transition={reduced ? { duration: 0.15 } : SPRING}
             />
           )}
@@ -94,7 +94,7 @@ export const BottomNav = memo(({ forceCollapsed = false, dimmed = false }: Botto
               className={cn(
                 "relative transition-all duration-200",
                 collapsed ? "h-[22px] w-[22px]" : "h-[22px] w-[22px]",
-                isActive ? "text-primary" : "text-muted-foreground/80"
+                isActive ? "text-primary" : "text-muted-foreground"
               )}
               strokeWidth={isActive ? 2.25 : 1.7}
             />
@@ -107,7 +107,7 @@ export const BottomNav = memo(({ forceCollapsed = false, dimmed = false }: Botto
             <span
               className={cn(
                 "relative text-[10.5px] font-medium tracking-[0.15px] transition-colors duration-200",
-                isActive ? "text-primary font-semibold" : "text-muted-foreground/70"
+                isActive ? "text-primary font-semibold" : "text-muted-foreground"
               )}
             >
               {item.label}
@@ -128,7 +128,7 @@ export const BottomNav = memo(({ forceCollapsed = false, dimmed = false }: Botto
           layout
           transition={spring}
           animate={{ opacity: dimmed ? 0.5 : 1, y: dimmed ? 4 : 0 }}
-          className="lg-glass lg-sheen lg-pill pointer-events-auto mx-auto flex w-fit items-center gap-1.5 px-2.5 py-2 border border-white/40 dark:border-white/10 shadow-[0_20px_60px_-20px_rgba(0,0,0,0.3),0_8px_24px_-12px_rgba(0,0,0,0.15)] backdrop-blur-[32px]"
+          className="liquid-glass-pill lg-sheen pointer-events-auto mx-auto flex w-fit items-center gap-1.5 px-2.5 py-2"
         >
           <AnimatePresence initial={false} mode="popLayout">
             {leading.map(renderItem)}

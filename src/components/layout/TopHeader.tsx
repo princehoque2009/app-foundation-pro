@@ -25,10 +25,10 @@ const IconLink = ({
   active?: boolean;
 }) => {
   const cls = cn(
-    "relative flex items-center justify-center h-8 w-8 sm:h-10 sm:w-10 rounded-full lg-press lg-focus transition-all duration-200 shrink-0",
+    "liquid-icon-button relative h-11 w-11 lg-press lg-focus transition-all duration-200",
     active 
-      ? "text-primary bg-primary/12 ring-1 ring-primary/20" 
-      : "text-muted-foreground hover:text-foreground hover:bg-muted/80 active:bg-muted"
+      ? "text-primary bg-primary/12 border-primary/30"
+      : "text-foreground hover:text-primary"
   );
   const badge = count > 0 && (
     <span className="absolute -top-0.5 -right-0.5 min-w-[16px] sm:min-w-[18px] h-[16px] sm:h-[18px] px-0.5 sm:px-1 rounded-full bg-primary text-primary-foreground text-[9px] sm:text-[10px] font-bold flex items-center justify-center ring-2 ring-background shadow-sm animate-bounce-in">
@@ -37,7 +37,7 @@ const IconLink = ({
   );
   if (to) {
     return (
-      <Link to={to} aria-label={label} className={cls}>
+      <Link to={to} aria-label={label} aria-current={active ? "page" : undefined} className={cls}>
         {children}
         {badge}
       </Link>
@@ -67,12 +67,12 @@ export const TopHeader = memo(() => {
   }, [conversations]);
 
   return (
-    <header className="sticky top-0 z-40 pt-3 pb-2 px-2 sm:px-3 w-full overflow-hidden">
+    <header data-liquid-floating="true" className="sticky top-0 z-40 pt-3 pb-2 px-2 sm:px-3 w-full overflow-hidden">
       <motion.div
         layout
         transition={spring}
         className={cn(
-          "lg-glass lg-sheen lg-pill mx-auto flex w-full max-w-[720px] items-center justify-between gap-1.5 sm:gap-3 pl-2.5 pr-1.5 sm:pl-3.5 sm:pr-2 border border-border/70 shadow-[0_2px_6px_hsl(20_12%_10%/0.07),0_8px_24px_hsl(355_20%_50%/0.08),0_0_0_1px_hsl(28_22%_84%/0.75),inset_0_1px_0_hsl(0_0%_100%/0.9)] overflow-hidden box-border",
+          "liquid-glass-pill lg-sheen mx-auto flex w-full max-w-[720px] items-center justify-between gap-1.5 sm:gap-3 pl-2.5 pr-1.5 sm:pl-3.5 sm:pr-2 overflow-hidden box-border",
           collapsed ? "h-[48px]" : "h-[52px] sm:h-[56px]",
           "dark:border-white/10 dark:shadow-[0_8px_32px_-12px_rgba(0,0,0,0.12),0_2px_8px_-2px_rgba(0,0,0,0.06)]"
         )}
@@ -83,7 +83,7 @@ export const TopHeader = memo(() => {
             <button
               onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/"))}
               aria-label="Back"
-              className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full text-foreground hover:bg-muted/80 lg-press lg-focus transition-colors"
+              className="liquid-icon-button h-11 w-11 shrink-0 lg-press lg-focus"
             >
               <ArrowLeft className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" strokeWidth={2} />
             </button>
