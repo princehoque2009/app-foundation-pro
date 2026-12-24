@@ -1,4 +1,4 @@
-import { House, Clapperboard, Plus, Orbit } from "lucide-react";
+import { House, CirclePlay, Plus, UsersRound } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTranslation } from "react-i18next";
@@ -20,7 +20,7 @@ const ProfileAvatar = memo(
       <span
         className={cn(
           "relative inline-flex items-center justify-center rounded-full overflow-hidden bg-muted transition-all duration-200",
-          active ? "ring-2 ring-primary ring-offset-1 ring-offset-background shadow-sm" : "ring-1 ring-border/60"
+          "border-0 shadow-none",
         )}
         style={{ width: size, height: size }}
       >
@@ -51,8 +51,8 @@ export const BottomNav = memo(({ forceCollapsed = false, dimmed = false }: Botto
 
   const items = [
     { key: "home", icon: House, label: t("nav.home"), path: "/", persist: true },
-    { key: "reels", icon: Clapperboard, label: t("nav.reels"), path: "/reels", persist: false },
-    { key: "circles", icon: Orbit, label: t("nav.circles"), path: "/circles", persist: false },
+    { key: "reels", icon: CirclePlay, label: t("nav.reels"), path: "/reels", persist: false },
+    { key: "circles", icon: UsersRound, label: t("nav.circles"), path: "/circles", persist: false },
     { key: "profile", icon: null, label: t("nav.profile"), path: "/profile", persist: true },
   ];
 
@@ -77,37 +77,37 @@ export const BottomNav = memo(({ forceCollapsed = false, dimmed = false }: Botto
           to={item.path}
           aria-current={isActive ? "page" : undefined}
           aria-label={item.label}
+          data-nav-item={item.key}
+          data-active={isActive ? "true" : "false"}
           className={cn(
-            "relative flex flex-col items-center justify-center gap-1 lg-press lg-focus rounded-full transition-all",
-            collapsed ? "h-11 w-[52px]" : "h-[54px] w-[64px]"
+            "bottom-nav-item relative flex flex-col items-center justify-center gap-0.5 rounded-full lg-press lg-focus transition-all",
+            collapsed ? "h-11 w-[52px]" : "h-[58px] w-[64px]"
           )}
         >
           {isActive && (
             <motion.span
               layoutId="bottomNavPill"
-              className="absolute inset-0 rounded-full bg-primary/[0.16] border border-primary/25 shadow-[0_2px_10px_hsl(var(--primary)/0.12),inset_0_1px_0_hsl(var(--primary)/0.16)]"
+              className="bottom-nav-active-pill absolute left-1/2 top-1 h-8 w-8 -translate-x-1/2 rounded-full"
               transition={reduced ? { duration: 0.15 } : SPRING}
             />
           )}
           {Icon ? (
-            <Icon
-              className={cn(
-                "relative transition-all duration-200",
-                collapsed ? "h-[22px] w-[22px]" : "h-[22px] w-[22px]",
-                isActive ? "text-primary" : "text-muted-foreground"
-              )}
-              strokeWidth={isActive ? 2.25 : 1.7}
-            />
+            <span className="bottom-nav-icon-well relative z-10 flex h-8 w-8 items-center justify-center rounded-full transition-all duration-200">
+              <Icon
+                className={cn("bottom-nav-icon h-[21px] w-[21px] transition-all duration-200", isActive ? "is-active" : "")}
+                strokeWidth={isActive ? 2.3 : 1.9}
+              />
+            </span>
           ) : (
-            <span className="relative">
+            <span className="bottom-nav-avatar relative z-10 flex h-8 w-8 items-center justify-center rounded-full">
               <ProfileAvatar size={collapsed ? 30 : 26} active={isActive} />
             </span>
           )}
           {!collapsed && (
             <span
               className={cn(
-                "relative text-[10.5px] font-medium tracking-[0.15px] transition-colors duration-200",
-                isActive ? "text-primary font-semibold" : "text-muted-foreground"
+                "bottom-nav-label relative z-10 text-[10.5px] font-medium tracking-[0.15px] transition-colors duration-200",
+                isActive ? "is-active font-semibold" : ""
               )}
             >
               {item.label}
@@ -120,15 +120,17 @@ export const BottomNav = memo(({ forceCollapsed = false, dimmed = false }: Botto
 
   return (
     <nav
+      aria-label="Primary navigation"
+      data-testid="bottom-navigation"
       className="fixed bottom-0 left-0 right-0 z-50 safe-area-bottom pointer-events-none"
-      style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}
+      style={{ paddingBottom: "max(18px, env(safe-area-inset-bottom))" }}
     >
       <div className="mx-auto max-w-screen-sm px-4">
         <motion.div
           layout
           transition={spring}
           animate={{ opacity: dimmed ? 0.5 : 1, y: dimmed ? 4 : 0 }}
-          className="liquid-glass-pill lg-sheen pointer-events-auto mx-auto flex w-fit items-center gap-1.5 px-2.5 py-2"
+          className="bottom-nav-glass liquid-glass-pill lg-sheen pointer-events-auto mx-auto flex w-fit items-center gap-1.5 px-2.5 py-2"
         >
           <AnimatePresence initial={false} mode="popLayout">
             {leading.map(renderItem)}

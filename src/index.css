@@ -1716,15 +1716,17 @@
 /* Permanent Liquid Glass system — shared by app surfaces in both themes. */
 @layer base {
   :root {
-    --liquid-glass-surface: 0 0% 100% / 0.38;
-    --liquid-glass-border: 0 0% 100% / 0.7;
-    --liquid-glass-active: 0 0% 100% / 0.72;
-    --liquid-glass-hover: 0 0% 100% / 0.58;
-    --liquid-glass-shadow: 0 8px 32px hsl(20 12% 10% / 0.12), inset 0 1px 1px hsl(0 0% 100% / 0.45);
+    --liquid-glass-surface: 0 0% 100% / 0.58;
+    --liquid-glass-card-surface: 0 0% 100% / 0.52;
+    --liquid-glass-border: 0 0% 100% / 0.88;
+    --liquid-glass-active: 0 0% 100% / 0.82;
+    --liquid-glass-hover: 0 0% 100% / 0.72;
+    --liquid-glass-shadow: 0 8px 32px hsl(20 12% 10% / 0.14), 0 2px 8px hsl(355 45% 55% / 0.06), inset 0 1px 1px hsl(0 0% 100% / 0.72);
   }
 
   .dark {
     --liquid-glass-surface: 0 0% 9% / 0.48;
+    --liquid-glass-card-surface: 0 0% 9% / 0.5;
     --liquid-glass-border: 0 0% 100% / 0.16;
     --liquid-glass-active: 0 0% 100% / 0.2;
     --liquid-glass-hover: 0 0% 100% / 0.14;
@@ -1744,6 +1746,15 @@
   }
 
   .liquid-glass { border-radius: 28px; }
+  .liquid-glass-panel {
+    border: 1px solid hsl(var(--liquid-glass-border));
+    border-radius: 28px;
+    background-color: hsl(var(--liquid-glass-card-surface));
+    background-image: linear-gradient(145deg, hsl(0 0% 100% / 0.2), transparent 55%, hsl(var(--primary) / 0.035));
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    backdrop-filter: blur(26px) saturate(180%);
+    box-shadow: var(--liquid-glass-shadow);
+  }
   .liquid-glass-pill {
     border-radius: 9999px;
     box-shadow: var(--liquid-glass-shadow), inset 0 1px 0.5px hsl(0 0% 100% / 0.6);
@@ -1758,6 +1769,71 @@
   }
   .liquid-glass-interactive:hover { filter: brightness(1.035); }
   .liquid-glass-interactive:active { transform: scale(0.95); }
+
+  /* Bottom navigation: floating lens, clear icon wells, and stronger light-mode contrast. */
+  .bottom-nav-glass {
+    position: relative;
+    isolation: isolate;
+    border: 1px solid hsl(0 0% 100% / 0.92);
+    background-color: hsl(0 0% 100% / 0.68);
+    background-image: linear-gradient(145deg, hsl(0 0% 100% / 0.48), hsl(0 0% 100% / 0.14) 58%, hsl(var(--primary) / 0.06));
+    -webkit-backdrop-filter: blur(32px) saturate(190%);
+    backdrop-filter: blur(32px) saturate(190%);
+    box-shadow: 0 14px 38px hsl(20 18% 12% / 0.16), 0 3px 12px hsl(355 45% 55% / 0.1), inset 0 1px 0 hsl(0 0% 100% / 0.92), inset 0 -1px 0 hsl(0 0% 100% / 0.3);
+  }
+  .bottom-nav-item { color: hsl(var(--foreground) / 0.76); }
+  .bottom-nav-icon-well { color: hsl(var(--foreground) / 0.82); }
+  .bottom-nav-icon.is-active { color: hsl(var(--primary)); }
+  .bottom-nav-active-pill {
+    background: linear-gradient(150deg, hsl(0 0% 100% / 0.94), hsl(355 100% 97% / 0.82));
+    border: 1px solid hsl(0 0% 100% / 0.96);
+    box-shadow: 0 3px 12px hsl(20 18% 12% / 0.11), inset 0 1px 0 hsl(0 0% 100% / 0.98), inset 0 -1px 0 hsl(var(--primary) / 0.08);
+  }
+  .bottom-nav-label { color: hsl(var(--foreground) / 0.68); }
+  .bottom-nav-label.is-active { color: hsl(var(--foreground)); }
+  .dark .bottom-nav-glass {
+    border-color: hsl(0 0% 100% / 0.19);
+    background-color: hsl(0 0% 8% / 0.72);
+    background-image: linear-gradient(145deg, hsl(0 0% 100% / 0.14), hsl(0 0% 100% / 0.035) 58%, hsl(var(--primary) / 0.08));
+    box-shadow: 0 16px 42px hsl(0 0% 0% / 0.48), inset 0 1px 0 hsl(0 0% 100% / 0.18), inset 0 -1px 0 hsl(0 0% 100% / 0.04);
+  }
+  .dark .bottom-nav-item,
+  .dark .bottom-nav-icon-well { color: hsl(var(--foreground) / 0.82); }
+  .dark .bottom-nav-active-pill {
+    background: linear-gradient(150deg, hsl(0 0% 100% / 0.2), hsl(0 0% 100% / 0.1));
+    border-color: hsl(0 0% 100% / 0.16);
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.2), 0 4px 14px hsl(0 0% 0% / 0.24);
+  }
+  .dark .bottom-nav-label { color: hsl(var(--foreground) / 0.7); }
+  .dark .bottom-nav-label.is-active { color: hsl(var(--foreground)); }
+
+  /* Give hand-built cards the same light-catching material as shared Card surfaces. */
+  :where(div, section, article, aside)[class*="bg-card"][class*="rounded-"]:not([data-glass="solid"]) {
+    border: 1px solid hsl(var(--liquid-glass-border));
+    background-color: hsl(var(--liquid-glass-card-surface));
+    background-image: linear-gradient(145deg, hsl(0 0% 100% / 0.18), transparent 58%, hsl(var(--primary) / 0.03));
+    -webkit-backdrop-filter: blur(24px) saturate(175%);
+    backdrop-filter: blur(24px) saturate(175%);
+    box-shadow: var(--liquid-glass-shadow);
+  }
+  .dark :where(div, section, article, aside)[class*="bg-card"][class*="rounded-"]:not([data-glass="solid"]) {
+    background-image: linear-gradient(145deg, hsl(0 0% 100% / 0.08), transparent 58%, hsl(var(--primary) / 0.04));
+  }
+
+  /* Native fields used by older screens inherit the same frosted glass as shared Inputs. */
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea):not([data-glass="off"]) {
+    color: hsl(var(--foreground));
+    border-color: hsl(var(--liquid-glass-border));
+    background-color: hsl(var(--liquid-glass-surface));
+    -webkit-backdrop-filter: blur(20px) saturate(165%);
+    backdrop-filter: blur(20px) saturate(165%);
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.52);
+  }
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea):not([data-glass="off"]):focus {
+    border-color: hsl(var(--primary) / 0.55);
+    outline: none;
+    box-shadow: 0 0 0 3px hsl(var(--primary) / 0.11), inset 0 1px 0 hsl(0 0% 100% / 0.55);
+  }
 
   .liquid-icon-button {
     display: inline-flex;
@@ -1822,9 +1898,9 @@
 
   .page-bg {
     background-image:
-      radial-gradient(ellipse at 12% 5%, hsl(var(--primary) / 0.09), transparent 42%),
-      radial-gradient(ellipse at 92% 38%, hsl(28 100% 68% / 0.08), transparent 40%),
-      radial-gradient(ellipse at 44% 100%, hsl(var(--primary) / 0.055), transparent 48%);
+      radial-gradient(ellipse at 12% 5%, hsl(var(--primary) / 0.13), transparent 42%),
+      radial-gradient(ellipse at 92% 38%, hsl(28 100% 68% / 0.11), transparent 40%),
+      radial-gradient(ellipse at 44% 100%, hsl(var(--primary) / 0.075), transparent 48%);
     background-attachment: fixed;
   }
 
