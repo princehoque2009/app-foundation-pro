@@ -1716,21 +1716,21 @@
 /* Permanent Liquid Glass system — shared by app surfaces in both themes. */
 @layer base {
   :root {
-    --liquid-glass-surface: 0 0% 100% / 0.58;
-    --liquid-glass-card-surface: 0 0% 100% / 0.52;
-    --liquid-glass-border: 0 0% 100% / 0.88;
-    --liquid-glass-active: 0 0% 100% / 0.82;
-    --liquid-glass-hover: 0 0% 100% / 0.72;
-    --liquid-glass-shadow: 0 8px 32px hsl(20 12% 10% / 0.14), 0 2px 8px hsl(355 45% 55% / 0.06), inset 0 1px 1px hsl(0 0% 100% / 0.72);
+    --liquid-glass-surface: 0 0% 100% / 0.46;
+    --liquid-glass-card-surface: 0 0% 100% / 0.39;
+    --liquid-glass-border: 0 0% 100% / 0.68;
+    --liquid-glass-active: 0 0% 100% / 0.76;
+    --liquid-glass-hover: 0 0% 100% / 0.62;
+    --liquid-glass-shadow: 0 12px 38px hsl(20 12% 10% / 0.12), 0 2px 8px hsl(355 45% 55% / 0.05), inset 0 1px 1px hsl(0 0% 100% / 0.66);
   }
 
   .dark {
-    --liquid-glass-surface: 0 0% 9% / 0.48;
-    --liquid-glass-card-surface: 0 0% 9% / 0.5;
-    --liquid-glass-border: 0 0% 100% / 0.16;
-    --liquid-glass-active: 0 0% 100% / 0.2;
-    --liquid-glass-hover: 0 0% 100% / 0.14;
-    --liquid-glass-shadow: 0 10px 34px hsl(0 0% 0% / 0.4), inset 0 1px 1px hsl(0 0% 100% / 0.14);
+    --liquid-glass-surface: 0 0% 9% / 0.42;
+    --liquid-glass-card-surface: 0 0% 9% / 0.38;
+    --liquid-glass-border: 0 0% 100% / 0.17;
+    --liquid-glass-active: 0 0% 100% / 0.18;
+    --liquid-glass-hover: 0 0% 100% / 0.12;
+    --liquid-glass-shadow: 0 12px 38px hsl(0 0% 0% / 0.34), inset 0 1px 1px hsl(0 0% 100% / 0.13);
   }
 }
 
@@ -1761,7 +1761,7 @@
   }
 
   .liquid-glass-interactive {
-    transition: transform 200ms ease-out, background-color 200ms ease-out, box-shadow 200ms ease-out, filter 200ms ease-out;
+    transition: transform 280ms cubic-bezier(.22,1,.36,1), background-color 280ms cubic-bezier(.22,1,.36,1), border-color 280ms cubic-bezier(.22,1,.36,1), box-shadow 280ms cubic-bezier(.22,1,.36,1), filter 280ms cubic-bezier(.22,1,.36,1);
     box-shadow: inset 0 1px 0.5px hsl(0 0% 100% / 0.45);
     -webkit-backdrop-filter: blur(18px) saturate(160%);
     backdrop-filter: blur(18px) saturate(160%);
@@ -1774,14 +1774,19 @@
   .bottom-nav-glass {
     position: relative;
     isolation: isolate;
-    border: 1px solid hsl(0 0% 100% / 0.92);
-    background-color: hsl(0 0% 100% / 0.68);
-    background-image: linear-gradient(145deg, hsl(0 0% 100% / 0.48), hsl(0 0% 100% / 0.14) 58%, hsl(var(--primary) / 0.06));
-    -webkit-backdrop-filter: blur(32px) saturate(190%);
-    backdrop-filter: blur(32px) saturate(190%);
-    box-shadow: 0 14px 38px hsl(20 18% 12% / 0.16), 0 3px 12px hsl(355 45% 55% / 0.1), inset 0 1px 0 hsl(0 0% 100% / 0.92), inset 0 -1px 0 hsl(0 0% 100% / 0.3);
+    border: 1px solid hsl(var(--liquid-glass-border));
+    background-color: hsl(0 0% 100% / 0.46);
+    background-image: linear-gradient(145deg, hsl(0 0% 100% / 0.34), hsl(0 0% 100% / 0.08) 58%, hsl(var(--primary) / 0.055));
+    -webkit-backdrop-filter: blur(30px) saturate(190%);
+    backdrop-filter: blur(30px) saturate(190%);
+    box-shadow: 0 14px 38px hsl(20 18% 12% / 0.14), 0 3px 12px hsl(355 45% 55% / 0.08), inset 0 1px 0 hsl(0 0% 100% / 0.72), inset 0 -1px 0 hsl(0 0% 100% / 0.2);
+    transition: background-color 320ms cubic-bezier(.22,1,.36,1), border-color 320ms cubic-bezier(.22,1,.36,1), box-shadow 320ms cubic-bezier(.22,1,.36,1);
   }
-  .bottom-nav-item { color: hsl(var(--foreground) / 0.76); }
+  .bottom-nav-shell { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .bottom-nav-slot { flex: 0 0 48px; }
+  .bottom-nav-item { color: hsl(var(--foreground) / 0.76); transition: color 280ms cubic-bezier(.22,1,.36,1), transform 280ms cubic-bezier(.22,1,.36,1); }
+  .bottom-nav-item:hover { transform: translateY(-1px); }
+  .bottom-nav-item:active { transform: scale(.96); }
   .bottom-nav-icon-well { color: hsl(var(--foreground) / 0.82); }
   .bottom-nav-icon.is-active { color: hsl(var(--primary)); }
   .bottom-nav-active-pill {
@@ -1793,8 +1798,8 @@
   .bottom-nav-label.is-active { color: hsl(var(--foreground)); }
   .dark .bottom-nav-glass {
     border-color: hsl(0 0% 100% / 0.19);
-    background-color: hsl(0 0% 8% / 0.72);
-    background-image: linear-gradient(145deg, hsl(0 0% 100% / 0.14), hsl(0 0% 100% / 0.035) 58%, hsl(var(--primary) / 0.08));
+    background-color: hsl(0 0% 8% / 0.52);
+    background-image: linear-gradient(145deg, hsl(0 0% 100% / 0.13), hsl(0 0% 100% / 0.025) 58%, hsl(var(--primary) / 0.08));
     box-shadow: 0 16px 42px hsl(0 0% 0% / 0.48), inset 0 1px 0 hsl(0 0% 100% / 0.18), inset 0 -1px 0 hsl(0 0% 100% / 0.04);
   }
   .dark .bottom-nav-item,
@@ -1806,6 +1811,20 @@
   }
   .dark .bottom-nav-label { color: hsl(var(--foreground) / 0.7); }
   .dark .bottom-nav-label.is-active { color: hsl(var(--foreground)); }
+
+  /* Older surfaces use these aliases; keep them genuinely translucent too. */
+  .lg-surface,
+  .lg-bar,
+  .lg-glass,
+  .lg-sheet,
+  .liquid-glass,
+  .liquid-glass-pill { background-color: hsl(var(--liquid-glass-surface)); }
+  .lg-glass.lg-pill { background-color: hsl(var(--liquid-glass-surface)); }
+
+  @media (min-width: 1024px) {
+    .bottom-nav-shell { padding-bottom: 0; }
+    .bottom-nav-slot { flex: 1 1 0; }
+  }
 
   /* Give hand-built cards the same light-catching material as shared Card surfaces. */
   :where(div, section, article, aside)[class*="bg-card"][class*="rounded-"]:not([data-glass="solid"]) {
@@ -1898,9 +1917,9 @@
 
   .page-bg {
     background-image:
-      radial-gradient(ellipse at 12% 5%, hsl(var(--primary) / 0.13), transparent 42%),
-      radial-gradient(ellipse at 92% 38%, hsl(28 100% 68% / 0.11), transparent 40%),
-      radial-gradient(ellipse at 44% 100%, hsl(var(--primary) / 0.075), transparent 48%);
+      radial-gradient(ellipse at 12% 5%, hsl(var(--primary) / 0.15), transparent 42%),
+      radial-gradient(ellipse at 92% 38%, hsl(28 100% 68% / 0.13), transparent 40%),
+      radial-gradient(ellipse at 44% 100%, hsl(var(--primary) / 0.09), transparent 48%);
     background-attachment: fixed;
   }
 

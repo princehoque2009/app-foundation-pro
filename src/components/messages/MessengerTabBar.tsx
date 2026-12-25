@@ -24,10 +24,10 @@ export const MessengerTabBar = memo(({ active, onChange, unreadCount = 0 }: Mess
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none px-4"
+      className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none px-3"
       style={{ paddingBottom: "max(14px, env(safe-area-inset-bottom))" }}
     >
-      <div className="lg-glass lg-sheen lg-pill pointer-events-auto mx-auto flex w-full max-w-[380px] items-center justify-between gap-1 px-2.5 py-2">
+      <div className="liquid-glass-pill messenger-tab-glass lg-sheen pointer-events-auto mx-auto flex w-full max-w-[316px] items-center justify-between gap-0.5 px-1.5 py-1.5">
         {TABS.map(({ key, label, icon: Icon }) => {
           const isActive = active === key;
           return (
@@ -37,12 +37,12 @@ export const MessengerTabBar = memo(({ active, onChange, unreadCount = 0 }: Mess
               aria-current={isActive ? "page" : undefined}
               aria-label={label}
               className={cn(
-                "relative flex flex-1 flex-col items-center justify-center gap-1 rounded-full py-1.5 lg-press lg-focus",
+                "relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-1 lg-press lg-focus transition-transform duration-300",
                 isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
               )}
             >
               {isActive && (
-                <motion.span
+                  <motion.span
                   layoutId="messengerTabPill"
                   className="absolute inset-0 rounded-full bg-primary/10"
                   transition={reduced ? { duration: 0.15 } : SPRING}
