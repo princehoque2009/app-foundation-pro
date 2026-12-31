@@ -14,28 +14,66 @@ import java.util.concurrent.atomic.AtomicLong;
 final class HybridBridge {
  private final Activity activity; private final WebView web; private final SupabaseApi api; private final NativePushController push;
  private final ExecutorService worker=Executors.newSingleThreadExecutor(); private final Handler ui=new Handler(Looper.getMainLooper());
- private final AtomicLong revision=new AtomicLong(); private WebMessagePort port; private volatile long pageEpoch; private boolean closed,received;
+ private final AtomicLong revision=new AtomicLong(); private WebMessagePort port; private volatile long pageEpoch; private boolean closed,received,polling; private int offers;
+ private final java.util.ArrayList<WebMessagePort> pendingPorts=new java.util.ArrayList<>();
  private volatile String verifiedUser=""; private volatile long verifiedAt;
  interface Ready{void received();}
- private final Ready ready;
- HybridBridge(Activity a,WebView w,SupabaseApi api,NativePushController push,Ready ready){activity=a;web=w;this.api=api;this.push=push;this.ready=ready;}
- void invalidate(){pageEpoch++;received=false;verifiedUser="";if(port!=null){try{port.close();}catch(Exception ignored){}port=null;}ui.removeCallbacksAndMessages(null);}
+ private final Ready ready; private final Runnable startupReady;
+ HybridBridge(Activity a,WebView w,SupabaseApi api,NativePushController push,Ready ready,Runnable startupReady){activity=a;web=w;this.api=api;this.push=push;this.ready=ready;this.startupReady=startupReady;}
+ void invalidate(){pageEpoch++;received=false;polling=false;offers=0;verifiedUser="";if(port!=null){closePort(port);port=null;}for(WebMessagePort candidate:pendingPorts)closePort(candidate);pendingPorts.clear();ui.removeCallbacksAndMessages(null);}
+ private static void closePort(WebMessagePort candidate){try{candidate.close();}catch(Exception ignored){}}
  boolean readyForNavigation(){return received&&port!=null&&current();}
  boolean current(){return !closed&&HybridAssets.local(Uri.parse(web.getUrl()==null?"":web.getUrl()));}
  void connect(){
-  if(closed||!current()||received)return;invalidate();final long epoch=pageEpoch;
-  WebMessagePort[] pair=web.createWebMessageChannel();port=pair[0];WebMessagePort own=port;
-  own.setWebMessageCallback(new WebMessagePort.WebMessageCallback(){@Override public void onMessage(WebMessagePort source,WebMessage message){
-   if(closed||epoch!=pageEpoch||source!=own||!current())return;
-   if(message.getPorts()!=null&&message.getPorts().length>0)return;
-   received=true;String data=message.getData();if(data==null||data.length()>32768)return;
-   try{JSONObject request=new JSONObject(data);String id=request.optString("id");String method=request.optString("method");if(!id.matches("[A-Za-z0-9_-]{1,128}")||!method.matches("[A-Za-z/]{1,48}"))return;JSONObject args=request.optJSONObject("args");if(args==null)args=new JSONObject();JSONObject params=args;
-    worker.execute(()->respond(epoch,own,id,method,params));
-   }catch(Exception ignored){}
-  }});
-  web.postWebMessage(new WebMessage("prangon-native-v1",new WebMessagePort[]{pair[1]}),Uri.parse(HybridAssets.ORIGIN));
-  // onPageFinished can race a lazy module's listener. Retry only until first request.
-  ui.postDelayed(()->{if(!received&&epoch==pageEpoch&&current())connect();},1200);
+  if(closed||!current()||received||polling)return;
+  polling=true;final long epoch=pageEpoch;final long deadline=SystemClock.elapsedRealtime()+16000;
+  pollDocument(epoch,deadline);
+ }
+ private void pollDocument(long epoch,long deadline){
+  if(closed||epoch!=pageEpoch||!current()||received)return;
+  if(SystemClock.elapsedRealtime()>deadline){polling=false;return;}
+  // Read a single readiness flag from the trusted LOCAL document. No secret
+  // or privileged callable interface is injected into the JavaScript world.
+  try{web.evaluateJavascript("Boolean(window.__prangonNativeBridgeReady === true)",value->{
+   if(closed||epoch!=pageEpoch||!current()||received)return;
+   if("true".equals(value)){offer(epoch,deadline);return;}
+   ui.postDelayed(()->pollDocument(epoch,deadline),250);
+  });}catch(RuntimeException e){ui.postDelayed(()->pollDocument(epoch,deadline),350);}
+ }
+ private void offer(long epoch,long deadline){
+  if(closed||epoch!=pageEpoch||!current()||received)return;
+  if(SystemClock.elapsedRealtime()>deadline||offers>=8){polling=false;return;}
+  offers++;
+  WebMessagePort[] pair;
+  try{pair=web.createWebMessageChannel();}catch(RuntimeException e){ui.postDelayed(()->offer(epoch,deadline),500);return;}
+  WebMessagePort own=pair[0];pendingPorts.add(own);
+  try{
+   own.setWebMessageCallback(new WebMessagePort.WebMessageCallback(){@Override public void onMessage(WebMessagePort source,WebMessage message){
+    if(closed||epoch!=pageEpoch||!current())return;
+    if(message.getPorts()!=null&&message.getPorts().length>0)return;
+    String data=message.getData();if(data==null||data.length()>32768)return;
+    try{JSONObject request=new JSONObject(data);String id=request.optString("id");String method=request.optString("method");
+     if(!id.matches("[A-Za-z0-9_-]{1,128}")||!method.matches("[A-Za-z/-]{1,48}"))return;
+     if("bridge/hello".equals(method)){
+      if(!received){if(!pendingPorts.contains(own))return;port=own;received=true;polling=false;for(WebMessagePort candidate:pendingPorts)if(candidate!=own)closePort(candidate);pendingPorts.clear();}
+      if(port!=own)return;
+      // Ack synchronously, not queued behind native network or auth work.
+      own.postMessage(new WebMessage(SupabaseApi.json("id",id,"ok",true,"result",SupabaseApi.json("ready",true)).toString()));return;
+     }
+     if(!received||port!=own)return;
+     if("bridge/ui-ready".equals(method)){
+      startupReady.run();own.postMessage(new WebMessage(SupabaseApi.json("id",id,"ok",true,"result",SupabaseApi.json("ok",true)).toString()));return;
+     }
+     JSONObject args=request.optJSONObject("args");if(args==null)args=new JSONObject();JSONObject params=args;
+     worker.execute(()->respond(epoch,own,id,method,params));
+    }catch(Exception ignored){}
+   }});
+   web.postWebMessage(new WebMessage("prangon-native-v2",new WebMessagePort[]{pair[1]}),Uri.parse(HybridAssets.ORIGIN));
+  }catch(RuntimeException e){pendingPorts.remove(own);closePort(own);closePort(pair[1]);}
+  // Do not revoke earlier offers while JavaScript is still receiving them.
+  // The first valid explicit hello selects the port; delayed hellos cannot
+  // orphan an already-accepted session or mutate another page's state.
+  ui.postDelayed(()->{if(!received&&epoch==pageEpoch&&current())offer(epoch,deadline);},1150);
  }
  private void send(long epoch,WebMessagePort destination,JSONObject payload){ui.post(()->{if(!closed&&epoch==pageEpoch&&destination==port&&current())try{destination.postMessage(new WebMessage(payload.toString()));}catch(Exception ignored){}});}
  private JSONObject sessionResult(boolean refresh,boolean verify)throws Exception{

@@ -62,6 +62,8 @@ public final class NativeActivity extends Activity {
     private ArrayList<String> pendingPickerTypes;
     private boolean pendingPickerMultiple;
     private FrameLayout root;
+    private final android.os.Handler startupHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private View startupPanel; private boolean startupComplete,documentCommitted,rendererGone;
     private SupabaseApi api; private NativePushController push; private HybridBridge bridge;
     private final ExecutorService nativeIo=Executors.newSingleThreadExecutor();
     private String pendingNotification,pendingRecipient; private long lastGesture; private long permissionGesture;
@@ -76,23 +78,53 @@ public final class NativeActivity extends Activity {
         getWindow().setNavigationBarColor(0xfff9f7f6);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|(Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));
         root=new FrameLayout(this);root.setBackgroundColor(0xfff9f7f6);
-        web=new WebView(this);web.setBackgroundColor(0xfff9f7f6);
-        root.addView(web,new FrameLayout.LayoutParams(-1,-1));
         setContentView(root);
+        try{web=new WebView(this);web.setBackgroundColor(0xfff9f7f6);root.addView(web,new FrameLayout.LayoutParams(-1,-1));}
+        catch(RuntimeException|LinkageError unavailable){showStartupFailure("The Android browser engine could not start. Update Android System WebView and try again.","WEBVIEW-START");return;}
         if(Build.VERSION.SDK_INT>=30) root.setOnApplyWindowInsetsListener((view,insets)->{
             android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
             view.setPadding(safe.left,safe.top,safe.right,safe.bottom);
             return WindowInsets.CONSUMED;
         });
-        bridge=new HybridBridge(this,web,api,push,this::openPendingNotification);
+        bridge=new HybridBridge(this,web,api,push,this::openPendingNotification,this::startupReady);
         web.setOnTouchListener((v,event)->{if(event.getActionMasked()==android.view.MotionEvent.ACTION_UP)lastGesture=android.os.SystemClock.elapsedRealtime();return false;});
-        configureWebView();
+        try{configureWebView();}catch(RuntimeException|LinkageError unavailable){showStartupFailure("The Android browser engine could not initialize. Update Android System WebView and try again.","WEBVIEW-INIT");return;}
         if(Build.VERSION.SDK_INT>=33)
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::navigateBack);
         String entry=localRoute(getIntent()==null?null:getIntent().getData());
         // Always start from bundled assets, including cold/offline launches.
-        web.loadUrl(entry==null?LOCAL+"/":entry);
+        armStartup();
+        try{web.loadUrl(entry==null?LOCAL+"/":entry);}catch(RuntimeException unavailable){showStartupFailure("Prangon could not open its bundled interface.","WEBVIEW-LOAD");}
         cleanOldCaptures();
+    }
+
+    private void armStartup(){
+        startupComplete=false;documentCommitted=false;rendererGone=false;startupHandler.removeCallbacksAndMessages(null);
+        if(startupPanel!=null){root.removeView(startupPanel);startupPanel=null;}
+        startupHandler.postDelayed(()->{
+            if(startupComplete||isFinishing()||isDestroyed())return;
+            if(!documentCommitted)showStartupFailure("Prangon could not open its local interface. Update Android System WebView if this keeps happening.","STARTUP-DOCUMENT");
+            else if(bridge==null||!bridge.readyForNavigation())showStartupFailure("Prangon could not connect to its Android services. Try opening it again.","STARTUP-BRIDGE");
+            else showStartupFailure("Prangon could not finish loading. Check your internet connection and try again.","STARTUP-CONNECTION");
+        },25000);
+    }
+    private void startupReady(){
+        if(isFinishing()||isDestroyed()||rendererGone)return;
+        startupComplete=true;startupHandler.removeCallbacksAndMessages(null);
+        if(startupPanel!=null){root.removeView(startupPanel);startupPanel=null;}
+    }
+    private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private void showStartupFailure(String message,String code){
+        if(root==null||isFinishing()||isDestroyed()||startupComplete)return;
+        startupHandler.removeCallbacksAndMessages(null);
+        if(startupPanel!=null)root.removeView(startupPanel);
+        android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(android.widget.LinearLayout.VERTICAL);panel.setGravity(android.view.Gravity.CENTER);panel.setPadding(dp(28),dp(24),dp(28),dp(24));panel.setBackgroundColor(0xfff9f7f6);panel.setClickable(true);
+        android.widget.ImageView logo=new android.widget.ImageView(this);int logoId=getResources().getIdentifier("prangon_wordmark","drawable",getPackageName());if(logoId!=0){logo.setImageResource(logoId);logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);panel.addView(logo,new android.widget.LinearLayout.LayoutParams(dp(128),dp(46)));}
+        android.widget.TextView title=new android.widget.TextView(this);title.setText("Couldn't open Prangon");title.setTextSize(21);title.setTextColor(0xff25201d);title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);title.setGravity(android.view.Gravity.CENTER);android.widget.LinearLayout.LayoutParams titleLp=new android.widget.LinearLayout.LayoutParams(-1,-2);titleLp.topMargin=dp(22);panel.addView(title,titleLp);
+        android.widget.TextView detail=new android.widget.TextView(this);detail.setText(message);detail.setTextSize(15);detail.setTextColor(0xff6b615b);detail.setGravity(android.view.Gravity.CENTER);android.widget.LinearLayout.LayoutParams detailLp=new android.widget.LinearLayout.LayoutParams(-1,-2);detailLp.topMargin=dp(9);panel.addView(detail,detailLp);
+        android.widget.Button retry=new android.widget.Button(this);retry.setText("Try again");retry.setAllCaps(false);retry.setTextColor(0xffffffff);retry.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffed3e53));android.widget.LinearLayout.LayoutParams buttonLp=new android.widget.LinearLayout.LayoutParams(-1,dp(48));buttonLp.topMargin=dp(20);panel.addView(retry,buttonLp);retry.setOnClickListener(v->{retry.setEnabled(false);recreate();});
+        android.widget.TextView diagnostic=new android.widget.TextView(this);diagnostic.setText(code);diagnostic.setTextSize(11);diagnostic.setTextColor(0xff847a73);diagnostic.setGravity(android.view.Gravity.CENTER);android.widget.LinearLayout.LayoutParams diagLp=new android.widget.LinearLayout.LayoutParams(-1,-2);diagLp.topMargin=dp(14);panel.addView(diagnostic,diagLp);
+        startupPanel=panel;root.addView(startupPanel,new FrameLayout.LayoutParams(-1,-1));
     }
 
     private void configureWebView(){
@@ -128,7 +160,7 @@ public final class NativeActivity extends Activity {
             @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap favicon){
                 Uri uri=Uri.parse(url);
                 if(bridge!=null)bridge.invalidate();
-                if(isLocal(uri)){lastLocalUrl=url;return;}
+                if(isLocal(uri)){lastLocalUrl=url;armStartup();return;}
                 // POST navigations and certain renderer redirects may not
                 // invoke shouldOverrideUrlLoading. Never render them in-app.
                 view.stopLoading();
@@ -137,7 +169,14 @@ public final class NativeActivity extends Activity {
                 if("https".equals(uri.getScheme())&&uri.getHost()!=null&&uri.getUserInfo()==null&&recentGesture())openExternal(uri);
                 view.loadUrl(lastLocalUrl);
             }
-            @Override public void onPageFinished(WebView view,String url){if(bridge!=null&&isLocal(Uri.parse(url)))bridge.connect();}
+            @Override public void onPageCommitVisible(WebView view,String url){if(isLocal(Uri.parse(url))){documentCommitted=true;if(bridge!=null)bridge.connect();}}
+            @Override public void onPageFinished(WebView view,String url){if(bridge!=null&&isLocal(Uri.parse(url))){documentCommitted=true;bridge.connect();}}
+            @Override public void onReceivedError(WebView view,WebResourceRequest request,android.webkit.WebResourceError error){if(request.isForMainFrame()&&isLocal(request.getUrl()))showStartupFailure("Prangon could not open its bundled interface. Try opening the app again.","LOCAL-LOAD");}
+            @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,WebResourceResponse response){if(request.isForMainFrame()&&isLocal(request.getUrl()))showStartupFailure("Prangon could not open this screen. Try opening the app again.","LOCAL-HTTP");}
+            @Override public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
+                rendererGone=true;startupComplete=false;if(bridge!=null){bridge.close();bridge=null;}try{root.removeView(view);view.destroy();}catch(Exception ignored){}web=null;
+                showStartupFailure("Android stopped the display engine. Try opening Prangon again.","WEBVIEW-RENDER");return true;
+            }
         });
         web.setWebChromeClient(new WebChromeClient(){
             @Override public void onPermissionRequest(PermissionRequest request){ runOnUiThread(()->requestWebMedia(request)); }
@@ -340,7 +379,7 @@ public final class NativeActivity extends Activity {
     @Override protected void onDestroy(){
         if(pendingFiles!=null)pendingFiles.onReceiveValue(null);
         if(pendingPermission!=null)pendingPermission.deny();
-        if(bridge!=null)bridge.close();if(push!=null)push.close();nativeIo.shutdownNow();
+        startupHandler.removeCallbacksAndMessages(null);if(bridge!=null)bridge.close();if(push!=null)push.close();nativeIo.shutdownNow();
         if(web!=null){web.stopLoading();web.destroy();}
         super.onDestroy();
     }
