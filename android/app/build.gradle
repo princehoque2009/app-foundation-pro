@@ -1,0 +1,32 @@
+plugins { id 'com.android.application' }
+def fcmEnabled=providers.gradleProperty('enableFcm').map{it.toBoolean()}.orElse(false).get()
+if(fcmEnabled){
+ if(!file('src/fcm/google-services.json').isFile())throw new GradleException('Place Android client config at app/src/fcm/google-services.json (not a service account key)')
+ def cfg=new groovy.json.JsonSlurper().parse(file('src/fcm/google-services.json'))
+ if(cfg.project_info?.project_id!='prangon-official'||!cfg.client?.any{it.client_info?.android_client_info?.package_name=='app.prangon.android'})throw new GradleException('Firebase Android configuration must match prangon-official/app.prangon.android')
+ apply plugin:'com.google.gms.google-services'
+}
+android {
+ namespace 'app.prangon.android'; compileSdk 35
+ defaultConfig { applicationId 'app.prangon.android'; minSdk 23; targetSdk 35; versionCode=(System.getenv('PRANGON_VERSION_CODE')?:'10').toInteger();versionName=System.getenv('PRANGON_VERSION_NAME')?:'1.3.0-rc.2' }
+ flavorDimensions 'transport'
+ productFlavors { core {dimension 'transport'}; fcm {dimension 'transport';minSdk 24} }
+ variantFilter { variant -> if((variant.flavors[0].name=='fcm') != fcmEnabled)variant.ignore=true }
+ signingConfigs {
+  if(System.getenv('PRANGON_KEYSTORE')) {
+   release { storeFile file(System.getenv('PRANGON_KEYSTORE'));storePassword System.getenv('PRANGON_STORE_PASSWORD');keyAlias System.getenv('PRANGON_KEY_ALIAS')?:'prangon';keyPassword System.getenv('PRANGON_KEY_PASSWORD') }
+  }
+ }
+ buildTypes { release { minifyEnabled false; if(System.getenv('PRANGON_KEYSTORE'))signingConfig signingConfigs.release } }
+ packaging { jniLibs { useLegacyPackaging = false } }
+ // Hybrid uses Chromium WebRTC only. Retain old native source for rollback,
+ // but do not compile or package the dormant second call-media engine.
+ sourceSets { main { java.exclude "**/NativeCalls.java", "**/NativeCallForegroundService.java" } }
+ androidResources { noCompress += ["mp3"] }
+ compileOptions {sourceCompatibility JavaVersion.VERSION_1_8;targetCompatibility JavaVersion.VERSION_1_8}
+}
+dependencies {
+ // Legacy registration-token client; Firebase's documented HTTP v1 send
+ // endpoint accepts this token. Pin known library; do not silently upgrade.
+ fcmImplementation 'com.google.firebase:firebase-messaging:24.1.2'
+}

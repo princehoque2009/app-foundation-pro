@@ -3,3 +3,12 @@ release/
 *.jks
 *.p12
 *.keystore
+.gradle/
+app/build/
+app/src/fcm/google-services.json
+local.properties
+
+# Generated local Vite output, rebuilt from reviewed web source.
+app/src/main/assets/web/
+
+hybrid-qa/build/

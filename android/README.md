@@ -1,48 +1,7 @@
-# Prangon — genuinely native Android preview
-Pure Android Java Activity and Views (native ScrollView, LinearLayout, Android
-dialogs and input controls). No WebView, TWA, website-loaded screens, Vite
-bundle or browser service worker. Uses existing Supabase Auth, PostgREST and
-Storage directly with the project's publishable key; database RLS remains
-the authority for reads and writes. Auth tokens are encrypted at rest with
-Android Keystore AES-GCM; passwords are never saved.
+# Prangon Android hybrid RC2
 
-Working preview scope:
-- Existing account email/password login and logout, token refresh.
-- Native scrolling latest public feed, post details, likes and comments.
-- Native photo picker, public text/photo posting with storage upload and
-  cleanup of incomplete posts.
-- Circles browse, public membership join, circle posts, member posting.
-- Profile public posts and own display name/bio edits.
-- Inbox notification list/read/read-all, routing to supported native screens.
-- Native direct-text chat, existing web protocol-compatible encrypted message
-  content, conversation/contact list, history, read markers, foreground
-  polling and idempotent send confirmation. Not end-to-end encrypted.
-- 24-hour notes with audience, emoji/music-title metadata and reactions; own
-  Close Friends list management.
-- Public active story and public reel browsing, native photo/video viewing,
-  story views and reel likes; publish public photo stories.
+Android app runs the reviewed original React/Vite UI from its packaged synthetic secure HTTPS origin. Native-only session authority and Firebase push are retained, but native call media is excluded; the existing web WebRTC implementation is the only call engine. See [HYBRID-PRIVATE-QA.md](HYBRID-PRIVATE-QA.md) for exact constraints and physical-device release gates.
 
-Not yet implemented: voice/video calling, group chats, chat attachments,
-video-story creation, reel creation,
-private/close-friends media, profile-theme fidelity, Google/signup/recovery
-flows, and native closed-app FCM delivery. The existing full website remains
-available; this APK never silently opens site screens. Native UI preview
-explicitly labels those limitations. The native list is a real Android
-ScrollView, avoiding previous WebView viewport/scroll behavior.
+Build with Android SDK 35, JDK 17, Gradle 8.10.2 and the same owner signing certificate. From reviewed hybrid-development checkout, set `PRANGON_WEB_SOURCE` to the reviewed Android-adapted web source directory and `PRANGON_FIREBASE_CLIENT_JSON` to the local, non-secret Android Firebase config for `prangon-official/app.prangon.android`. Set the original signing keystore/password environment variables securely and invoke `./android/build-hybrid-release.sh`. Official Gradle dependencies include AGP 8.8.2, Google Services 4.4.2 and Firebase Messaging 24.1.2. Do not commit provider/private credentials or generated web bundle/APK. The build stages Android-mode Vite dist exactly, excluding website service workers/downloads, and packages the original eight music tracks and licensed fonts. FCM enrollment and physical push/media/call tests remain required before public release.
 
-Build using official Android platform 35/build-tools 35.0.0 and JDK 17+:
-```bash
-export ANDROID_HOME=/path/to/android-sdk
-export JAVA_HOME=/path/to/jdk17
-export PRANGON_KEYSTORE=/private/signing-key.p12
-# Set PRANGON_STORE_PASSWORD and PRANGON_KEY_PASSWORD privately.
-./build-native-preview.sh
-```
-Signed release: release/prangon.apk (package app.prangon.android, versionCode
-5, versionName 1.2.1). The original signing key must be reused for updates.
-No signing credential belongs in source control.
-
-Native UI and API Java compile with the official SDK; signature and manifest
-are statically verified, and core, direct chat, notes, Close Friends and media API contracts/rollback
-were verified with a mock transport (no production data writes). No physical Android device or
-KVM emulator was available to perform real install/scroll/render tests.
+Hybrid framework and APK validation sources are under `hybrid-qa/`. Legacy native-only UI tests/build script are not a valid hybrid release workflow.

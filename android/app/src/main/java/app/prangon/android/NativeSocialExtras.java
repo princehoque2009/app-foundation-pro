@@ -43,6 +43,7 @@ final class NativeSocialExtras {
     JSONObject saveNote(String content,String audience,String emoji,String music)throws Exception{
         api.ensureCanPost();String text=content==null?"":content.trim();if(text.isEmpty()||text.codePointCount(0,text.length())>60)throw new IllegalArgumentException("Write a note of 1–60 characters.");
         if(!Arrays.asList(AUDIENCES).contains(audience))throw new IllegalArgumentException("Choose a valid audience.");
+        if(music!=null&&(music.length()>100||music.startsWith(NativeMusicMetadata.NOTE_PREFIX)&&NativeMusicMetadata.noteId(music)==null))throw new IllegalArgumentException("Invalid note music.");
         long now=System.currentTimeMillis();JSONObject row=SupabaseApi.json("user_id",me(),"content",text,"audience",audience,
           "emoji",emoji==null||emoji.isEmpty()?null:emoji,"music",music==null||music.isEmpty()?null:music,"created_at",iso(now),"expires_at",iso(now+86400000L));
         Object response=api.auth("POST","/rest/v1/user_notes?on_conflict=user_id",row.toString().getBytes("UTF-8"),"application/json","resolution=merge-duplicates,return=representation");

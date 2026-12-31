@@ -1,0 +1,1 @@
+allprojects { p -> p.afterEvaluate { if(p.path==':app')p.tasks.register('writeHybridQaRuntimeDeps'){doLast { def f=new File(rootProject.rootDir,'hybrid-qa/build/runtime-dependencies.txt'); f.parentFile.mkdirs();f.text=p.configurations.fcmReleaseRuntimeClasspath.resolve().collect{it.absolutePath}.sort().join('\n')+'\n' } } } }
