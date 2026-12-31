@@ -134,8 +134,9 @@ export const useWebRTC = () => {
       if(update.status==="accepted") {
         if(ringTimer.current!==null) clearTimeout(ringTimer.current);
         callRef.current={...callRef.current,...update};
-        setCurrentCall(callRef.current);setCallStatus("connecting");setIsConnecting(true);
+        setCurrentCall(callRef.current);
         const pc=pcRef.current;
+        if(pc?.connectionState!=="connected"){setCallStatus("connecting");setIsConnecting(true);}
         if(update.answer && pc?.signalingState==="have-local-offer") {
           try {await pc.setRemoteDescription(update.answer);await flushIce(pc);}
           catch { finish("failed","Could not connect the call"); }
@@ -202,37 +203,51 @@ export const useWebRTC = () => {
     const unsubscribe=listenForIncomingCalls(user.id,call=>{
       if(!call?.id) return;
       if(callRef.current?.id===call.id) return;
-      if(callRef.current) {void rejectCall(call.id).catch(()=>{});return;}
+      if(callRef.current) {void rejectCall(call.id,true).catch(()=>{});return;}
+      const remaining=(call.expiresAt??call.timestamp+60_000)-Date.now();
+      if(remaining<=0){releaseCall(call.id);return;}
       stopping.current=false;callRef.current=call;pendingIce.current=[];
       setIncomingCall(call);setCallStatus("ringing");
       monitorCall(call);
-      ringTimer.current=setTimeout(()=>{void rejectCall(call.id!).catch(()=>{});cleanup();},40_000);
-    });
+      ringTimer.current=setTimeout(()=>{cleanup();},remaining);
+    },()=>toast.info("This call is no longer ringing."));
     return ()=>{unsubscribe();cleanup();};
   // Call lifecycle handlers read refs; only user identity changes subscription.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[user?.id,cleanup]);
 
-  const initiateCall = async (receiverId:string,type:"audio"|"video")=>{
-    if(!user?.id || receiverId===user.id) return;
-    if(callRef.current){toast.error("A call is already in progress");return;}
-    const call:Call={id:createCallId(),callerId:user.id,receiverId,type,status:"ringing",timestamp:Date.now()};
+  const initiateCall = async (receiverId:string,type:"audio"|"video",conversationId?:string|null):Promise<Call|null>=>{
+    if(!user?.id || receiverId===user.id) return null;
+    if(callRef.current){toast.error("A call is already in progress");return null;}
+    const call:Call={id:createCallId(),callerId:user.id,receiverId,type,conversationId:conversationId||undefined,status:"ringing",timestamp:Date.now()};
     callRef.current=call;stopping.current=false;pendingIce.current=[];
     setCurrentCall(call);setCallStatus("calling");setIsConnecting(true);
     try {
       const pc=await initializePeer(call);
       const offer=await gatherLocalDescription(pc,await pc.createOffer({offerToReceiveAudio:true,offerToReceiveVideo:type==="video"}));
-      if(callRef.current?.id!==call.id || stopping.current) return;
+      if(callRef.current?.id!==call.id || stopping.current) return null;
       call.offer=offer;callRef.current=call;
-      monitorCall(call); // caller's response listeners exist before the ring
-      await startCall(user.id,receiverId,type,offer,call.id);
-      if(callRef.current?.id!==call.id || stopping.current) return;
-      if(callRef.current.status==="ringing") ringTimer.current=setTimeout(()=>{void endCall(call.id!).catch(()=>{});finish("ended","No answer");},40_000);
+      monitorCall(call); // caller's response listeners exist before persisting the ring
+      const persisted=await startCall(user.id,receiverId,type,offer,call.id,conversationId);
+      if(callRef.current?.id!==call.id || stopping.current) {
+        // A hang-up may race a slow create RPC. Cancel the durable invite too.
+        void endCall(call.id!).catch(()=>{});
+        return null;
+      }
+      const next={...persisted,...callRef.current,conversationId:persisted.conversationId,expiresAt:persisted.expiresAt,timestamp:persisted.timestamp};
+      // Do not replace a received answer with a stale create response.
+      callRef.current=next;setCurrentCall(next);
+      if(callRef.current.status==="ringing"){
+        const remaining=Math.max(0,(persisted.expiresAt??Date.now()+60_000)-Date.now());
+        ringTimer.current=setTimeout(()=>{void endCall(call.id!).catch(()=>{});finish("ended","No answer");},remaining);
+      }
+      return callRef.current;
     } catch(error){
       if(callRef.current?.id===call.id && !stopping.current) {
         void endCall(call.id!).catch(()=>{});
         finish("failed",errorMessage(error));
       }
+      return null;
     }
   };
 

@@ -1,4 +1,3 @@
-import { PushEnrollmentNotice } from "@/components/notifications/PushEnrollmentNotice";
 import { Seo } from "@/components/seo/Seo";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Stories } from "@/components/home/Stories";
@@ -69,7 +68,6 @@ const Home = () => {
                 </button>
               ))}
             </div>
-            <PushEnrollmentNotice />
             {showStories && <section className="prangon-stories-panel" aria-label="Stories">
               <h2 className="sr-only">Stories</h2>
               <Stories />

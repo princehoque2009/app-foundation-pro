@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNotifications } from "@/hooks/useNotifications";
 import {
   Heart, MessageCircle, UserPlus, Eye, Bell, UserCircle, AtSign, Settings, Send,
-  CheckCircle, Star, Users, Megaphone, ThumbsUp, Reply,
+  CheckCircle, Star, Users, Megaphone, ThumbsUp, Reply, PhoneIncoming,
 } from "lucide-react";
 import { formatDistanceToNow, isToday, isThisWeek } from "date-fns";
 import { useNavigate } from "react-router-dom";
@@ -31,6 +31,8 @@ const getIcon = (type: string) => {
       return <Eye className="h-4 w-4 text-purple-500" />;
     case "mention":
       return <AtSign className="h-4 w-4 text-amber-500" />;
+    case "incoming_call":
+      return <PhoneIncoming className="h-4 w-4 text-emerald-500" />;
     case "message":
     case "support_response":
       return <Send className="h-4 w-4 text-primary" />;
@@ -67,6 +69,7 @@ const getCategory = (type: string): "social" | "messages" | "system" => {
     case "circle_join":
     case "circle_post":
       return "social";
+    case "incoming_call":
     case "message":
     case "support_response":
       return "messages";

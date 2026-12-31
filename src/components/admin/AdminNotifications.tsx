@@ -10,7 +10,6 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toast } from "@/hooks/use-toast";
 import { Bell, Send, Users, User, Megaphone, AlertTriangle, Sparkles, Loader2, Smartphone } from "lucide-react";
-import { sendPush, type PushDeliveryResult } from "@/lib/push";
 
 export const AdminNotifications = () => {
   const { user } = useAuth();
@@ -105,22 +104,20 @@ export const AdminNotifications = () => {
 
       if (ids !== "all" && ids.length === 0) throw new Error("Enter at least one user ID");
 
-      const result = await sendPush({
-        user_ids: ids,
-        title: pushTitle.trim(),
-        body: pushBody.trim(),
-        url: pushUrl.trim() || "/notifications",
-        type: "admin",
-      });
-
-      // Mirror as in-app notifications
+      // The database queues one background push for every saved notification.
       let recipients: string[] = [];
       if (ids === "all") {
-        const { data: profiles } = await supabase.from("profiles").select("id");
-        recipients = profiles?.map((p) => p.id) || [];
+        // Read IDs only and paginate beyond PostgREST's default row limit.
+        for (let offset = 0; ; offset += 500) {
+          const { data: profiles, error } = await supabase.from("profiles").select("id").order("id").range(offset, offset + 499);
+          if (error) throw error;
+          recipients.push(...(profiles || []).map(p => p.id));
+          if (!profiles || profiles.length < 500) break;
+        }
       } else {
-        recipients = ids;
+        recipients = [...new Set(ids)];
       }
+      if (!recipients.length) throw new Error("No recipients found");
 
       const rows = recipients.map((userId) => ({
         user_id: userId,
@@ -138,20 +135,17 @@ export const AdminNotifications = () => {
 
       await supabase.from("admin_logs").insert({
         admin_id: user?.id,
-        action_type: "push_notification_sent",
+        action_type: "push_notification_queued",
         target_type: "notification",
-        details: { title: pushTitle, body: pushBody, url: pushUrl, target: pushTarget, result },
+        details: { title: pushTitle, body: pushBody, url: pushUrl, target: pushTarget, recipient_count: recipients.length },
       });
 
-      return result as PushDeliveryResult | null;
+      return recipients.length;
     },
     onSuccess: (result) => {
       toast({
-        title: result?.sent ? "Push accepted by device service" : "In-app notification sent",
-        description: !result ? "Push service unavailable. In-app alerts were saved."
-          : result.registered === 0 ? "No devices are registered for push yet. Recipients must enable notifications on their devices."
-          : result.eligible === 0 ? "Registered devices have push disabled. In-app alerts were saved."
-          : `Push accepted for ${result.sent ?? 0} device(s)${result.failed ? `, ${result.failed} failed` : ""}.`,
+        title: "Notifications queued",
+        description: `${result} inbox notification(s) saved. Background push will be attempted for registered, opted-in devices.`,
       });
       setPushTitle("");
       setPushBody("");

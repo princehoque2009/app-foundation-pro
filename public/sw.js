@@ -14,14 +14,18 @@ self.addEventListener("push", (event) => {
     }
   }
 
-  const title = payload.title || "Prangon";
+  const isCall = payload.type === "incoming_call";
+  const expiresAt = typeof payload.expiresAt === "number" ? payload.expiresAt : null;
+  const expired = isCall && expiresAt !== null && expiresAt <= Date.now();
+  const title = expired ? "Missed call" : payload.title || "Prangon";
   const options = {
-    body: payload.body || "You have a new notification",
+    body: expired ? "Open Prangon to see the missed call." : payload.body || "You have a new notification",
     icon: payload.icon || "/pwa-icon-192.png",
     badge: "/pwa-icon-192.png",
     ...(payload.tag ? { tag: payload.tag } : {}),
-    vibrate: [180, 80, 180],
-    data: { url: payload.url || "/notifications", ...(payload.data || {}) },
+    vibrate: isCall && !expired ? [300, 120, 300, 120, 300] : [180, 80, 180],
+    ...(isCall && !expired && payload.tag ? { renotify: true, actions: [{ action: "open-call", title: "Open call" }] } : {}),
+    data: { url: payload.url || "/notifications", type: payload.type, expiresAt },
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
@@ -32,7 +36,12 @@ self.addEventListener("notificationclick", (event) => {
   let targetUrl = "/notifications";
   try {
     const url = new URL(event.notification.data?.url || "/notifications", self.location.origin);
-    if (url.origin === self.location.origin) targetUrl = url.pathname + url.search + url.hash;
+    if (url.origin === self.location.origin) {
+      if (event.notification.data?.type === "incoming_call" &&
+          typeof event.notification.data.expiresAt === "number" &&
+          event.notification.data.expiresAt <= Date.now()) url.searchParams.delete("call");
+      targetUrl = url.pathname + url.search + url.hash;
+    }
   } catch {}
 
   event.waitUntil(

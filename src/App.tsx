@@ -1,3 +1,4 @@
+import { PushEnrollmentNotice } from "@/components/notifications/PushEnrollmentNotice";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -122,6 +123,7 @@ const App = () => {
               <AppSettingsProvider>
                 <RolesProvider>
                   <CallProvider>
+                  {!showSplash && !showOnboarding && <PushEnrollmentNotice />}
                   <Suspense fallback={<div className="min-h-screen bg-background" />}>
                     <Routes>
                     <Route path="/auth" element={<Auth />} />

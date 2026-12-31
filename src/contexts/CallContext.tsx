@@ -61,27 +61,19 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const startAudioCall = async (receiverId: string, conversationId?: string | null) => {
-    conversationRef.current = conversationId || null;
+    const started = await rtc.initiateCall(receiverId, "audio", conversationId);
+    if (!started?.conversationId || !user?.id) return;
+    conversationRef.current = started.conversationId;
     lastLoggedRef.current = null;
-    void (async () => {
-      const convId = conversationId || await ensureConversation(receiverId);
-      if (convId && user?.id) {
-        await writeCallLog(convId, user.id, "audio", "started");
-      }
-    })();
-    await rtc.initiateCall(receiverId, "audio");
+    void writeCallLog(started.conversationId, user.id, "audio", "started");
   };
 
   const startVideoCall = async (receiverId: string, conversationId?: string | null) => {
-    conversationRef.current = conversationId || null;
+    const started = await rtc.initiateCall(receiverId, "video", conversationId);
+    if (!started?.conversationId || !user?.id) return;
+    conversationRef.current = started.conversationId;
     lastLoggedRef.current = null;
-    void (async () => {
-      const convId = conversationId || await ensureConversation(receiverId);
-      if (convId && user?.id) {
-        await writeCallLog(convId, user.id, "video", "started");
-      }
-    })();
-    await rtc.initiateCall(receiverId, "video");
+    void writeCallLog(started.conversationId, user.id, "video", "started");
   };
 
   // When a call ends, log a final entry with duration / missed / declined
@@ -103,7 +95,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       const wasConnected = duration > 0;
 
       (async () => {
-        const convId = conversationRef.current || (await ensureConversation(otherId));
+        const convId = rtc.currentCall?.conversationId || conversationRef.current || (await ensureConversation(otherId));
         if (!convId || !user?.id) return;
         if (wasConnected) {
           await writeCallLog(convId, user.id, callType, "ended", duration);
@@ -121,7 +113,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     const incoming = rtc.incomingCall;
     if (!incoming) return;
-    conversationRef.current = null;
+    conversationRef.current = incoming.conversationId || null;
     lastLoggedRef.current = null;
     setIncomingProfile(null);
     let cancelled = false;

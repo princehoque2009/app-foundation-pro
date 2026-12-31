@@ -93,12 +93,13 @@ export const NotificationSettings = () => {
       if (checked) {
         const ok = await subscribeToPush(pushState?.setup);
         if (ok) {
+          if (user?.id) { try { localStorage.removeItem(`prangon-push-prompt-optout:${user.id}`); } catch {} }
           await queryClient.invalidateQueries({ queryKey: ["settings", user?.id] });
           toast({ title: "Device registered", description: "Send a test notification below to verify delivery." });
         } else toast({ title: "Permission needed", description: "Allow Prangon notifications in browser settings.", variant: "destructive" });
       } else {
         await unsubscribeFromPush();
-        if (user?.id) { try { localStorage.setItem(`prangon-push-prompt-dismissed:${user.id}`, "1"); } catch {} }
+        if (user?.id) { try { localStorage.setItem(`prangon-push-prompt-optout:${user.id}`, "1"); } catch {} }
         toast({ title: "Push notifications off on this device" });
       }
     } catch (error) {
@@ -115,6 +116,7 @@ export const NotificationSettings = () => {
     try {
       const repaired = await subscribeToPush(undefined, true);
       if (!repaired) throw new Error("Allow notification permission first.");
+      if (user?.id) { try { localStorage.removeItem(`prangon-push-prompt-optout:${user.id}`); } catch {} }
       await queryClient.invalidateQueries({ queryKey: ["settings", user?.id] });
       setTestStatus({ detail: "This device was re-registered using the current push key. Send another test notification.", ok: true });
       toast({ title: "Device repaired", description: "Send a test notification to check delivery." });
