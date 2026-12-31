@@ -1,4 +1,4 @@
-# Prangon Android hybrid RC4
+# Prangon Android hybrid RC5
 
 Android app runs the reviewed original React/Vite UI from its packaged synthetic secure HTTPS origin. Native-only session authority and Firebase push are retained, but native call media is excluded; the existing web WebRTC implementation is the only call engine. See [HYBRID-PRIVATE-QA.md](HYBRID-PRIVATE-QA.md) for exact constraints and physical-device release gates.
 
@@ -9,3 +9,5 @@ Build with Android SDK 35, JDK 17, Gradle 8.10.2 and the same owner signing cert
 Hybrid framework and APK validation sources are under `hybrid-qa/`. Legacy native-only UI tests/build script are not a valid hybrid release workflow.
 
 RC4 retains the RC3 startup recovery and adds a short-lived, in-memory authoritative account access snapshot bound to the authenticated actor and native session revision. The bundled React app consumes it only for a validated active account, for at most 10 seconds, avoiding a duplicate profile request, and revalidates against the backend. Sign-out/account replacement clears the session context. Native code is not a substitute for web/backend permission checks. All current web UI updates are locally bundled; the APK remains private QA pending physical device verification.
+
+RC5 carries forward RC4 account-access and notification changes, and fixes Android-mode scrolling in the bundled React interface by eliminating competing document scroll containers and preserving native touch scroll chaining. Real Chromium touch-event regression fixtures verify the local Android-origin frontend; actual phone confirmation remains required.

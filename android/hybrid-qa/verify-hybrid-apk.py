@@ -1,7 +1,7 @@
 import pathlib,subprocess,zipfile,json,re,hashlib,sys
 apk=pathlib.Path(sys.argv[1]);manifest_hash=pathlib.Path(sys.argv[2]);config=pathlib.Path(sys.argv[3]);tools=pathlib.Path(sys.argv[4]);
 def run(*args):return subprocess.run(tuple(map(str,args)),check=True,capture_output=True,text=True).stdout
-badging=run(tools/'aapt2','dump','badging',apk);assert "name='app.prangon.android'" in badging and "versionCode='12'" in badging and "versionName='1.3.0-rc.4'" in badging;assert "minSdkVersion:'24'" in badging and "targetSdkVersion:'35'" in badging
+badging=run(tools/'aapt2','dump','badging',apk);assert "name='app.prangon.android'" in badging and "versionCode='13'" in badging and "versionName='1.3.0-rc.5'" in badging;assert "minSdkVersion:'24'" in badging and "targetSdkVersion:'35'" in badging
 cert=run(tools/'apksigner','verify','--verbose','--print-certs',apk);assert '18a258af076fffdcd12ba1707e2075452806ae4d625ab61b76ce2209bb1ecf11' in cert;assert 'Verified using v2 scheme (APK Signature Scheme v2): true' in cert;run(tools/'zipalign','-c','-P','16','4',apk)
 m=run(tools/'aapt2','dump','xmltree','--file','AndroidManifest.xml',apk)
 for x in ('app.prangon.android.PrangonFirebaseService','app.prangon.android.NativeIncomingCallDeclineReceiver','app.prangon.android.NativeNotificationActionReceiver','com.google.firebase.provider.FirebaseInitProvider','com.google.firebase.iid.FirebaseInstanceIdReceiver','com.google.android.c2dm.permission.SEND','android.permission.POST_NOTIFICATIONS','android.permission.CAMERA','android.permission.RECORD_AUDIO','firebase_messaging_auto_init_enabled'):

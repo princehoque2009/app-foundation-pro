@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 : "${ANDROID_HOME:?SDK 35 required}"; : "${JAVA_HOME:?JDK17 required}"
 : "${ROBOLECTRIC_CLASSPATH:?Supply official Robolectric 4.14.1 + JUnit 4.13.2 transitive runtime jars}"
 : "${ROBOLECTRIC_DEPENDENCY_DIR:?Supply local official Robolectric instrumented Android SDK jars}"
-export PRANGON_VERSION_CODE="${PRANGON_VERSION_CODE:-12}" PRANGON_VERSION_NAME="${PRANGON_VERSION_NAME:-1.3.0-rc.4}"
+export PRANGON_VERSION_CODE="${PRANGON_VERSION_CODE:-13}" PRANGON_VERSION_NAME="${PRANGON_VERSION_NAME:-1.3.0-rc.5}"
 "${GRADLE_BIN:-gradle}" --offline -I hybrid-qa/qa-runtime-deps.gradle -PenableFcm=true :app:writeHybridQaRuntimeDeps --no-daemon
 q="$PWD/hybrid-qa/build"; mkdir -p "$q/classes" "$q/deps" "$q/resources/com/android/tools" "$q/tmp" "$q/home"
 A="$PWD/app/build/outputs/apk/fcm/release/app-fcm-release.apk"; I="$PWD/app/build/intermediates"; test -s "$A"

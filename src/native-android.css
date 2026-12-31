@@ -1,10 +1,23 @@
 /* Native shell applies Android system-bar and IME insets outside the WebView.
-   Keep the web design intact and remove web-browser overscroll affordances. */
-html.prangon-native-android,
-html.prangon-native-android body {
-  overscroll-behavior-y: none;
+   Use the document viewport as the sole page-level scroll container. The
+   global web styles give html AND body overflow-x:hidden, which computes to
+   overflow-y:auto on both. Suppressing overscroll on that non-scrolling body
+   prevented real finger gestures from reaching the viewport in Android. */
+html.prangon-native-android {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
   -webkit-tap-highlight-color: transparent;
   min-height: 100%;
+}
+html.prangon-native-android body {
+  overflow: visible;
+  overscroll-behavior-y: auto;
+  min-height: 100%;
+}
+@supports (overflow: clip) {
+  html.prangon-native-android { overflow-x: clip; }
+  html.prangon-native-android body { overflow-x: clip; overflow-y: visible; }
 }
 html.prangon-native-android #root { min-height: 100dvh; }
 html.prangon-native-android button,

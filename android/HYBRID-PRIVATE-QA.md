@@ -17,3 +17,7 @@ Reported RC2 physical stuck-loading bug motivated two exact native source change
 ## RC4 account access startup optimization
 
 API35 synthetic NativeAccessSnapshotTest verifies exact actor and session revision, a ten-second maximum lifetime, no duplicate profile or refresh transport calls, invalidation on account switch, fail-closed mismatch and active suspension. Browser fixtures independently exercise the delayed profile check, initial public settings read, offline recovery and notification read tracking. No production data or network writes are used by test fixtures. These are not physical phone end-to-end tests.
+
+## RC5 Android document scrolling
+
+The reviewed Android-mode React source fixes the double root scroll-container issue demonstrated with mobile touch swipes. Verify actual bundled React WebView startup and touch scrolling on the owner's device; Chromium touch fixtures and native framework resource tests are complementary and are not physical WebView device evidence.
