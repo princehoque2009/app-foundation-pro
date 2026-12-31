@@ -1,12 +1,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.prangon.android">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application android:label="Prangon" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true"
-        android:hardwareAccelerated="true" android:theme="@style/PrangonTheme">
-        <activity android:name=".NativeActivity" android:exported="true" android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|uiMode">
+        android:hardwareAccelerated="true" android:extractNativeLibs="false" android:theme="@style/PrangonTheme">
+        <activity android:name=".NativeActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:theme="@style/PrangonStartingTheme" android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+            <!-- Optional PKCE route (runtime rejects when not configured). -->
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="app.prangon.android" android:host="auth" android:path="/callback" /></intent-filter>
         </activity>
         <!-- Keep explicit launches from shortcuts created before the native rewrite. -->
         <activity-alias android:name=".MainActivity" android:targetActivity=".NativeActivity" android:exported="true" />

@@ -12,12 +12,13 @@ final class SupabaseApi {
     static final class Reply { final int status;final String body;Reply(int s,String b){status=s;body=b;} }
     static final class ApiError extends Exception {final int status;ApiError(int s,String m){super(m);status=s;} }
     static final String BASE=BackendConfig.URL, KEY=BackendConfig.PUBLISHABLE_KEY;
-    private final Store store;private final Transport transport;private JSONObject session;
+    private final Store store;private final Transport transport;private volatile JSONObject session;private long authEpoch;
     SupabaseApi(Store s){this(s,new HttpsTransport());}
     SupabaseApi(Store s,Transport t){store=s;transport=t;try{String saved=s.load();session=saved==null?null:new JSONObject(saved);}catch(Exception ignored){store.clear();}}
-    synchronized boolean signedIn(){return session!=null&&!session.optString("access_token").isEmpty()&&!userId().isEmpty();}
-    synchronized String userId(){JSONObject user=session==null?null:session.optJSONObject("user");return user==null?"":user.optString("id");}
-    synchronized String email(){JSONObject user=session==null?null:session.optJSONObject("user");return user==null?"":user.optString("email");}
+    boolean signedIn(){JSONObject snap=session;return snap!=null&&!snap.optString("access_token").isEmpty()&&!userId(snap).isEmpty();}
+    private static String userId(JSONObject snap){JSONObject user=snap==null?null:snap.optJSONObject("user");return user==null?"":user.optString("id");}
+    String userId(){return userId(session);}
+    String email(){JSONObject snap=session;JSONObject user=snap==null?null:snap.optJSONObject("user");return user==null?"":user.optString("email");}
     static String enc(String s){try{return URLEncoder.encode(s,"UTF-8");}catch(Exception ignored){throw new IllegalArgumentException();}}
     static String query(String... pairs){StringBuilder b=new StringBuilder("?");for(int i=0;i<pairs.length;i+=2){if(i>0)b.append('&');b.append(enc(pairs[i])).append('=').append(enc(pairs[i+1]));}return b.toString();}
     static JSONObject json(Object... kv)throws JSONException{JSONObject j=new JSONObject();for(int i=0;i<kv.length;i+=2)j.put((String)kv[i],kv[i+1]==null?JSONObject.NULL:kv[i+1]);return j;}
@@ -42,14 +43,44 @@ final class SupabaseApi {
     private synchronized void installSession(JSONObject j)throws Exception{
         if(j.optString("access_token").isEmpty()||j.optString("refresh_token").isEmpty()||j.optJSONObject("user")==null)throw new ApiError(401,"Invalid sign-in response");
         if(!j.has("expires_at"))j.put("expires_at",System.currentTimeMillis()/1000+j.optLong("expires_in",3600));
-        store.save(j.toString());session=j;
+        store.save(j.toString());if(!userId(j).equals(userId(session)))authEpoch++;session=j;
     }
     synchronized void login(String email,String password)throws Exception{
-        Object value=parse(raw("POST","/auth/v1/token?grant_type=password",bytes(json("email",email,"password",password)),"application/json",null,null));
+        Object value=parse(raw("POST","/auth/v1/token?grant_type=password",bytes(json("email",AuthRules.email(email),"password",password)),"application/json",null,null));
         installSession((JSONObject)value);
     }
-    synchronized void logout(){try{if(signedIn())raw("POST","/auth/v1/logout?scope=local",null,"application/json",session.optString("access_token"),null);}catch(Exception ignored){}finally{session=null;store.clear();}}
-    synchronized void clear(){session=null;store.clear();}
+    /** True only if Supabase actually returned an authenticated session. */
+    synchronized boolean signup(String email,String password,String username,String displayName,String dob)throws Exception{
+        AuthRules.password(password);
+        JSONObject metadata=json("username",AuthRules.username(username),"display_name",AuthRules.displayName(displayName),"date_of_birth",AuthRules.birthDate(dob));
+        Object value=parse(raw("POST","/auth/v1/signup"+query("redirect_to","https://prangon.lovable.app/"),bytes(json("email",AuthRules.email(email),"password",password,"data",metadata)),"application/json",null,null));
+        if(!(value instanceof JSONObject))throw new ApiError(500,"Unexpected sign-up response");
+        JSONObject result=(JSONObject)value;
+        if(!result.optString("access_token").isEmpty()&&!result.optString("refresh_token").isEmpty()){installSession(result);return true;}
+        return false; // Email confirmation may be required, or existing account obfuscated.
+    }
+    void resendSignup(String email)throws Exception{
+        parse(raw("POST","/auth/v1/resend"+query("redirect_to","https://prangon.lovable.app/"),bytes(json("email",AuthRules.email(email),"type","signup")),"application/json",null,null));
+    }
+    /** Existing public website Settings can update password after a recovery email link. */
+    void requestRecovery(String email,String challenge)throws Exception{
+        JSONObject payload=json("email",AuthRules.email(email));
+        String redirect="https://prangon.lovable.app/settings";
+        if(challenge!=null){if(!NativeAuthConfig.APP_CALLBACK_ENABLED||!challenge.matches("[A-Za-z0-9_-]{43}"))throw new IllegalArgumentException("Native callback is not configured");payload.put("code_challenge",challenge);payload.put("code_challenge_method","s256");redirect=NativeAuthConfig.CALLBACK;}
+        parse(raw("POST","/auth/v1/recover"+query("redirect_to",redirect),bytes(payload),"application/json",null,null));
+    }
+    boolean recoverySession(){JSONObject snap=session;return snap!=null&&snap.optBoolean("_prangon_recovery",false);}
+    synchronized void exchangePkce(String code,String verifier,boolean recovery)throws Exception{
+        if(!NativeAuthConfig.APP_CALLBACK_ENABLED||code==null||code.length()>600||verifier==null||!verifier.matches("[A-Za-z0-9_-]{43,128}"))throw new IllegalArgumentException("Invalid or expired sign-in request");
+        Object value=parse(raw("POST","/auth/v1/token?grant_type=pkce",bytes(json("auth_code",code,"code_verifier",verifier)),"application/json",null,null));JSONObject result=(JSONObject)value;if(recovery)result.put("_prangon_recovery",true);installSession(result);
+    }
+    synchronized void verifyRecoveryCode(String email,String code)throws Exception{
+        if(code==null||!code.matches("[0-9]{6,10}"))throw new IllegalArgumentException("Enter the verification code from the recovery email.");
+        Object value=parse(raw("POST","/auth/v1/verify",bytes(json("email",AuthRules.email(email),"token",code,"type","recovery")),"application/json",null,null));JSONObject result=(JSONObject)value;result.put("_prangon_recovery",true);installSession(result);
+    }
+    void changePassword(String next)throws Exception{AuthRules.password(next);auth("PUT","/auth/v1/user",bytes(json("password",next)),"application/json",null);}
+    synchronized void logout(){try{if(signedIn())raw("POST","/auth/v1/logout?scope=local",null,"application/json",session.optString("access_token"),null);}catch(Exception ignored){}finally{session=null;authEpoch++;store.clear();}}
+    synchronized void clear(){session=null;authEpoch++;store.clear();}
     private synchronized String accessToken()throws Exception{
         if(!signedIn())throw new ApiError(401,"Please sign in");
         if(session.optLong("expires_at")<=System.currentTimeMillis()/1000+60)refresh();
@@ -57,12 +88,21 @@ final class SupabaseApi {
     }
     private synchronized void refresh()throws Exception{
         if(!signedIn())throw new ApiError(401,"Please sign in");
-        try{Object value=parse(raw("POST","/auth/v1/token?grant_type=refresh_token",bytes(json("refresh_token",session.getString("refresh_token"))),"application/json",null,null));installSession((JSONObject)value);}
+        try{boolean recovery=recoverySession();Object value=parse(raw("POST","/auth/v1/token?grant_type=refresh_token",bytes(json("refresh_token",session.getString("refresh_token"))),"application/json",null,null));JSONObject result=(JSONObject)value;if(recovery)result.put("_prangon_recovery",true);installSession(result);}
         catch(ApiError ex){if(ex.status==400||ex.status==401){clear();throw new ApiError(401,"Session expired. Sign in again.");}throw ex;}
     }
+    private synchronized long epoch(){return authEpoch;}
+    private synchronized void requireEpoch(long expected)throws ApiError{if(expected!=authEpoch||!signedIn())throw new ApiError(401,"Sign-in changed. Please try again.");}
     Object auth(String method,String path,byte[] body,String contentType,String prefer)throws Exception{
-        Reply r=raw(method,path,body,contentType,accessToken(),prefer);
-        if(r.status==401){refresh();r=raw(method,path,body,contentType,accessToken(),prefer);}
+        final long expected=epoch();final String token;
+        synchronized(this){requireEpoch(expected);token=accessToken();requireEpoch(expected);}
+        Reply r=raw(method,path,body,contentType,token,prefer);
+        if(r.status==401){
+            String next;
+            synchronized(this){requireEpoch(expected);if(token.equals(session.optString("access_token")))refresh();requireEpoch(expected);next=accessToken();}
+            r=raw(method,path,body,contentType,next,prefer);
+        }
+        requireEpoch(expected);
         return parse(r);
     }
     JSONArray list(String table,String... pairs)throws Exception{Object o=auth("GET","/rest/v1/"+table+query(pairs),null,"application/json",null);if(!(o instanceof JSONArray))throw new ApiError(500,"Unexpected database response");return (JSONArray)o;}
@@ -99,23 +139,14 @@ final class SupabaseApi {
         if(validateActiveAccount().optBoolean("posting_disabled"))
             throw new ApiError(403,"Posting is disabled for this account.");
     }
-    JSONArray feed(String cursor)throws Exception{ArrayList<String> q=new ArrayList<>(Arrays.asList("select",POST_SELECT,"is_reel","eq.false","is_archived","eq.false","circle_id","is.null","visibility","eq.public","order","created_at.desc","limit","20"));if(cursor!=null){q.add("created_at");q.add("lt."+cursor);}return list("posts",q.toArray(new String[0]));}
-    JSONArray profilePosts(String id)throws Exception{return list("posts","select",POST_SELECT,"user_id","eq."+uuid(id),"visibility","eq.public","is_archived","eq.false","circle_id","is.null","order","created_at.desc","limit","30");}
+    JSONArray feed(String cursor)throws Exception{ArrayList<String> q=new ArrayList<>(Arrays.asList("select",POST_SELECT,"is_reel","eq.false","is_archived","eq.false","circle_id","is.null","visibility","in.(public,close_friends)","order","created_at.desc","limit","20"));if(cursor!=null){q.add("created_at");q.add("lt."+cursor);}return list("posts",q.toArray(new String[0]));}
+    JSONArray profilePosts(String id)throws Exception{return list("posts","select",POST_SELECT,"user_id","eq."+uuid(id),"visibility","in.(public,close_friends)","is_archived","eq.false","circle_id","is.null","order","created_at.desc","limit","30");}
     JSONObject profile(String id)throws Exception{JSONArray rows=list("profiles","select","id,username,display_name,bio,avatar_url,is_verified,followers_count,following_count","id","eq."+uuid(id),"limit","1");if(rows.length()==0)throw new ApiError(404,"Profile not available");return rows.getJSONObject(0);}
-    JSONArray circles()throws Exception{return list("community_groups","select","id,name,description,privacy,logo_url,members_count,created_by","order","created_at.desc","limit","60");}
-    JSONArray memberships()throws Exception{return list("community_group_members","select","group_id,role","user_id","eq."+uuid(userId()),"limit","200");}
-    JSONArray circlePosts(String circle)throws Exception{
-        JSONArray posts=list("community_group_posts","select","id,group_id,user_id,caption,media_url,media_type,created_at,likes_count,comments_count","group_id","eq."+uuid(circle),"order","created_at.desc","limit","40");
-        Set<String> ids=new LinkedHashSet<>();for(int i=0;i<posts.length();i++){String id=posts.getJSONObject(i).optString("user_id");if(!id.isEmpty())ids.add(uuid(id));}
-        if(!ids.isEmpty()){
-            StringBuilder filter=new StringBuilder("in.(");for(String id:ids){if(filter.length()>4)filter.append(',');filter.append(id);}filter.append(')');
-            JSONArray authors=list("profiles","select","id,username,display_name,avatar_url,is_verified","id",filter.toString(),"limit","40");
-            Map<String,JSONObject> people=new HashMap<>();for(int i=0;i<authors.length();i++){JSONObject a=authors.getJSONObject(i);people.put(a.getString("id"),a);}
-            for(int i=0;i<posts.length();i++){JSONObject post=posts.getJSONObject(i),author=people.get(post.optString("user_id"));if(author!=null)post.put("profiles",author);}
-        }return posts;
-    }
-    void joinCircle(String circle)throws Exception{insert("community_group_members",json("group_id",uuid(circle),"user_id",uuid(userId()),"role","member"));}
     JSONArray notifications()throws Exception{return list("notifications","select","id,type,title,message,action_url,is_read,created_at,from_user:profiles!notifications_from_user_id_fkey(username,display_name,avatar_url)","user_id","eq."+uuid(userId()),"order","created_at.desc","limit","60");}
+    JSONObject notification(String id)throws Exception{
+        JSONArray rows=list("notifications","select","id,type,title,message,action_url,is_read,created_at,from_user:profiles!notifications_from_user_id_fkey(username,display_name,avatar_url)","id","eq."+uuid(id),"user_id","eq."+uuid(userId()),"limit","1");
+        if(rows.length()!=1)throw new ApiError(404,"Notification unavailable");return rows.getJSONObject(0);
+    }
     void markRead(String id)throws Exception{patch("notifications",json("is_read",true),"id","eq."+uuid(id),"user_id","eq."+uuid(userId()));}
     void markAllRead()throws Exception{patch("notifications",json("is_read",true),"user_id","eq."+uuid(userId()),"is_read","eq.false");}
     boolean toggleLike(String post)throws Exception{
@@ -125,9 +156,9 @@ final class SupabaseApi {
     }
     JSONArray comments(String post)throws Exception{return list("comments","select","id,content,created_at,profiles:user_id(username,display_name)","post_id","eq."+uuid(post),"order","created_at.asc","limit","50");}
     void comment(String post,String text)throws Exception{ensureCanPost();insert("comments",json("post_id",uuid(post),"user_id",uuid(userId()),"content",text));}
-    JSONObject postDetail(String id)throws Exception{JSONArray rows=list("posts","select",POST_SELECT,"id","eq."+uuid(id),"visibility","eq.public","is_archived","eq.false","limit","1");if(rows.length()==0)throw new ApiError(404,"Post unavailable in native preview");return rows.getJSONObject(0);}
-    JSONObject circleDetail(String id)throws Exception{JSONArray rows=list("community_groups","select","id,name,description,privacy,logo_url,members_count,created_by","id","eq."+uuid(id),"limit","1");if(rows.length()==0)throw new ApiError(404,"Circle unavailable");return rows.getJSONObject(0);}
+    JSONObject postDetail(String id)throws Exception{JSONArray rows=list("posts","select",POST_SELECT,"id","eq."+uuid(id),"visibility","in.(public,close_friends)","is_archived","eq.false","limit","1");if(rows.length()==0)throw new ApiError(404,"Post unavailable in native preview");return rows.getJSONObject(0);}
     JSONObject createPost(String caption,byte[] photo,String mime,String circle)throws Exception{
+        if(circle!=null)throw new ApiError(403,"Use the dedicated authorized Circles composer.");
         ensureCanPost();
         if((caption==null||caption.trim().isEmpty())&&photo==null)throw new IllegalArgumentException("Write something or add a photo");
         if(caption!=null&&caption.length()>5000)throw new IllegalArgumentException("Caption exceeds 5,000 characters");
@@ -135,7 +166,7 @@ final class SupabaseApi {
         if(photo!=null){
             if(photo.length>20*1024*1024||!Arrays.asList("image/jpeg","image/png","image/webp","image/gif").contains(mime))throw new IllegalArgumentException("Choose a supported image under 20 MB");
             String ext=mime.substring(6).replace("jpeg","jpg");
-            storagePath=circle==null?user+"/"+UUID.randomUUID()+"."+ext:"circles/"+uuid(circle)+"/"+user+"/"+UUID.randomUUID()+"."+ext;
+            storagePath=user+"/"+UUID.randomUUID()+"."+ext;
             auth("POST","/storage/v1/object/post-media/"+storagePath,photo,mime,null);
             mediaUrl=BASE+"/storage/v1/object/public/post-media/"+storagePath;
         }

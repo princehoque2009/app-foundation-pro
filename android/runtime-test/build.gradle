@@ -1,0 +1,48 @@
+plugins { id 'java' }
+def sdkHome=System.getenv('ANDROID_HOME') ?: findProperty('androidSdkPath')
+if(!sdkHome)throw new GradleException('Set ANDROID_HOME (SDK platform 35)')
+def localRepo=findProperty('localRepo')
+repositories {
+ if(localRepo){ maven { url=uri(localRepo.toString()+'/central'); allowInsecureProtocol=true };maven { url=uri(localRepo.toString()+'/google'); allowInsecureProtocol=true } }
+ else { mavenCentral(); google() }
+}
+sourceSets.main.java.srcDirs=['../app/src/main/java']
+dependencies {
+ compileOnly files(sdkHome+'/platforms/android-35/android.jar')
+ testImplementation files(sdkHome+'/platforms/android-35/android.jar')
+ compileOnly files('../.build/webrtc/classes.jar')
+ testImplementation files('../.build/webrtc/classes.jar')
+ testImplementation 'junit:junit:4.13.2'
+ testImplementation 'org.robolectric:robolectric:4.14.1'
+}
+// Robolectric needs classes.jar from the AndroidX monitor/idling AARs when
+// running a plain JVM Java project, not Android Gradle Plugin.
+tasks.register('extractTestAars') {
+ doLast {
+  configurations.testRuntimeClasspath.files.findAll{it.name.endsWith('.aar')}.each{ f ->
+   copy { from zipTree(f); include 'classes.jar'; into layout.buildDirectory.dir('test-aars'); rename { f.name.replace('.aar','.jar') } }
+  }
+ }
+}
+test {
+ dependsOn 'extractTestAars'
+ classpath+=files(fileTree(layout.buildDirectory.dir('test-aars')){include '*.jar'})
+ testLogging{events 'passed','failed','skipped';exceptionFormat 'full'}
+ maxHeapSize='768m'
+ systemProperty 'robolectric.enabledSdks', (findProperty('testSdks') ?: '23,26,30,35').toString()
+ systemProperty 'user.home', layout.buildDirectory.dir('runtime-home').get().asFile.absolutePath
+ def runtimeDir=findProperty('robolectricRuntimeDir')
+ if(runtimeDir){systemProperty 'robolectric.offline','true';systemProperty 'robolectric.dependency.dir',runtimeDir.toString()}
+ // AAPT2-packed resources from the actual signed-build pipeline.
+ doFirst {
+   def cfg=file('src/test/resources/com/android/tools/test_config.properties')
+   def manifest=file('../app/src/main/AndroidManifest.xml')
+   def res=file('../app/src/main/res')
+   def apk=file('../.build/base.apk')
+   if(!apk.exists())throw new GradleException('Build native APK first to produce .build/base.apk')
+   def out=layout.buildDirectory.dir('generated/testResources').get().asFile
+   def f=new File(out,'com/android/tools/test_config.properties');f.parentFile.mkdirs()
+   f.text="android_merged_manifest=${manifest.absolutePath}\nandroid_merged_resources=${res.absolutePath}\nandroid_resource_apk=${apk.absolutePath}\nandroid_custom_package=app.prangon.android\n"
+   classpath+=files(out)
+ }
+}

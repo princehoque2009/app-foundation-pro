@@ -1,0 +1,10 @@
+<resources>
+  <style name="PrangonTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/prangon_splash_bg</item>
+    <item name="android:statusBarColor">@color/prangon_splash_bg</item>
+    <item name="android:navigationBarColor">@color/prangon_splash_bg</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:colorAccent">#ED3E53</item>
+    <item name="android:fontFamily">sans</item>
+  </style>
+</resources>

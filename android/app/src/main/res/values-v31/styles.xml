@@ -1,0 +1,9 @@
+<resources>
+  <style name="PrangonStartingTheme" parent="PrangonTheme">
+    <item name="android:windowBackground">@color/prangon_splash_bg</item>
+    <item name="android:windowSplashScreenBackground">@color/prangon_splash_bg</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    <item name="android:windowSplashScreenIconBackgroundColor">@color/prangon_splash_bg</item>
+    <item name="android:windowNoTitle">true</item>
+  </style>
+</resources>

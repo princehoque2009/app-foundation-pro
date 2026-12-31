@@ -1,0 +1,4 @@
+# Merge into the real project's supabase/config.toml only when deploying native FCM.
+# Background caller authenticates through the DB's one-time HMAC proof.
+[functions.send-native-push]
+verify_jwt = false
