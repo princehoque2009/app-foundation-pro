@@ -331,6 +331,93 @@ export type Database = {
           },
         ]
       }
+      call_invite_ice: {
+        Row: {
+          call_id: string
+          candidate: NonNullable<Json>
+          created_at: string
+          id: string
+          sender_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          call_id: string
+          candidate: NonNullable<Json>
+          created_at?: string
+          id?: string
+          sender_id: string
+        }
+        Update: {
+          call_id?: string
+          candidate?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          sender_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_invite_ice_call_id_fkey"
+            columns: ["call_id"]
+            isOneToOne: false
+            referencedRelation: "call_invites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      call_invites: {
+        Row: {
+          answer: Json | null
+          call_type: string
+          caller_id: string
+          conversation_id: string
+          created_at: string
+          duration: number | null
+          expires_at: string
+          id: string
+          offer: Json | null
+          receiver_id: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          answer?: Json | null
+          call_type: string
+          caller_id: string
+          conversation_id: string
+          created_at?: string
+          duration?: number | null
+          expires_at?: string
+          id: string
+          offer?: Json | null
+          receiver_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          answer?: Json | null
+          call_type?: string
+          caller_id?: string
+          conversation_id?: string
+          created_at?: string
+          duration?: number | null
+          expires_at?: string
+          id?: string
+          offer?: Json | null
+          receiver_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_invites_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       chat_group_members: {
         Row: {
           group_id: string
@@ -468,6 +555,33 @@ export type Database = {
           },
         ]
       }
+      circle_post_bookmarks: {
+        Row: {
+          created_at: string
+          post_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "circle_post_bookmarks_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "community_group_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       circle_post_comments: {
         Row: {
           content: string
@@ -527,6 +641,40 @@ export type Database = {
             columns: ["post_id"]
             isOneToOne: false
             referencedRelation: "community_group_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      close_friends: {
+        Row: {
+          created_at: string
+          friend_id: string
+          owner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          friend_id: string
+          owner_id: string
+        }
+        Update: {
+          created_at?: string
+          friend_id?: string
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "close_friends_friend_id_fkey"
+            columns: ["friend_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "close_friends_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1203,6 +1351,88 @@ export type Database = {
             columns: ["note_id"]
             isOneToOne: false
             referencedRelation: "user_notes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notification_push_claims: {
+        Row: {
+          claimed_at: string
+          notification_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string
+          notification_id: string
+        }
+        Update: {
+          claimed_at?: string
+          notification_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_push_claims_notification_id_fkey"
+            columns: ["notification_id"]
+            isOneToOne: true
+            referencedRelation: "notifications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notification_push_dispatch_nonces: {
+        Row: {
+          consumed_at: string
+          nonce: string
+        }
+        ComputedFields: never
+        Insert: {
+          consumed_at?: string
+          nonce: string
+        }
+        Update: {
+          consumed_at?: string
+          nonce?: string
+        }
+        Relationships: []
+      }
+      notification_push_jobs: {
+        Row: {
+          attempts: number
+          completed_at: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          notification_id: string
+          queued_at: string
+          result_code: string | null
+          state: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          completed_at?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          notification_id: string
+          queued_at?: string
+          result_code?: string | null
+          state?: string
+        }
+        Update: {
+          attempts?: number
+          completed_at?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          notification_id?: string
+          queued_at?: string
+          result_code?: string | null
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_push_jobs_notification_id_fkey"
+            columns: ["notification_id"]
+            isOneToOne: true
+            referencedRelation: "notifications"
             referencedColumns: ["id"]
           },
         ]
@@ -2524,11 +2754,80 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_call_invite_ice: {
+        Args: { p_call_id: string; p_candidate: Json }
+        Returns: string
+      }
       anniversary_capsule: { Args: { p_message?: string }; Returns: Json }
       anniversary_wrapped: { Args: Record<PropertyKey, never>; Returns: Json }
       claim_anniversary_collectible: {
         Args: { p_badge: string }
         Returns: undefined
+      }
+      claim_notification_push_jobs: {
+        Args: {
+          p_actor?: string
+          p_dispatch_token?: string
+          p_limit?: number
+          p_notification_ids?: string[]
+        }
+        Returns: {
+          action_url: string
+          attempt: number
+          message: string
+          notification_id: string
+          notification_type: string
+          recipient_id: string
+          sender_id: string
+          title: string
+        }[]
+      }
+      claim_notification_push_jobs_internal: {
+        Args: {
+          p_actor?: string
+          p_dispatch_token?: string
+          p_limit?: number
+          p_notification_ids?: string[]
+        }
+        Returns: {
+          action_url: string
+          attempt: number
+          message: string
+          notification_id: string
+          notification_type: string
+          recipient_id: string
+          sender_id: string
+          title: string
+        }[]
+      }
+      create_call_invite: {
+        Args: {
+          p_call_type: string
+          p_conversation_id?: string
+          p_id: string
+          p_offer: Json
+          p_receiver_id: string
+        }
+        Returns: {
+          answer: Json | null
+          call_type: string
+          caller_id: string
+          conversation_id: string
+          created_at: string
+          duration: number | null
+          expires_at: string
+          id: string
+          offer: Json | null
+          receiver_id: string
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "call_invites"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       create_notification: {
         Args: {
@@ -2544,6 +2843,15 @@ export type Database = {
       delete_expired_stories: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      finish_notification_push_job: {
+        Args: {
+          p_attempt: number
+          p_notification_id: string
+          p_result_code: string
+          p_retry: boolean
+        }
+        Returns: boolean
       }
       get_or_create_direct_conversation: {
         Args: { p_other_user: string }
@@ -2568,9 +2876,45 @@ export type Database = {
         Args: { p_group: string; p_user: string }
         Returns: boolean
       }
+      request_notification_push_drain: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       revert_expired_nitro_trials: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      set_circle_post_pin: {
+        Args: { p_pinned: boolean; p_post_id: string }
+        Returns: boolean
+      }
+      transition_call_invite: {
+        Args: {
+          p_answer?: Json
+          p_duration?: number
+          p_id: string
+          p_status: string
+        }
+        Returns: {
+          answer: Json | null
+          call_type: string
+          caller_id: string
+          conversation_id: string
+          created_at: string
+          duration: number | null
+          expires_at: string
+          id: string
+          offer: Json | null
+          receiver_id: string
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "call_invites"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
     }
     Enums: {
