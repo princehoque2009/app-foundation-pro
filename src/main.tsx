@@ -17,10 +17,4 @@ if ("serviceWorker" in navigator) {
     registerPushServiceWorker().catch((e) => console.warn("[push] SW registration failed", e));
   });
 
-  navigator.serviceWorker.addEventListener("message", (event) => {
-    if (event.data?.type === "PUSH_NOTIFICATION_CLICK" && event.data.url) {
-      window.history.pushState({}, "", event.data.url);
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    }
-  });
 }

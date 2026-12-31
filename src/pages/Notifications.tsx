@@ -12,17 +12,17 @@ const Notifications = () => {
 
   return (
     <MainLayout showBottomNav={false}>
-      <div className="max-w-2xl mx-auto px-4 pb-10">
-        <div className="sticky top-14 z-30 -mx-4 px-4 py-3 lg-nav flex items-center gap-3">
+      <div className="max-w-2xl mx-auto px-4 pb-12 pt-3">
+        <div className="flex items-start gap-3 pb-5">
           <button
             onClick={() => navigate(-1)}
-            className="h-10 w-10 rounded-full hover:bg-muted/70 lg-press flex items-center justify-center"
+            className="h-11 w-11 shrink-0 rounded-2xl border border-border/60 bg-card hover:bg-muted/70 lg-press flex items-center justify-center"
             aria-label="Go back"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <h1 className="text-[20px] font-bold tracking-tight flex-1">{t("notifications.title")}</h1>
-          <span className="relative flex items-center justify-center h-10 w-10 rounded-full bg-primary/10 text-primary">
+          <div className="flex-1 min-w-0"><h1 className="prangon-screen-title">{t("notifications.title")}</h1><p className="text-sm text-muted-foreground mt-1">Stay up to date with your connections and activity.</p></div>
+          <span className="relative shrink-0 flex items-center justify-center h-11 w-11 rounded-2xl bg-primary/10 text-primary">
             <Bell className="h-[19px] w-[19px]" />
             {unreadCount > 0 && (
               <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-bold flex items-center justify-center ring-2 ring-background">
@@ -31,7 +31,7 @@ const Notifications = () => {
             )}
           </span>
         </div>
-        <div className="mt-3">
+        <div className="rounded-3xl border border-border/60 bg-card/90 p-3 sm:p-4 shadow-sm">
           <NotificationsList />
         </div>
       </div>

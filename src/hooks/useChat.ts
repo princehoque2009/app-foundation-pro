@@ -1,3 +1,4 @@
+import { pushConversationActivity } from "@/lib/push";
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -169,6 +170,7 @@ export const useChat = (conversationId: string | null) => {
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
         return;
       }
+      void pushConversationActivity(conversationId);
       const row = data as unknown as ChatMessage;
       setMessages((prev) =>
         prev.map((m) => (m.id === tempId ? { ...row, content: plain } : m))
@@ -196,13 +198,15 @@ export const useChat = (conversationId: string | null) => {
         : file.type.startsWith("audio/")
         ? "audio"
         : "file";
-      await supabase.from("messages" as any).insert({
+      const { error } = await supabase.from("messages" as any).insert({
         conversation_id: conversationId,
         sender_id: user.id,
         media_url: urlData.publicUrl,
         media_type: mediaType,
         reply_to_id: replyToId || null,
       });
+      if (error) throw error;
+      void pushConversationActivity(conversationId);
       await supabase
         .from("conversations" as any)
         .update({ updated_at: new Date().toISOString() })
@@ -244,13 +248,15 @@ export const useChat = (conversationId: string | null) => {
     async (msg: ChatMessage, toConversationId: string) => {
       if (!user?.id || !toConversationId) return;
       const content = msg.content ? await encryptText(toConversationId, msg.content) : null;
-      await supabase.from("messages" as any).insert({
+      const { error } = await supabase.from("messages" as any).insert({
         conversation_id: toConversationId,
         sender_id: user.id,
         content,
         media_url: msg.media_url,
         media_type: msg.media_type,
       });
+      if (error) throw error;
+      void pushConversationActivity(toConversationId);
       await supabase
         .from("conversations" as any)
         .update({ updated_at: new Date().toISOString() })

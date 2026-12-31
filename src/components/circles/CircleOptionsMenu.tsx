@@ -29,17 +29,11 @@ export const CircleOptionsMenu = ({ circle, userId, isAdmin, isMember, onOpenAdm
   const handleLeave = async () => {
     if (!userId) return;
     setSubmitting(true);
-    await supabase.from("community_group_members").delete().eq("group_id", circle.id).eq("user_id", userId);
-    // Notify admin
-    if (circle.created_by && circle.created_by !== userId) {
-      await supabase.rpc("create_notification", {
-        p_user_id: circle.created_by,
-        p_from_user_id: userId,
-        p_type: "circle_leave",
-        p_title: "Member left",
-        p_message: `A member left your circle "${circle.name}"`,
-        p_action_url: `/circles`,
-      });
+    const { error } = await supabase.from("community_group_members").delete().eq("group_id", circle.id).eq("user_id", userId);
+    if (error) {
+      toast({ title: "Failed to leave circle", variant: "destructive" });
+      setSubmitting(false);
+      return;
     }
     queryClient.invalidateQueries({ queryKey: ["circle-members", circle.id] });
     queryClient.invalidateQueries({ queryKey: ["circles"] });
@@ -52,10 +46,14 @@ export const CircleOptionsMenu = ({ circle, userId, isAdmin, isMember, onOpenAdm
   const handleDelete = async () => {
     if (!userId) return;
     setSubmitting(true);
-    // Delete posts, members, then circle
-    await supabase.from("community_group_posts").delete().eq("group_id", circle.id);
-    await supabase.from("community_group_members").delete().eq("group_id", circle.id);
-    await supabase.from("community_groups").delete().eq("id", circle.id);
+    // Foreign keys cascade membership and post removals, avoiding false
+    // individual-removal notices when the entire circle is deleted.
+    const { error } = await supabase.from("community_groups").delete().eq("id", circle.id).eq("created_by", userId);
+    if (error) {
+      toast({ title: "Failed to delete circle", variant: "destructive" });
+      setSubmitting(false);
+      return;
+    }
     queryClient.invalidateQueries({ queryKey: ["circles"] });
     toast({ title: "Circle deleted" });
     setShowDeleteConfirm(false);

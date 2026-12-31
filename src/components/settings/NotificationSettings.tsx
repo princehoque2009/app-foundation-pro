@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +11,7 @@ import {
   getPushSubscriptionState,
   subscribeToPush,
   unsubscribeFromPush,
+  sendTestPush,
 } from "@/lib/push";
 import { Bell, Mail, Heart, MessageCircle, UserPlus, Users, AtSign, Eye } from "lucide-react";
 
@@ -67,8 +69,8 @@ export const NotificationSettings = () => {
     getPushSubscriptionState().then((state) => {
       setPushSupported(state.supported);
       setPushSubscribed(state.subscribed);
-    });
-  }, []);
+    }).catch(() => setPushSubscribed(false));
+  }, [user?.id]);
 
   const handlePushToggle = async (checked: boolean) => {
     setPushBusy(true);
@@ -77,7 +79,7 @@ export const NotificationSettings = () => {
         const ok = await subscribeToPush();
         setPushSubscribed(ok);
         if (ok) {
-          updateSettingMutation.mutate({ notifications_enabled: true });
+          await updateSettingMutation.mutateAsync({ notifications_enabled: true });
           toast({ title: "Push notifications on", description: "This device will now receive alerts." });
         } else {
           toast({
@@ -89,12 +91,26 @@ export const NotificationSettings = () => {
       } else {
         await unsubscribeFromPush();
         setPushSubscribed(false);
-        updateSettingMutation.mutate({ notifications_enabled: false });
         toast({ title: "Push notifications off" });
       }
+    } catch (error) {
+      toast({ title: "Couldn’t change push notifications", description: "Please try again or check browser settings.", variant: "destructive" });
+      const state = await getPushSubscriptionState().catch(() => null);
+      if (state) setPushSubscribed(state.subscribed);
     } finally {
       setPushBusy(false);
     }
+  };
+
+  const [testBusy, setTestBusy] = useState(false);
+  const handleTestPush = async () => {
+    setTestBusy(true);
+    try {
+      const result = await sendTestPush();
+      toast(result.sent > 0 ? { title: "Test push sent", description: "Check your device notifications." } : { title: "No delivery confirmed", description: "Check this device’s push permission and subscription.", variant: "destructive" });
+    } catch {
+      toast({ title: "Push test failed", description: "The notification service may not be configured.", variant: "destructive" });
+    } finally { setTestBusy(false); }
   };
 
   const toggleItems = [
@@ -131,6 +147,9 @@ export const NotificationSettings = () => {
               onCheckedChange={handlePushToggle}
             />
           </div>
+          <Button variant="outline" size="sm" className="mt-4" disabled={!pushSubscribed || pushBusy || testBusy || settings?.notifications_enabled === false} onClick={handleTestPush}>
+            {testBusy ? "Sending test…" : "Send test notification"}
+          </Button>
         </CardContent>
       </Card>
 
@@ -161,7 +180,7 @@ export const NotificationSettings = () => {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Activity Notifications</CardTitle>
-          <CardDescription>Choose what activities you want to be notified about</CardDescription>
+          <CardDescription>Supported activity types. Individual activity preferences are not available yet.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {toggleItems.map((item, i) => (
@@ -173,7 +192,7 @@ export const NotificationSettings = () => {
                   <p className="text-xs text-muted-foreground">{item.desc}</p>
                 </div>
               </div>
-              <Switch defaultChecked />
+              <span className="text-xs text-muted-foreground">Included</span>
             </div>
           ))}
         </CardContent>

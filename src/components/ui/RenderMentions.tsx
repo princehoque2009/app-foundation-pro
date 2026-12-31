@@ -1,7 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/contexts/AuthContext";
 import { memo, useCallback } from "react";
 
 interface RenderMentionsProps {
@@ -10,7 +9,6 @@ interface RenderMentionsProps {
 
 export const RenderMentions = memo(({ text }: RenderMentionsProps) => {
   const navigate = useNavigate();
-  const { user } = useAuth();
 
   // Extract all @mentions from text
   const mentionPattern = /@(\w+)/g;
@@ -30,24 +28,9 @@ export const RenderMentions = memo(({ text }: RenderMentionsProps) => {
     staleTime: 60000,
   });
 
-  const handleMentionClick = useCallback(async (userId: string) => {
-    // Send notification
-    if (user?.id && user.id !== userId) {
-      try {
-        await supabase.rpc("create_notification", {
-          p_user_id: userId,
-          p_from_user_id: user.id,
-          p_type: "mention",
-          p_title: "You were mentioned",
-          p_message: "Someone mentioned you",
-          p_action_url: `/profile/${userId}`,
-        });
-      } catch (e) {
-        // Silently fail - notification is not critical
-      }
-    }
+  const handleMentionClick = useCallback((userId: string) => {
     navigate(`/profile/${userId}`);
-  }, [navigate, user?.id]);
+  }, [navigate]);
 
   if (usernames.length === 0) return <>{text}</>;
 

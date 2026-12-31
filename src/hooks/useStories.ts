@@ -1,3 +1,4 @@
+import { dispatchActivityPush } from "@/lib/push";
 import { useEffect, useId } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -275,6 +276,7 @@ export const useStories = () => {
           { onConflict: "story_id,user_id" }
         );
       if (error) throw error;
+      void dispatchActivityPush("story", "/notifications");
     },
     onSuccess: () => {
       toast({ title: "Reaction sent!" });

@@ -1,3 +1,4 @@
+import { clearLocalPushSubscription } from "@/lib/push";
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,6 +21,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
+        if (event === "SIGNED_OUT") void clearLocalPushSubscription().catch(console.warn);
         setSession(session);
         setUser(session?.user ?? null);
         setLoading(false);

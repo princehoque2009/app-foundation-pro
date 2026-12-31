@@ -38,42 +38,50 @@ export const subscribeToPush = async (): Promise<boolean> => {
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return false;
 
-  const registration = await registerPushServiceWorker();
-  if (!registration) return false;
-  await navigator.serviceWorker.ready;
-
-  let subscription = await registration.pushManager.getSubscription();
-  if (!subscription) {
-    subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-    });
-  }
+  const registered = await registerPushServiceWorker();
+  if (!registered) return false;
+  const registration = await navigator.serviceWorker.ready;
 
   const { data: authData } = await supabase.auth.getUser();
   const userId = authData.user?.id;
   if (!userId) return false;
 
-  const json = subscription.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-  const p256dh = json.keys?.p256dh || arrayBufferToBase64(subscription.getKey("p256dh"));
-  const auth = json.keys?.auth || arrayBufferToBase64(subscription.getKey("auth"));
-
-  const { error } = await supabase.from("push_subscriptions").upsert(
-    {
-      user_id: userId,
-      endpoint: subscription.endpoint,
-      p256dh,
-      auth,
-      user_agent: navigator.userAgent,
-    },
-    { onConflict: "endpoint" }
-  );
-
+  const createSubscription = () => registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+  });
+  let subscription = await registration.pushManager.getSubscription() || await createSubscription();
+  const persist = async (device: PushSubscription) => {
+    const json = device.toJSON();
+    const p256dh = json.keys?.p256dh || arrayBufferToBase64(device.getKey("p256dh"));
+    const auth = json.keys?.auth || arrayBufferToBase64(device.getKey("auth"));
+    if (!p256dh || !auth) throw new Error("Missing push keys");
+    return supabase.from("push_subscriptions").upsert(
+      { user_id: userId, endpoint: device.endpoint, p256dh, auth, user_agent: navigator.userAgent },
+      { onConflict: "endpoint" }
+    );
+  };
+  let { error } = await persist(subscription);
+  if (error?.code === "42501" || error?.code === "23505") {
+    // A different account previously used this browser. Do not transfer its
+    // subscription: unregister that endpoint and create a new one.
+    await subscription.unsubscribe();
+    subscription = await createSubscription();
+    ({ error } = await persist(subscription));
+  }
   if (error) {
-    console.error("[push] failed to save subscription", error);
-    return false;
+    await subscription.unsubscribe();
+    throw error;
   }
   return true;
+};
+
+/** Revoke local device delivery when the account is logged out. */
+export const clearLocalPushSubscription = async () => {
+  if (!isPushSupported()) return;
+  const registration = await navigator.serviceWorker.getRegistration("/sw.js");
+  const subscription = await registration?.pushManager.getSubscription();
+  if (subscription) await subscription.unsubscribe();
 };
 
 /** Remove this device's subscription. */
@@ -83,15 +91,18 @@ export const unsubscribeFromPush = async () => {
   const subscription = await registration?.pushManager.getSubscription();
   if (!subscription) return;
   const endpoint = subscription.endpoint;
+  const { error } = await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
   await subscription.unsubscribe();
-  await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
+  if (error) throw error;
 };
 
 export const getPushSubscriptionState = async () => {
   if (!isPushSupported()) return { supported: false, subscribed: false, permission: "denied" as NotificationPermission };
   const registration = await navigator.serviceWorker.getRegistration("/sw.js");
   const subscription = await registration?.pushManager.getSubscription();
-  return { supported: true, subscribed: !!subscription, permission: Notification.permission };
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data } = subscription && user ? await supabase.from("push_subscriptions").select("id").eq("endpoint", subscription.endpoint).eq("user_id", user.id).maybeSingle() : { data: null };
+  return { supported: true, subscribed: !!data && Notification.permission === "granted", permission: Notification.permission };
 };
 
 export interface SendPushArgs {
@@ -106,7 +117,7 @@ export interface SendPushArgs {
 export const sendPush = async (args: SendPushArgs) => {
   try {
     const { data, error } = await supabase.functions.invoke("send-push-notification", { body: args });
-    if (error) console.error("[push] send failed", error);
+    if (error) { console.error("[push] send failed", error); return null; }
     return data;
   } catch (e) {
     console.error("[push] send failed", e);
@@ -114,68 +125,28 @@ export const sendPush = async (args: SendPushArgs) => {
   }
 };
 
-const actorLabel = async (userId: string) => {
-  const { data } = await supabase
-    .from("profiles")
-    .select("display_name, username")
-    .eq("id", userId)
-    .maybeSingle();
-  return data?.display_name || data?.username || "Someone";
+/** Verify delivery to the current account without notifying anyone else. */
+export const sendTestPush = async () => {
+  const { data, error } = await supabase.functions.invoke("send-push-notification", { body: { test: true } });
+  if (error) throw error;
+  return data as { sent: number; failed: number };
 };
 
-/** Notify a post's author about a like or comment. */
-export const pushPostActivity = async (
-  postId: string,
-  actorId: string,
-  kind: "like" | "comment",
-  preview?: string
-) => {
+/** Activity notifications are derived from trusted inbox rows by the server. */
+export const dispatchActivityPush = async (activity: "like" | "comment" | "follow" | "message" | "story", url: string) => {
   try {
-    const { data: post } = await supabase.from("posts").select("user_id").eq("id", postId).maybeSingle();
-    if (!post?.user_id || post.user_id === actorId) return;
-    const name = await actorLabel(actorId);
-    await sendPush({
-      user_ids: [post.user_id],
-      title: kind === "like" ? `${name} liked your post` : `${name} commented on your post`,
-      body: kind === "comment" && preview ? preview.slice(0, 120) : "Tap to view your post",
-      url: `/post/${postId}`,
-      type: kind,
-    });
-  } catch (e) {
-    console.error("[push] post activity", e);
+    const { error } = await supabase.functions.invoke("send-push-notification", { body: { activity, url } });
+    if (error) console.error("[push] activity delivery failed", error);
+  } catch (error) {
+    console.error("[push] activity delivery failed", error);
   }
 };
 
-/** Notify a user that someone started following them. */
-export const pushNewFollower = async (targetUserId: string, actorId: string) => {
-  try {
-    if (!targetUserId || targetUserId === actorId) return;
-    const name = await actorLabel(actorId);
-    await sendPush({
-      user_ids: [targetUserId],
-      title: "New follower",
-      body: `${name} started following you`,
-      url: `/profile/${actorId}`,
-      type: "follow",
-    });
-  } catch (e) {
-    console.error("[push] follower", e);
-  }
-};
+export const pushPostActivity = (postId: string, _actorId: string, kind: "like" | "comment", _preview?: string) =>
+  dispatchActivityPush(kind, `/post/${postId}`);
 
-/** Notify a chat recipient about a new message. */
-export const pushNewMessage = async (recipientId: string, actorId: string, preview: string) => {
-  try {
-    if (!recipientId || recipientId === actorId) return;
-    const name = await actorLabel(actorId);
-    await sendPush({
-      user_ids: [recipientId],
-      title: name,
-      body: preview ? preview.slice(0, 120) : "Sent you a message",
-      url: `/messages`,
-      type: "message",
-    });
-  } catch (e) {
-    console.error("[push] message", e);
-  }
-};
+export const pushNewFollower = (_targetUserId: string, actorId: string) =>
+  dispatchActivityPush("follow", `/profile/${actorId}`);
+
+export const pushConversationActivity = (conversationId: string) =>
+  dispatchActivityPush("message", `/messages?conversation=${conversationId}`);

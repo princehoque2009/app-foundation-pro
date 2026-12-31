@@ -1,3 +1,4 @@
+import { pushNewFollower } from "@/lib/push";
 import { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -52,6 +53,7 @@ export const SuggestedAccounts = () => {
       await supabase.from("friend_requests").delete().eq("from_user_id", user?.id).eq("to_user_id", toUserId);
       const { error } = await supabase.from("friend_requests").insert({ from_user_id: user?.id, to_user_id: toUserId, status: "accepted" });
       if (error) throw error;
+      if (user?.id) void pushNewFollower(toUserId, user.id);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["suggested-accounts"] });

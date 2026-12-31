@@ -1,3 +1,4 @@
+import { pushPostActivity } from "@/lib/push";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -70,6 +71,7 @@ export const useToggleReaction = (postId: string) => {
           .from("post_reactions")
           .insert({ post_id: postId, user_id: user.id, reaction });
         if (error) throw error;
+        void pushPostActivity(postId, user.id, "like");
       }
     },
     onMutate: async ({ reaction, currentReaction }) => {

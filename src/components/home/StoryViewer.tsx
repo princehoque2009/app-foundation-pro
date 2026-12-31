@@ -1,3 +1,4 @@
+import { pushConversationActivity } from "@/lib/push";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
@@ -551,12 +552,14 @@ export const StoryViewer = ({
                             { p_other_user: currentStory.user_id }
                           );
                           if (convErr || !convId) throw convErr || new Error("No conversation");
-                          await supabase.from("messages").insert({
+                          const { error: messageError } = await supabase.from("messages").insert({
                             conversation_id: convId as unknown as string,
                             sender_id: user.id,
                             content: value,
                             reply_to_story_id: currentStory.id,
                           } as any);
+                          if (messageError) throw messageError;
+                          void pushConversationActivity(convId as unknown as string);
                         } catch (err) {
                           console.error("Story reply failed", err);
                         }

@@ -27,6 +27,7 @@ const getIcon = (type: string) => {
       return <UserPlus className="h-4 w-4 text-emerald-500" />;
     case "friend_accept":
     case "follow_accept":
+    case "follow":
       return <UserPlus className="h-4 w-4 text-emerald-500" />;
     case "story_view":
     case "story_reaction":
@@ -61,6 +62,7 @@ const getCategory = (type: string): "social" | "messages" | "system" => {
     case "follow_request":
     case "friend_accept":
     case "follow_accept":
+    case "follow":
     case "story_view":
     case "story_reaction":
     case "mention":
@@ -92,12 +94,12 @@ const TIME_GROUP_LABELS: Record<TimeGroup, string> = {
 };
 
 export const NotificationsList = () => {
-  const { notifications, isLoading, unreadCount, markAsRead, markAllAsRead } = useNotifications();
+  const { notifications, isLoading, isError, refetch, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const navigate = useNavigate();
 
   const handleNotificationClick = (notification: any) => {
     markAsRead.mutate(notification.id);
-    if (notification.action_url) {
+    if (typeof notification.action_url === "string" && /^\/(?![\/\\])/.test(notification.action_url)) {
       navigate(notification.action_url);
     }
   };
@@ -121,6 +123,13 @@ export const NotificationsList = () => {
       </div>
     );
   }
+
+  if (isError && notifications.length === 0) return (
+    <div className="text-center py-12 space-y-3">
+      <p role="alert">Couldn’t load notifications.</p>
+      <Button variant="outline" onClick={() => refetch()}>Try again</Button>
+    </div>
+  );
 
   const NotificationItem = ({ notification }: { notification: any }) => (
     <motion.div
@@ -149,12 +158,12 @@ export const NotificationsList = () => {
         <div className="flex-1 min-w-0 pt-0.5">
           <p className="text-[14px] leading-snug">
             <span className={cn(!notification.is_read ? "font-bold" : "font-semibold")}>
-              {notification.from_user?.display_name || notification.from_user?.username || "Someone"}
+              {getCategory(notification.type) === "system" ? notification.title : notification.from_user?.display_name || notification.from_user?.username || notification.title}
             </span>{" "}
-            <span className="font-normal text-muted-foreground">{notification.message}</span>
+            <span className="font-normal text-muted-foreground">{notification.from_user && ["comment_reply", "mention"].includes(notification.type) ? notification.message.replace(/^Someone /, "") : notification.message}</span>
           </p>
           <p className="text-[11.5px] text-muted-foreground/80 mt-1">
-            {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true })}
+            {notification.created_at && !Number.isNaN(Date.parse(notification.created_at)) ? formatDistanceToNow(new Date(notification.created_at), { addSuffix: true }) : ""}
           </p>
         </div>
         {!notification.is_read && (

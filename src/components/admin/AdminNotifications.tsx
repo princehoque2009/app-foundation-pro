@@ -147,8 +147,8 @@ export const AdminNotifications = () => {
     },
     onSuccess: (result) => {
       toast({
-        title: "Push sent",
-        description: `Delivered to ${result?.sent ?? 0} device(s)${result?.failed ? `, ${result.failed} failed` : ""}.`,
+        title: result ? "Notification sent" : "In-app notification sent",
+        description: result ? `Delivered to ${result.sent ?? 0} device(s)${result.failed ? `, ${result.failed} failed` : ""}.` : "Push delivery could not be confirmed.",
       });
       setPushTitle("");
       setPushBody("");

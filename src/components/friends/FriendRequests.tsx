@@ -1,3 +1,4 @@
+import { dispatchActivityPush } from "@/lib/push";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -47,6 +48,7 @@ export const FriendRequests = () => {
         .update({ status: "accepted" })
         .eq("id", requestId);
       if (error) throw error;
+      if (user?.id) void dispatchActivityPush("follow", `/profile/${user.id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["friend-requests-received"] });
