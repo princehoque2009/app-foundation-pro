@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -49,12 +49,13 @@ export interface StoryGroup {
 export const useStories = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const subscriptionId = useId();
 
   useEffect(() => {
     if (!user?.id) return;
 
     const channel = supabase
-      .channel(`stories-live-${user.id}`)
+      .channel(`stories-live-${user.id}-${subscriptionId}`)
       .on(
         "postgres_changes" as any,
         { event: "*", schema: "public", table: "stories" },
@@ -74,7 +75,7 @@ export const useStories = () => {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [queryClient, user?.id]);
+  }, [queryClient, user?.id, subscriptionId]);
 
   // Fetch all active stories
   const { data: stories, isLoading } = useQuery({

@@ -25,9 +25,9 @@ const IconLink = ({
   active?: boolean;
 }) => {
   const cls = cn(
-    "liquid-icon-button relative h-11 w-11 lg-press lg-focus transition-all duration-200",
+    "prangon-header-action relative lg-press lg-focus transition-all duration-200",
     active 
-      ? "text-primary bg-primary/12 border-primary/30"
+      ? "prangon-header-action-active"
       : "text-foreground hover:text-primary"
   );
   const badge = count > 0 && (
@@ -67,23 +67,22 @@ export const TopHeader = memo(() => {
   }, [conversations]);
 
   return (
-    <header data-liquid-floating="true" className="sticky top-0 z-40 pt-3 pb-2 px-2 sm:px-3 w-full overflow-hidden">
+    <header data-liquid-floating="true" className="prangon-header sticky top-0 z-40">
       <motion.div
         layout
         transition={spring}
         className={cn(
-          "liquid-glass-pill lg-sheen mx-auto flex w-full max-w-[720px] items-center justify-between gap-1.5 sm:gap-3 pl-2.5 pr-1.5 sm:pl-3.5 sm:pr-2 overflow-hidden box-border",
-          collapsed ? "h-[48px]" : "h-[52px] sm:h-[56px]",
-          "dark:border-white/10 dark:shadow-[0_8px_32px_-12px_rgba(0,0,0,0.12),0_2px_8px_-2px_rgba(0,0,0,0.06)]"
+          "prangon-header-inner",
+          collapsed && "prangon-header-collapsed"
         )}
       >
         {/* Left - logo + back - can shrink */}
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 sm:gap-1 overflow-hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
           {!isHome && (
             <button
               onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/"))}
               aria-label="Back"
-              className="liquid-icon-button h-11 w-11 shrink-0 lg-press lg-focus"
+              className="prangon-header-action shrink-0 lg-press lg-focus"
             >
               <ArrowLeft className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" strokeWidth={2} />
             </button>
@@ -92,13 +91,13 @@ export const TopHeader = memo(() => {
             <img
               src={prangonLogo}
               alt="Prangon"
-              className="pointer-events-none h-[22px] sm:h-[30px] w-auto max-w-[90px] sm:max-w-none shrink select-none object-contain object-left transition-transform duration-200 group-hover:scale-[1.02]"
+              className="pointer-events-none h-[23px] sm:h-[33px] w-auto max-w-full shrink select-none object-contain object-left transition-transform duration-200 group-hover:scale-[1.02]"
               decoding="async"
               draggable={false}
               onContextMenu={(e) => e.preventDefault()}
             />
           </Link>
-          <Link to="/anniversary" aria-label="Prangon v2.0 Anniversary" className="shrink-0">
+          <Link to="/anniversary" aria-label="Prangon v2.0 Anniversary" className="shrink-0 hidden sm:block">
             <AnniversaryBadge />
           </Link>
         </div>
@@ -128,7 +127,7 @@ export const TopHeader = memo(() => {
                   animate={reduced ? { opacity: 1 } : { opacity: 1, width: "auto", scale: 1 }}
                   exit={reduced ? { opacity: 0 } : { opacity: 0, width: 0, scale: 0.9 }}
                   transition={spring}
-                  className="overflow-hidden hidden xs:flex sm:flex"
+                  className="overflow-hidden hidden sm:flex"
                 >
                   <IconLink to="/friends" label="Followers" active={location.pathname === "/friends"}>
                     <Users className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" strokeWidth={1.75} />
@@ -140,10 +139,10 @@ export const TopHeader = memo(() => {
 
           <div className="h-5 sm:h-6 w-px bg-border/60 mx-0.5 sm:mx-1 hidden sm:block shrink-0" />
 
-          <IconLink to="/messages" label="Messages" count={unreadMessages}>
+          <IconLink to="/messages" label="Messages" active={location.pathname === "/messages"} count={unreadMessages}>
             <MessageCircle className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" strokeWidth={1.75} />
           </IconLink>
-          <IconLink to="/notifications" label="Notifications" count={unreadCount}>
+          <IconLink to="/notifications" label="Notifications" active={location.pathname === "/notifications"} count={unreadCount}>
             <Bell className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" strokeWidth={1.75} />
           </IconLink>
 

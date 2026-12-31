@@ -100,17 +100,18 @@ const Search = () => {
         <div className="sticky top-14 z-30 -mx-4 px-4 pt-4 pb-3 lg-nav">
           <div className="flex items-center gap-2 mb-3">
             <Compass className="h-5 w-5 text-primary" />
-            <h1 className="text-[22px] font-bold tracking-tight">Explore</h1>
+            <h1 className="prangon-screen-title">Explore</h1>
           </div>
 
           <div className="lg-field relative flex items-center h-12 rounded-2xl px-4">
             <SearchIcon className="h-[18px] w-[18px] text-muted-foreground shrink-0" />
             <input
+              aria-label="Search people, posts and tags"
               placeholder="Search people, posts and tags"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && commitRecent(query)}
-              className="flex-1 bg-transparent outline-none px-3 text-[15px] placeholder:text-muted-foreground/70"
+              className="min-w-0 flex-1 bg-transparent outline-none px-3 text-[15px] placeholder:text-muted-foreground/70"
             />
             {query && (
               <button

@@ -247,7 +247,7 @@ const UserProfile = () => {
           },
         }}
       />
-      <div className="max-w-screen-lg mx-auto bg-transparent min-h-screen">
+      <div className="prangon-profile-page max-w-screen-lg mx-auto bg-transparent min-h-screen">
         <ProfileHeader
           profile={profile}
           userId={userId!}

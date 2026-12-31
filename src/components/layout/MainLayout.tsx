@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { TopHeader } from "./TopHeader";
 import { BottomNav } from "./BottomNav";
 import { cn } from "@/lib/utils";
+import "./PrangonShell.css";
 
 interface MainLayoutProps {
   children: ReactNode;
@@ -17,12 +18,12 @@ export const MainLayout = ({
   navDimmed = false,
 }: MainLayoutProps) => {
   return (
-    <div className="min-h-screen bg-background page-bg">
+    <div className="min-h-screen bg-background page-bg prangon-shell">
       {showHeader && <TopHeader />}
       <main
         key={typeof window !== "undefined" ? window.location.pathname : ""}
         className={cn(
-          "page-enter min-h-[calc(100vh-120px)]",
+          "page-enter prangon-main min-h-[calc(100vh-120px)]",
           showBottomNav && "pb-28"
         )}
       >

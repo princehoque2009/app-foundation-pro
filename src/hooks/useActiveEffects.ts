@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -28,12 +28,13 @@ const emptyEffects: UserEffects = {
 /** Fetches active (non-expired) store effects for a given user */
 export const useActiveEffects = (userId?: string) => {
   const queryClient = useQueryClient();
+  const subscriptionId = useId();
 
   // Real-time subscription
   useEffect(() => {
     if (!userId) return;
     const channel = supabase
-      .channel(`effects-${userId}`)
+      .channel(`effects-${userId}-${subscriptionId}`)
       .on(
         "postgres_changes" as any,
         { event: "*", schema: "public", table: "store_purchases", filter: `user_id=eq.${userId}` },
@@ -43,7 +44,7 @@ export const useActiveEffects = (userId?: string) => {
       )
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [userId, queryClient]);
+  }, [userId, queryClient, subscriptionId]);
 
   const { data: effects = emptyEffects, isLoading } = useQuery({
     queryKey: ["active-effects", userId],

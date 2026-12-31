@@ -87,7 +87,7 @@ export const ProfileHeader = ({
   if (isLoading) {
     return (
       <div className="relative">
-        <div className="h-[180px] sm:h-[220px] md:h-[260px] lg:h-[300px] w-full shimmer lg:rounded-[24px] lg:max-w-[1024px] lg:mx-auto" />
+        <div className="h-[180px] sm:h-[220px] md:h-[260px] lg:h-[300px] w-full shimmer rounded-[24px] lg:max-w-[1024px] lg:mx-auto" />
         <div className="px-4 sm:px-6 pb-4">
           <div className="flex items-end gap-4 -mt-12 sm:-mt-16">
             <Skeleton className="h-24 w-24 sm:h-28 sm:w-28 rounded-full border-4 border-background" />
@@ -109,8 +109,8 @@ export const ProfileHeader = ({
 
   return (
     <>
-      <div className={cn("relative pb-4", isVerifiedTheme && `profile-theme-${theme}`)}>
-        <div className={cn("profile-banner relative w-full overflow-hidden bg-muted h-[180px] sm:h-[220px] md:h-[260px] lg:h-[300px] xl:h-[320px] lg:rounded-[24px] lg:max-w-[1024px] lg:mx-auto lg:border lg:shadow-sm", theme === 'yellow' ? "lg:border-amber-300/50 border-amber-200 shadow-[0_0_0_1px_rgba(251,191,36,0.2),0_8px_24px_-8px_rgba(251,191,36,0.3)]" : theme === 'nitro' ? "lg:border-zinc-300/50 border-white/20" : "lg:border-border/50")}>
+      <div className={cn("prangon-profile-header relative pb-4", isVerifiedTheme && `profile-theme-${theme}`)}>
+        <div className={cn("profile-banner relative w-full overflow-hidden bg-muted h-[180px] sm:h-[220px] md:h-[260px] lg:h-[300px] xl:h-[320px] rounded-[24px] lg:max-w-[1024px] lg:mx-auto lg:border lg:shadow-sm", theme === 'yellow' ? "lg:border-amber-300/50 border-amber-200 shadow-[0_0_0_1px_rgba(251,191,36,0.2),0_8px_24px_-8px_rgba(251,191,36,0.3)]" : theme === 'nitro' ? "lg:border-zinc-300/50 border-white/20" : "lg:border-border/50")}>
           {isOwner ? (
             <CoverPhotoUploader 
               userId={userId} 

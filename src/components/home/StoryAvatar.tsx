@@ -39,6 +39,7 @@ export const StoryAvatar = ({
       <div className="relative">
         <motion.button
           onClick={onClick}
+          aria-label={isAddStory ? "Your story" : `View ${name}’s story`}
           whileTap={{ scale: 0.94 }}
           whileHover={{ scale: 1.03 }}
           className={cn(

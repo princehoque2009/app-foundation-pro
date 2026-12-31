@@ -22,7 +22,7 @@ const Friends = () => {
     <MainLayout>
       <div className="max-w-2xl mx-auto px-4 pb-24">
         <div className="sticky top-14 z-30 -mx-4 px-4 pt-5 pb-3 lg-nav">
-          <h1 className="text-[22px] font-bold tracking-tight mb-3">People</h1>
+          <h1 className="prangon-screen-title mb-3">People</h1>
 
           {/* Glass segmented control */}
           <div className="lg-bar grid grid-cols-3 gap-1 p-1 rounded-2xl">

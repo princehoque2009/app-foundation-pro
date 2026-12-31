@@ -127,7 +127,7 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
   return (
     <>
       <article className={cn(
-        "group relative mb-5 rounded-[28px] border bg-card shadow-sm transition-all duration-300 hover:shadow-md hover:-translate-y-[1px] animate-fade-in overflow-hidden",
+        "prangon-post group relative rounded-[26px] border bg-card transition-shadow duration-200 animate-fade-in overflow-hidden",
         // Default
         !isGold && !isPlatinum && !isNitro && "border-border/60 hover:border-border/80",
         // Gold - subtle premium NO GLOW
@@ -140,25 +140,25 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
         {/* Theme accent line removed to keep it clean - only avatar + name shows theme */}
 
         {/* Header */}
-        <div className="flex items-center gap-3 p-4 pb-3">
-          <div className="flex items-center gap-3 cursor-pointer group/avatar min-w-0 flex-1" onClick={handleProfileClick}>
+        <div className="flex items-center gap-3 p-4 sm:p-5 pb-3 sm:pb-3">
+          <div className="flex items-center gap-3 cursor-pointer group/avatar min-w-0 flex-1 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" role="button" tabIndex={0} aria-label={`View ${author.name}’s profile`} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); handleProfileClick(); } }} onClick={handleProfileClick}>
             <div className="relative">
               <Avatar className={cn(
-                "h-11 w-11 shrink-0 ring-1 transition-all duration-200 group-hover/avatar:scale-[1.03]",
+                "h-12 w-12 shrink-0 ring-1 transition-all duration-200 group-hover/avatar:scale-[1.03]",
                 !isGold && !isPlatinum && !isNitro && "ring-border/50 group-hover/avatar:ring-border",
                 isGold && "ring-2 ring-amber-400",
                 isPlatinum && "ring-2 ring-zinc-300 dark:ring-zinc-600 shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_black] dark:shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_white]",
                 isNitro && "ring-2 ring-white dark:ring-white shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_black] dark:shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_white] nitro-avatar-ring !p-[2px]"
               )}>
                 <AvatarImage src={author.avatar || undefined} alt={author.name} className="object-cover" />
-                <AvatarFallback className="bg-muted text-muted-foreground"><span className="text-xs font-medium">?</span></AvatarFallback>
+                <AvatarFallback className="bg-muted text-muted-foreground"><span className="text-sm font-semibold">{author.name.charAt(0).toUpperCase() || "?"}</span></AvatarFallback>
               </Avatar>
               <div className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-success border-2 border-card hidden group-hover/avatar:block" />
             </div>
             <div className="min-w-0 flex flex-col gap-0.5">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className={cn(
-                  "font-semibold text-[14.5px] leading-tight truncate group-hover/avatar:text-primary transition-colors tracking-tight",
+                  "font-semibold text-[15px] leading-tight truncate group-hover/avatar:text-primary transition-colors tracking-tight",
                   authorEffects.hasRainbowName ? "bg-gradient-to-r from-red-500 via-yellow-500 via-green-500 via-blue-500 to-purple-500 bg-clip-text text-transparent" : "",
                   !isGold && !isPlatinum && !isNitro && !authorEffects.hasRainbowName && "text-foreground",
                   isGold && "bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-400 bg-clip-text text-transparent",
@@ -181,8 +181,8 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
 
         {/* Content */}
         {content && (
-          <div className="px-4 pb-3">
-            <p className="text-[15px] leading-[1.55] text-foreground/90 tracking-[-0.01em] whitespace-pre-wrap break-words">
+          <div className="px-4 sm:px-5 pb-4">
+            <p className="text-[15px] leading-[1.65] text-foreground/90 tracking-[-0.01em] whitespace-pre-wrap break-words">
               <RenderMentions text={content} />
             </p>
           </div>
@@ -190,12 +190,12 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
 
         {/* Media */}
         {mediaItems && mediaItems.length > 0 ? (
-          <div className="relative bg-muted/30 cursor-pointer overflow-hidden select-none border-y border-border/40" onDoubleClick={handleDoubleTap} onContextMenu={(e) => e.preventDefault()}>
+          <div className="prangon-post-media relative bg-muted/30 cursor-pointer overflow-hidden select-none border border-border/40" onDoubleClick={handleDoubleTap} onContextMenu={(e) => e.preventDefault()}>
             <MediaCarousel media={mediaItems} onDoubleClick={handleDoubleTap} />
             <AnimatePresence>{showHeartAnimation && <motion.div initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 1.8, opacity: 0 }} transition={{ duration: 0.5, ease: "easeOut" }} className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"><span className="text-7xl drop-shadow-2xl">{getReactionMeta(myReaction || "love").emoji}</span></motion.div>}</AnimatePresence>
           </div>
         ) : (image || video) && (
-          <div className="relative bg-muted/30 cursor-pointer overflow-hidden select-none border-y border-border/40" onDoubleClick={handleDoubleTap} onContextMenu={(e) => e.preventDefault()}>
+          <div className="prangon-post-media relative bg-muted/30 cursor-pointer overflow-hidden select-none border border-border/40" onDoubleClick={handleDoubleTap} onContextMenu={(e) => e.preventDefault()}>
             {image && <>
               {!isImageLoaded && <div className="w-full h-80 shimmer rounded-none" />}
               <img src={image} alt="Post" className={cn("w-full object-cover max-h-[560px] transition-opacity duration-300", isImageLoaded ? "opacity-100" : "opacity-0 h-0")} loading="lazy" onLoad={() => setIsImageLoaded(true)} draggable={false} />
@@ -207,7 +207,7 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
 
         {/* Reaction count pill - refined - no theme tint */}
         {likeCount > 0 && (
-          <div className="px-4 pt-3">
+          <div className="px-4 sm:px-5 pt-3">
             <button onClick={() => setShowReactionBreakdown(true)} className="reaction-pill lg-press">
               <span className="flex -space-x-1">
                 {Object.entries(reactionData?.counts || {}).filter(([_, c]) => (c as number) > 0).sort((a, b) => (b[1] as number) - (a[1] as number)).slice(0, 3).map(([key]) => <span key={key} className="text-[14px] leading-none drop-shadow-sm">{getReactionMeta(key).emoji}</span>)}
@@ -218,19 +218,19 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
         )}
 
         {/* Action bar - modern pill style */}
-        <div className="p-2.5 pt-3">
+        <div className="prangon-post-actions p-2.5 sm:px-4 pt-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1">
               <ReactionTrayButton currentReaction={myReaction} count={likeCount} onReact={handleReact} disabled={toggleReaction.isPending} />
-              <Button variant="ghost" size="sm" className="h-9 gap-1.5 rounded-full px-3 text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-all" onClick={() => setShowComments(true)}>
+              <Button variant="ghost" size="sm" className="h-9 gap-1.5 rounded-full px-3 text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-all" aria-label={comments ? `Comments (${comments})` : "Comment"} onClick={() => setShowComments(true)}>
                 <MessageCircle className="h-[20px] w-[20px]" strokeWidth={1.75} />
                 {comments > 0 && <span className="text-[13px] font-semibold tabular-nums">{comments}</span>}
               </Button>
-              <Button variant="ghost" size="sm" className="h-9 rounded-full px-3 text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-all" onClick={handleShare}>
+              <Button variant="ghost" size="sm" className="h-9 rounded-full px-3 text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-all" aria-label="Share post" onClick={handleShare}>
                 <Share2 className="h-[19px] w-[19px]" strokeWidth={1.75} />
               </Button>
             </div>
-            <Button variant="ghost" size="sm" className="h-9 w-9 rounded-full hover:bg-muted/80 transition-all" onClick={() => { if (isSaved) unsavePost.mutate(id); else savePost.mutate(id); }} disabled={savePost.isPending || unsavePost.isPending}>
+            <Button variant="ghost" size="sm" className="h-9 w-9 rounded-full hover:bg-muted/80 transition-all" aria-label={isSaved ? "Remove saved post" : "Save post"} aria-pressed={!!isSaved} onClick={() => { if (isSaved) unsavePost.mutate(id); else savePost.mutate(id); }} disabled={savePost.isPending || unsavePost.isPending}>
               <Bookmark className={cn("h-[19px] w-[19px] transition-all", isSaved ? "fill-primary text-primary" : "text-muted-foreground")} strokeWidth={isSaved ? 2 : 1.75} />
             </Button>
           </div>

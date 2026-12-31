@@ -223,16 +223,16 @@ const Circles = () => {
       <div className="max-w-screen-xl mx-auto pb-24">
         {/* Header */}
         <div className="flex items-center justify-between px-4 pt-3 pb-2">
-          <h1 className="text-xl font-bold text-foreground">Circles</h1>
+          <h1 className="prangon-screen-title text-foreground">Circles</h1>
           <div className="flex items-center gap-1">
             <button
-              onClick={() => setSearchOpen(!searchOpen)}
+              aria-label={searchOpen ? "Close search" : "Search circles"} onClick={() => setSearchOpen(!searchOpen)}
               className="p-2 rounded-full hover:bg-muted/60 transition-colors text-muted-foreground min-h-[44px] min-w-[44px] flex items-center justify-center"
             >
               {searchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
             </button>
             <button
-              onClick={() => setShowCreate(true)}
+              aria-label="Create a circle" onClick={() => setShowCreate(true)}
               className="p-2 rounded-full hover:bg-muted/60 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center text-primary"
             >
               <Plus className="h-5 w-5" strokeWidth={2.5} />
@@ -539,7 +539,7 @@ const Circles = () => {
                 <p className="text-foreground font-semibold text-sm">No circles yet</p>
                 <p className="text-muted-foreground text-xs mt-1">Create the first community circle!</p>
                 <button
-                  onClick={() => setShowCreate(true)}
+                  aria-label="Create a circle" onClick={() => setShowCreate(true)}
                   className="mt-4 px-5 py-2 rounded-full bg-primary text-primary-foreground text-sm font-medium"
                 >
                   Create Circle

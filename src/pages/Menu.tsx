@@ -176,17 +176,18 @@ const Menu = () => {
   );
 
   return (
-    <div className="min-h-screen bg-background pb-24">
+    <div className="prangon-shell prangon-menu min-h-screen bg-background pb-24">
       {/* Header */}
-      <div className="sticky top-0 z-40 bg-background/80 backdrop-blur-xl border-b border-border">
+      <div className="prangon-menu-header sticky top-0 z-40">
         <div className="flex items-center h-14 px-4 max-w-screen-md mx-auto gap-3">
           <button
             onClick={() => navigate(-1)}
+            aria-label="Back"
             className="p-2 -ml-2 rounded-full hover:bg-muted/60 transition-colors"
           >
             <ArrowLeft className="h-5 w-5 text-foreground" />
           </button>
-          <h1 className="font-semibold text-lg text-foreground">Menu</h1>
+          <h1 className="prangon-screen-title text-foreground">Menu</h1>
         </div>
       </div>
 
@@ -199,7 +200,7 @@ const Menu = () => {
         {/* Profile Card */}
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.03 }}>
           <Card
-            className="p-4 mt-3 cursor-pointer hover:bg-muted/30 transition-colors"
+            className="prangon-menu-profile p-4 mt-3 cursor-pointer hover:bg-muted/30 transition-colors"
             onClick={() => navigate("/profile")}
           >
             <div className="flex items-center gap-3">
@@ -249,13 +250,13 @@ const Menu = () => {
 
         {/* Main Menu */}
         {renderSectionLabel("Features")}
-        <div className="space-y-0.5">
+        <div className="prangon-menu-group space-y-0.5">
           {mainMenuItems.map((item, i) => renderMenuRow(item, i, 0.08))}
         </div>
 
         {/* Quick Access */}
         {renderSectionLabel("Quick Access")}
-        <div className="space-y-0.5">
+        <div className="prangon-menu-group space-y-0.5">
           {quickAccessItems.map((item, i) => renderMenuRow(item, i, 0.3))}
           {renderMenuRow(archiveMenuItem, quickAccessItems.length, 0.3)}
         </div>
@@ -264,7 +265,7 @@ const Menu = () => {
         {roleItems.length > 0 && (
           <>
             {renderSectionLabel("Panels")}
-            <div className="space-y-0.5">
+            <div className="prangon-menu-group space-y-0.5">
               {roleItems.map((item, i) => renderMenuRow(item, i, 0.42))}
             </div>
           </>
@@ -272,13 +273,13 @@ const Menu = () => {
 
         {/* Settings & Help */}
         {renderSectionLabel("Settings")}
-        <div className="space-y-0.5">
+        <div className="prangon-menu-group space-y-0.5">
           {settingsItems.map((item, i) => renderMenuRow(item, i, 0.5))}
         </div>
 
         {/* Legal */}
         {renderSectionLabel("Legal & Information")}
-        <div className="space-y-0.5">
+        <div className="prangon-menu-group space-y-0.5">
           {legalItems.map((item, i) => renderMenuRow(item, i, 0.56))}
         </div>
 
