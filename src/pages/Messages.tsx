@@ -415,7 +415,7 @@ const Messages = () => {
 
       {/* Scrollable list only - like Instagram */}
       <ScrollArea className="flex-1 min-h-0">
-        <div className="px-3 pb-32 md:pb-4 space-y-1">
+        <div className={cn("px-3 pb-32 space-y-1", selectedFriend && "md:pb-4")}>
           {friendsLoading ? (
             Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="flex items-center gap-3 p-2.5">
@@ -538,7 +538,7 @@ const Messages = () => {
   );
 
   return (
-    <MainLayout showHeader={false} showBottomNav={false}>
+    <MainLayout showHeader={false} showBottomNav={false} bottomNavigation={!selectedFriend ? <MessengerTabBar active={tab} onChange={setTab} unreadCount={totalUnread} /> : null}>
       {/* Instagram Direct style: desktop = full screen split, no page scroll */}
       <div className="h-[100dvh] w-full flex flex-col bg-background md:h-screen md:overflow-hidden">
         <div className="flex flex-1 min-h-0 overflow-hidden w-full">
@@ -637,10 +637,6 @@ const Messages = () => {
           if (friend) handleSelectFriend(friendId, friend, message);
         }}
       />
-
-      {!selectedFriend && (
-        <MessengerTabBar active={tab} onChange={setTab} unreadCount={totalUnread} />
-      )}
 
       <ConversationActionsSheet
         open={!!actionsTarget}

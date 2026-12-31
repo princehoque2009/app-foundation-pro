@@ -19,7 +19,7 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--pbn-slots, 5), minmax(0, 1fr));
   gap: 3px;
   padding: 5px;
   border-radius: 9999px;
@@ -207,4 +207,24 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* Messenger uses exactly the same bar with four equal-width tabs. */
+.prangon-bottom-nav.messenger-bottom-nav { --pbn-slots: 4; }
+.prangon-bottom-nav .pbn-unread-badge {
+  position: absolute;
+  right: -7px;
+  top: -2px;
+  min-width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  padding-inline: 3px;
+  border-radius: 9999px;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-size: 9px;
+  font-weight: 750;
+  line-height: 1;
+  box-shadow: 0 0 0 1.5px hsl(var(--background));
 }

@@ -11,6 +11,7 @@ interface MainLayoutProps {
   showHeader?: boolean;
   showBottomNav?: boolean;
   navDimmed?: boolean;
+  bottomNavigation?: ReactNode;
 }
 
 export const MainLayout = ({
@@ -18,6 +19,7 @@ export const MainLayout = ({
   showHeader = true,
   showBottomNav = true,
   navDimmed = false,
+  bottomNavigation,
 }: MainLayoutProps) => {
   const newYearPhase = useNewYearPhase();
   return (
@@ -32,7 +34,7 @@ export const MainLayout = ({
       >
         {children}
       </main>
-      {showBottomNav && <BottomNav dimmed={navDimmed} />}
+      {bottomNavigation ?? (showBottomNav && <BottomNav dimmed={navDimmed} />)}
     </div>
   );
 };
