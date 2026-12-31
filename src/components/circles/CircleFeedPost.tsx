@@ -12,6 +12,7 @@ import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
+import {useCircleMedia} from "./circleMedia";
 import { useCircleBookmarks } from "@/hooks/useCircleBookmarks";
 
 interface CircleFeedPostProps {
@@ -34,10 +35,12 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
   const queryClient = useQueryClient();
   const bookmarks = useCircleBookmarks(userId);
   const saved = bookmarks.ids.includes(post.id);
+  const {url:mediaUrl,privateMedia}=useCircleMedia(post,circle,userId);
+  useEffect(()=>setImgLoaded(false),[mediaUrl]);
 
   // Get circle role for this poster
   const { data: posterCircleRole } = useQuery({
-    queryKey: ["circle-member-role", circle.id, post.user_id],
+    queryKey: ["circle-member-role", circle.id, post.user_id,userId],
     queryFn: async () => {
       const { data } = await supabase
         .from("community_group_members")
@@ -77,7 +80,7 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
   const likeCount = optimisticCount !== null ? optimisticCount : (post.likes_count || 0);
 
   const { data: commentsCount } = useQuery({
-    queryKey: ["circle-post-comments-count", post.id],
+    queryKey: ["circle-post-comments-count", post.id,userId],
     queryFn: async () => {
       const { count } = await supabase
         .from("circle_post_comments" as any)
@@ -246,11 +249,12 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
         )}
 
         {/* Media */}
-        {post.media_url && (
+        {post.media_url && !mediaUrl && <p className="px-4 pb-2 text-sm text-muted-foreground">{privateMedia?"Private media loading or unavailable":"Attachment unavailable"}</p>}
+        {mediaUrl && (
           <div className="px-4 pb-2 relative">
             {post.media_type === "video" ? (
               <video
-                src={post.media_url}
+                src={mediaUrl}
                 className="w-full rounded-2xl object-cover max-h-96"
                 controls
                 preload="metadata"
@@ -260,7 +264,7 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
               <>
                 {!imgLoaded && <Skeleton className="w-full rounded-2xl aspect-video" />}
                 <img
-                  src={post.media_url}
+                  src={mediaUrl}
                   className={`w-full rounded-2xl object-cover max-h-96 ${imgLoaded ? "" : "hidden"}`}
                   alt=""
                   loading="eager"

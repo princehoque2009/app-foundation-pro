@@ -65,7 +65,7 @@ export const CircleAdminDialog = ({ circle, open, onOpenChange }: CircleAdminDia
       .update({ name, description, privacy })
       .eq("id", circle.id);
     if (error) {
-      toast({ title: "Failed to save", variant: "destructive" });
+      toast({ title: "Failed to save", description:error.message, variant: "destructive" });
     } else {
       queryClient.invalidateQueries({ queryKey: ["circle-detail", circle.id] });
       queryClient.invalidateQueries({ queryKey: ["circles"] });
@@ -91,6 +91,7 @@ export const CircleAdminDialog = ({ circle, open, onOpenChange }: CircleAdminDia
   };
 
   const handleFileSelect = (file: File, type: "logo" | "banner") => {
+    if(circle.privacy!=="public"||privacy!=="public"){toast({title:"Private circle branding images are disabled",variant:"destructive"});return;}
     const reader = new FileReader();
     reader.onload = () => {
       setCropSrc(reader.result as string);
@@ -102,26 +103,31 @@ export const CircleAdminDialog = ({ circle, open, onOpenChange }: CircleAdminDia
   const handleCroppedUpload = async (blob: Blob) => {
     const type = cropType;
     const setter = type === "logo" ? setUploadingLogo : setUploadingBanner;
-    setter(true);
+    setter(true);let uploaded:{bucket:string,path:string}|null=null,committed=false,attemptedUpdate=false;
     try {
-      const ext = "jpg";
-      const path = `${circle.id}/${type}-${Date.now()}.${ext}`;
-      const bucket = type === "logo" ? "avatars" : "banners";
-      const { error } = await supabase.storage.from(bucket).upload(path, blob, {
-        contentType: "image/jpeg",
-        cacheControl: "3600",
-      });
-      if (error) throw error;
-      const url = supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
-      const updateField = type === "logo" ? { logo_url: url } : { banner_url: url };
-      await supabase.from("community_groups").update(updateField).eq("id", circle.id);
-      queryClient.invalidateQueries({ queryKey: ["circles"] });
-      queryClient.invalidateQueries({ queryKey: ["circle-detail", circle.id] });
-      toast({ title: `${type === "logo" ? "Logo" : "Banner"} updated!` });
-    } catch {
-      toast({ title: "Upload failed", variant: "destructive" });
+      const {data:{session}}=await supabase.auth.getSession();
+      const {data:live,error:readError}=await supabase.from("community_groups").select("privacy,created_by").eq("id",circle.id).single();
+      if(readError||!live||!session||session.user.id!==live.created_by||live.privacy!=="public"||privacy!=="public")throw new Error("Public circle owner access is required for branding uploads.");
+      const path=`${session.user.id}/circles/${circle.id}/${crypto.randomUUID()}.jpg`,bucket=type==="logo"?"avatars":"banners";uploaded={bucket,path};
+      const {error}=await supabase.storage.from(bucket).upload(path,blob,{contentType:"image/jpeg",cacheControl:"3600",upsert:false});if(error)throw error;
+      const url=supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+      const updateField=type==="logo"?{logo_url:url}:{banner_url:url};
+      attemptedUpdate=true;
+      const {data,error:updateError}=await supabase.from("community_groups").update(updateField).eq("id",circle.id).eq("created_by",session.user.id).eq("privacy","public").select("id").maybeSingle();
+      if(updateError||!data)throw updateError||new Error("Circle visibility changed.");
+      committed=true;
+      toast({title:`${type==="logo"?"Logo":"Banner"} updated!`});
+    }catch(error){
+      if(uploaded&&attemptedUpdate){
+        const publicUrl=supabase.storage.from(uploaded.bucket).getPublicUrl(uploaded.path).data.publicUrl;
+        const {data:current,error:checkError}=await supabase.from("community_groups").select("logo_url,banner_url").eq("id",circle.id).maybeSingle();
+        if(checkError){toast({title:"Upload status unclear",description:"Refresh before retrying; image retained.",variant:"destructive"});setter(false);return;}
+        committed=!!current&&(type==="logo"?current.logo_url:current.banner_url)===publicUrl;
+      }
+      if(uploaded&&!committed){const {error:cleanupError}=await supabase.storage.from(uploaded.bucket).remove([uploaded.path]);if(cleanupError){toast({title:"Upload cleanup not confirmed",variant:"destructive"});setter(false);return;}}
+      toast({title:committed?"Image updated":"Upload failed",description:committed?undefined:(error as Error).message,variant:committed?"default":"destructive"});
     }
-    setter(false);
+    queryClient.invalidateQueries({queryKey:["circles"]});queryClient.invalidateQueries({queryKey:["circle-detail",circle.id]});setter(false);
   };
 
   const roleColor = (role: string) => {
@@ -142,7 +148,7 @@ export const CircleAdminDialog = ({ circle, open, onOpenChange }: CircleAdminDia
             <TabsList className="mx-4 mt-2 grid grid-cols-3 h-9">
               <TabsTrigger value="details" className="text-xs">Details</TabsTrigger>
               <TabsTrigger value="members" className="text-xs">Members</TabsTrigger>
-              <TabsTrigger value="branding" className="text-xs">Branding</TabsTrigger>
+              <TabsTrigger value="branding" className="text-xs" disabled={circle.privacy!=="public"||privacy!=="public"}>Branding</TabsTrigger>
             </TabsList>
 
             {/* Details Tab */}

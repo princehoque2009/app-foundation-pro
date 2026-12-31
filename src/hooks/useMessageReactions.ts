@@ -57,17 +57,10 @@ export const useMessageReactions = (messageIds: string[]) => {
   const react = useCallback(
     async (messageId: string, emoji: string) => {
       if (!user?.id || messageId.startsWith("temp-")) return;
-      const existing = byMsg[messageId]?.find((r) => r.user_id === user.id);
-      if (existing) {
-        // Remove existing first
-        await supabase.from("message_reactions" as any).delete().eq("id", existing.id);
-        if (existing.reaction === emoji) return; // toggle off
-      }
-      await supabase
-        .from("message_reactions" as any)
-        .insert({ message_id: messageId, user_id: user.id, reaction: emoji });
+      const {error}=await (supabase as any).rpc("toggle_chat_reaction",{p_message:messageId,p_group:false,p_reaction:emoji});
+      if(!error)void load();
     },
-    [byMsg, user?.id]
+    [load, user?.id]
   );
 
   return { byMsg, react };

@@ -1,3 +1,4 @@
+import { useChatMediaUrls,isPrivateChatMedia } from "@/lib/chatMedia";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useChat, useDirectConversation } from "@/hooks/useChat";
@@ -172,12 +173,13 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
   const messageIds = useMemo(() => visibleMessages.filter(m=>!m.id.startsWith("temp-")).map((m) => m.id), [visibleMessages]);
   const { byMsg: reactionsByMsg, react } = useMessageReactions(messageIds);
 
+  const resolveMedia=useChatMediaUrls(visibleMessages.filter(m=>!m.is_deleted).map(m=>m.media_url),user?.id);
   const mediaItems: ViewerItem[] = useMemo(
     () =>
       visibleMessages
-        .filter((m) => !m.is_deleted && safeChatUrl(m.media_url) && (m.media_type === "image" || m.media_type === "video"))
-        .map((m) => ({ id: m.id, url: safeChatUrl(m.media_url)!, type: m.media_type as "image" | "video" })),
-    [visibleMessages]
+        .filter((m) => !m.is_deleted && resolveMedia(m.media_url) && (m.media_type === "image" || m.media_type === "video"))
+        .map((m) => ({ id: m.id, url: resolveMedia(m.media_url)!, type: m.media_type as "image" | "video" })),
+    [visibleMessages,resolveMedia]
   );
 
   const openViewer = (id: string) => {
@@ -724,33 +726,33 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
                     )}
                     <div className={cn("flex items-end gap-1 min-w-0", isOwn ? "flex-row-reverse" : "flex-row")}>
                       <div className={cn("flex flex-col min-w-0", isOwn ? "items-end" : "items-start")}>
-                        {m.media_url && m.media_type === "image" && (
+                        {resolveMedia(m.media_url) && m.media_type === "image" && (
                           <button onClick={() => openViewer(m.id)}>
                             <img
-                              src={m.media_url}
+                              src={resolveMedia(m.media_url)||undefined}
                               alt=""
                               className={cn("max-h-72 object-cover cursor-zoom-in", radius, "mb-0.5")}
                             />
                           </button>
                         )}
-                        {m.media_url && m.media_type === "video" && (
+                        {resolveMedia(m.media_url) && m.media_type === "video" && (
                           <video
-                            src={m.media_url}
+                            src={resolveMedia(m.media_url)||undefined}
                             controls
                             onClick={() => openViewer(m.id)}
                             className={cn("max-h-72 cursor-zoom-in", radius, "mb-0.5")}
                           />
                         )}
-                        {m.media_url && m.media_type === "audio" && (
+                        {resolveMedia(m.media_url) && m.media_type === "audio" && (
                           <div
                             className={cn("mb-0.5 rounded-full overflow-hidden", !isOwn && "")}
                             style={isOwn ? ownBubbleStyle : undefined}
                           >
-                            <VoiceMessagePlayer src={m.media_url} isOwn={isOwn} />
+                            <VoiceMessagePlayer src={resolveMedia(m.media_url)||""} isOwn={isOwn} />
                           </div>
                         )}
-                        {m.media_type==="file" && safeChatUrl(m.media_url) && (
-                          <a href={safeChatUrl(m.media_url)!} target="_blank" rel="noopener noreferrer"
+                        {m.media_type==="file" && resolveMedia(m.media_url) && (
+                          <a href={resolveMedia(m.media_url)!} target="_blank" rel="noopener noreferrer"
                             className={cn("flex items-center gap-3 max-w-full rounded-2xl px-3 py-2.5 mb-0.5 border",isOwn?"bg-primary/10 border-primary/20":"bg-muted border-border/50")}
                             onClick={e=>{if(selectionMode)e.preventDefault();}}>
                             <span className="h-10 w-10 shrink-0 rounded-xl bg-background/80 flex items-center justify-center"><FileText className="h-5 w-5 text-primary"/></span>
@@ -758,6 +760,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
                             <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground"/>
                           </a>
                         )}
+                        {isPrivateChatMedia(m.media_url)&&!resolveMedia(m.media_url)&&<span className="text-xs text-muted-foreground px-2 py-1">Private attachment unavailable or loading…</span>}
                         {m.content && (
                           <div className={cn("flex flex-col min-w-0", isOwn ? "items-end" : "items-start")}>
                             {m.reply_to_story_id && (

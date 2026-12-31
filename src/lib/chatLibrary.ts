@@ -1,3 +1,4 @@
+import { attachmentName } from "@/lib/chatMedia";
 // Shared chat items are derived from the already-decrypted, visible message
 // list. Never re-fetch ciphertext or expose messages the user has hidden.
 export const safeChatUrl = (value?: string | null): string | null => {
@@ -12,6 +13,7 @@ export const chatUrls = (text?: string|null): string[] => {
 };
 export const attachmentLabel=(url?: string|null): string=>{
   try {
+    const name=attachmentName(url);if(name)return name;
     const pathname=new URL(url||"").pathname;
     const ext=pathname.split(".").pop()?.match(/^[a-z0-9]{1,8}$/i)?.[0]?.toUpperCase();
     return ext? `${ext} attachment`:"File attachment";

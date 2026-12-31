@@ -1,3 +1,4 @@
+import { useChatMediaUrls } from "@/lib/chatMedia";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -59,16 +60,17 @@ export const ChatInfoPanel = ({ open, onOpenChange, friend, conversationId, stat
   const [blocked, setBlocked] = useState(false);
   const [bio, setBio] = useState<string | undefined>(friend.bio);
   const muted = conversationId ? isChatMuted(conversationId) : false;
+  const resolveMedia=useChatMediaUrls(open?messages.filter(m=>!m.is_deleted).map(m=>m.media_url):[],user?.id);
   const library=useMemo(()=>{
     const visible=[...messages].reverse().filter(m=>!m.is_deleted&&m.message_type!=="call_log"&&!m.id.startsWith("temp-"));
     return {
-      photos:visible.filter(m=>safeChatUrl(m.media_url)&&(m.media_type==="image"||m.media_type==="video")),
-      files:visible.filter(m=>safeChatUrl(m.media_url)&&m.media_type==="file"),
-      voice:visible.filter(m=>safeChatUrl(m.media_url)&&m.media_type==="audio"),
+      photos:visible.filter(m=>resolveMedia(m.media_url)&&(m.media_type==="image"||m.media_type==="video")),
+      files:visible.filter(m=>resolveMedia(m.media_url)&&m.media_type==="file"),
+      voice:visible.filter(m=>resolveMedia(m.media_url)&&m.media_type==="audio"),
       starred:visible.filter(m=>starredIds.has(m.id)),
       links:visible.flatMap(m=>chatUrls(m.content).map(url=>({id:m.id,url,date:m.created_at}))),
     };
-  },[messages,starredIds]);
+  },[messages,starredIds,resolveMedia]);
   const jump=(id:string)=>{onOpenChange(false);onJumpToMessage(id);};
   const openMedia=(id:string)=>{onOpenChange(false);onOpenMedia(id);};
   const JumpButton=({id}:{id:string})=>(
@@ -314,8 +316,8 @@ export const ChatInfoPanel = ({ open, onOpenChange, friend, conversationId, stat
                   <div className="grid grid-cols-3 gap-1.5">
                     {library.photos.map(m=>(
                       <button key={m.id} onClick={()=>openMedia(m.id)} aria-label={m.media_type==="video"?"Open shared video":"Open shared photo"} className="relative aspect-square overflow-hidden rounded-lg bg-muted/60 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-primary">
-                        {m.media_type==="image"?<img src={safeChatUrl(m.media_url)!} alt="" loading="lazy" className="w-full h-full object-cover"/>:
-                          <><video src={safeChatUrl(m.media_url)!} preload="metadata" muted playsInline className="w-full h-full object-cover"/><Film className="absolute bottom-1.5 right-1.5 h-5 w-5 text-white bg-black/60 p-1 rounded"/></>}
+                        {m.media_type==="image"?<img src={resolveMedia(m.media_url)!} alt="" loading="lazy" className="w-full h-full object-cover"/>:
+                          <><video src={resolveMedia(m.media_url)!} preload="metadata" muted playsInline className="w-full h-full object-cover"/><Film className="absolute bottom-1.5 right-1.5 h-5 w-5 text-white bg-black/60 p-1 rounded"/></>}
                       </button>
                     ))}
                   </div>
@@ -339,7 +341,7 @@ export const ChatInfoPanel = ({ open, onOpenChange, friend, conversationId, stat
               <TabsContent value="files" className="mt-3 space-y-1">
                 {!library.files.length?<EmptyShared label="No file attachments in loaded messages."/>:library.files.map(m=>(
                   <div key={m.id} className="flex items-center border border-border/60 rounded-lg">
-                    <a href={safeChatUrl(m.media_url)!} target="_blank" rel="noopener noreferrer" className="min-w-0 flex flex-1 items-center gap-2 p-2.5 hover:bg-muted/40 rounded-lg">
+                    <a href={resolveMedia(m.media_url)!} target="_blank" rel="noopener noreferrer" className="min-w-0 flex flex-1 items-center gap-2 p-2.5 hover:bg-muted/40 rounded-lg">
                       <span className="h-9 w-9 rounded-lg bg-muted shrink-0 flex items-center justify-center"><FileText className="h-4 w-4"/></span>
                       <span className="flex-1 min-w-0"><span className="block truncate text-sm font-semibold">{attachmentLabel(m.media_url)}</span><span className="block text-xs text-muted-foreground">{dateLabel(m.created_at)}</span></span>
                       <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground"/>
@@ -352,7 +354,7 @@ export const ChatInfoPanel = ({ open, onOpenChange, friend, conversationId, stat
                 {!library.voice.length?<EmptyShared label="No voice messages in loaded history."/>:library.voice.map(m=>(
                   <div key={m.id} className="rounded-lg border border-border/60 p-2">
                     <div className="flex items-center gap-2"><Headphones className="h-4 w-4 text-muted-foreground"/><span className="text-xs flex-1 text-muted-foreground">{dateLabel(m.created_at)}</span><JumpButton id={m.id}/></div>
-                    <audio controls preload="none" src={safeChatUrl(m.media_url)!} className="w-full max-w-full h-10" aria-label="Play shared voice message"/>
+                    <audio controls preload="none" src={resolveMedia(m.media_url)!} className="w-full max-w-full h-10" aria-label="Play shared voice message"/>
                   </div>
                 ))}
               </TabsContent>

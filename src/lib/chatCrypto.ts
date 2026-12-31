@@ -61,8 +61,7 @@ export async function encryptText(
     buf.forEach((b) => (bin += String.fromCharCode(b)));
     return ENC_PREFIX + btoa(bin);
   } catch (err) {
-    console.warn("encryptText failed; falling back to plaintext", err);
-    return plaintext;
+    throw new Error("Message encryption failed. Nothing was sent.");
   }
 }
 

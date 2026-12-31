@@ -1,3 +1,4 @@
+import { normalizeStoryMusic, type StoryMusic } from "@/lib/originalMusic";
 import { dispatchActivityPush } from "@/lib/push";
 import { useEffect, useId } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -39,7 +40,7 @@ type UploadStoryInput =
   | {
       file: File;
       visibility?: string;
-      editorData?: StoryEditorPayload | null;
+      editorData?: StoryEditorPayload | null; music?: StoryMusic | null;
     };
 
 export interface StoryGroup {
@@ -200,6 +201,7 @@ export const useStories = () => {
 
       const textPayload = payload.editorData?.texts || [];
       const stickerPayload = payload.editorData?.stickers || [];
+      const musicPayload = normalizeStoryMusic("music" in payload ? payload.music : null);
       const drawingPayload = payload.editorData?.drawings || [];
       const activeFilter = payload.editorData?.filter && payload.editorData.filter !== "none"
         ? payload.editorData.filter
@@ -218,7 +220,7 @@ export const useStories = () => {
           text_style: textPayload.length || drawingPayload.length
             ? { texts: textPayload, drawings: drawingPayload }
             : null,
-          sticker_data: stickerPayload.length ? { stickers: stickerPayload } : null,
+          sticker_data: stickerPayload.length || musicPayload ? { stickers: stickerPayload, ...(musicPayload ? { music: { ...musicPayload } } : {}) } : null,
         })
         .select("id")
         .single();

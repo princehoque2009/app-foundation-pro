@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { CircleDot, Plus, Search, X, TrendingUp, Compass, Clock, Users, Mail, Check, Bookmark, ArrowUpRight, SlidersHorizontal, MessageCircle } from "lucide-react";
 import { CircleCard } from "@/components/circles/CircleCard";
+import {cleanupPrivateCircleAttachment} from "@/components/circles/circleMedia";
 import { CircleFeedPost } from "@/components/circles/CircleFeedPost";
 import { CreateCircleDialog } from "@/components/circles/CreateCircleDialog";
 import { InsideCirclePage } from "@/components/circles/InsideCirclePage";
@@ -44,7 +45,7 @@ export default function Circles(){
  const myCircles=allCircles.filter(c=>c.is_member);
  const openCircle=(c:any,post?:string)=>{setParams(post?{circle:c.id,post}:{circle:c.id});window.scrollTo({top:0})};
  const closeCircle=()=>{setParams({});queryClient.invalidateQueries({queryKey:["circles"]});window.scrollTo({top:0})};
- const {data:feedPosts=[],isLoading:feedLoading}=useQuery({queryKey:["circle-feed-posts",myCircles.map(c=>c.id).join(",")],enabled:myCircles.length>0&&mode==="updates",queryFn:async()=>{const {data,error}=await supabase.from("community_group_posts").select("*").in("group_id",myCircles.map(c=>c.id)).order("created_at",{ascending:false}).limit(50);if(error)throw error;return data||[]}});
+ const {data:feedPosts=[],isLoading:feedLoading}=useQuery({queryKey:["circle-feed-posts",user?.id,myCircles.map(c=>c.id).join(",")],enabled:myCircles.length>0&&mode==="updates",queryFn:async()=>{const {data,error}=await supabase.from("community_group_posts").select("*").in("group_id",myCircles.map(c=>c.id)).order("created_at",{ascending:false}).limit(50);if(error)throw error;return data||[]}});
  const {data:savedPosts=[],isLoading:savedLoading}=useQuery({queryKey:["circle-saved-posts",user?.id,bookmarks.ids.join(",")],enabled:mode==="saved"&&bookmarks.ids.length>0,queryFn:async()=>{const {data,error}=await supabase.from("community_group_posts").select("*").in("id",bookmarks.ids);if(error)throw error;return (data||[]).sort((a,b)=>bookmarks.ids.indexOf(a.id)-bookmarks.ids.indexOf(b.id))}});
  const displayPosts=mode==="saved"?savedPosts:feedPosts;
  const posterIds=[...new Set(displayPosts.map(p=>p.user_id))];
@@ -73,7 +74,7 @@ export default function Circles(){
    await Promise.all([queryClient.invalidateQueries({queryKey:["circle-invitations"]}),queryClient.invalidateQueries({queryKey:["circles"]})]);toast({title:accept?"Joined circle!":"Invitation declined"})
   }catch(e){toast({title:"Couldn't respond to invitation",description:(e as Error).message,variant:"destructive"})}finally{setBusy(null)}
  };
- const removePost=async(id:string)=>{const {error}=await supabase.from("community_group_posts").delete().eq("id",id);if(error){toast({title:"Couldn't remove post",description:error.message,variant:"destructive"});return}queryClient.invalidateQueries({queryKey:["circle-feed-posts"]});queryClient.invalidateQueries({queryKey:["circle-saved-posts"]});toast({title:"Post removed"})};
+ const removePost=async(id:string)=>{const target=displayPosts.find(p=>p.id===id);const {data,error}=await supabase.from("community_group_posts").delete().eq("id",id).select("id").maybeSingle();if(error||!data){toast({title:"Couldn't remove post",description:error?.message,variant:"destructive"});return}queryClient.invalidateQueries({queryKey:["circle-feed-posts"]});queryClient.invalidateQueries({queryKey:["circle-saved-posts"]});try{await cleanupPrivateCircleAttachment(target,user?.id);toast({title:"Post removed"})}catch{toast({title:"Post removed; attachment cleanup not confirmed",variant:"destructive"})}};
  const changeMode=(m:Mode)=>{setMode(m);setSearch("");setCategory("All");setPrivacy("all");setShowFilters(false)};
  const empty=(_Icon:any,title:string,desc:string,action?:()=>void,label?:string)=><div className="pc-empty"><h3>{title}</h3><p>{desc}</p>{action&&<button className="pc-secondary" onClick={action}>{label}</button>}</div>;
  if(circleId&&activeCircle)return <InsideCirclePage key={activeCircle.id} circle={activeCircle} userId={user?.id} onBack={closeCircle} initialPostId={initialPostId||undefined}/>;

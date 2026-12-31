@@ -28,12 +28,13 @@ export const CreateCircleDialog=({open,onOpenChange,userId}:Props)=>{
   setError("");set(file);
  };
  const create=async()=>{
+  if(privacy==="private"&&(cover||icon)){setError("Private circles cannot use public cover or logo pictures.");return}
   if(!name.trim()||!userId||busy)return;setBusy(true);setError("");
   try{
    const uploaded:Array<{bucket:"banners"|"avatars";path:string}>=[];
    const upload=async(file:File|null,bucket:"banners"|"avatars")=>{
     if(!file)return null;
-    const parts=file.name.split("."),ext=(parts.length>1?parts.pop():"png")?.replace(/[^a-z0-9]/gi,"")||"png",path=`circles/${userId}/${crypto.randomUUID()}.${ext}`;
+    const parts=file.name.split("."),ext=(parts.length>1?parts.pop():"png")?.replace(/[^a-z0-9]/gi,"")||"png",path=`${userId}/circles/${crypto.randomUUID()}.${ext}`;
     const {error}=await supabase.storage.from(bucket).upload(path,file,{upsert:false});if(error)throw error;
     uploaded.push({bucket,path});return supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
    };
@@ -59,7 +60,7 @@ export const CreateCircleDialog=({open,onOpenChange,userId}:Props)=>{
    <header className="pc-create-header"><Dialog.Close id="pc-new-close" className="pc-create-dismiss" aria-label="Cancel creating circle" disabled={busy}><X/></Dialog.Close><Dialog.Title>New circle</Dialog.Title><button className="pc-create-done" disabled={busy||!name.trim()||!userId} onClick={()=>void create()}>{busy?<Loader2 className="animate-spin"/>:"Create"}</button></header>
    <Dialog.Description className="sr-only">Choose circle details and optional photos.</Dialog.Description>
    <div className="pc-create-scroll">
-    <div className="pc-new-visuals">
+    {privacy==="public"?<div className="pc-new-visuals">
      <button className="pc-new-cover" aria-label="Choose cover photo" disabled={busy} onClick={()=>coverInput.current?.click()}>{coverUrl?<img src={coverUrl} alt="Cover preview"/>:<><ImagePlus/><span>Add cover</span></>}</button>
      <button className="pc-new-icon" aria-label="Choose circle icon" disabled={busy} onClick={()=>iconInput.current?.click()}>{iconUrl?<img src={iconUrl} alt="Circle icon preview"/>:<Camera/>}</button>
      {cover&&<button className="pc-remove-cover" aria-label="Remove cover" disabled={busy} onClick={()=>setCover(null)}><X/></button>}
@@ -67,7 +68,7 @@ export const CreateCircleDialog=({open,onOpenChange,userId}:Props)=>{
      <span className="pc-new-image-note">Cover and icon are optional</span>
      <input ref={coverInput} data-testid="new-circle-cover-input" type="file" accept="image/*" hidden onChange={e=>selectImage(e,setCover)}/>
      <input ref={iconInput} data-testid="new-circle-icon-input" type="file" accept="image/*" hidden onChange={e=>selectImage(e,setIcon)}/>
-    </div>
+    </div>:<p className="pc-new-image-note">Private circles use text details only; cover and icon are disabled.</p>}
     <label className="pc-create-label">Circle details</label>
     <div className="pc-create-group">
      <label className="pc-create-field"><span>Name</span><input data-glass="off" aria-label="Circle name" placeholder="Circle name" value={name} maxLength={50} disabled={busy} onChange={e=>setName(e.target.value)}/></label>
@@ -75,7 +76,7 @@ export const CreateCircleDialog=({open,onOpenChange,userId}:Props)=>{
      <label className="pc-create-field"><span>Category</span><select aria-label="Category" value={category} disabled={busy} onChange={e=>setCategory(e.target.value)}>{CATEGORIES.map(c=><option key={c}>{c}</option>)}</select></label>
     </div>
     <label className="pc-create-label">Visibility</label>
-    <div className="pc-create-group" role="radiogroup" aria-label="Circle visibility">{[{value:"public",label:"Public",description:"People can discover and join",Icon:Globe},{value:"private",label:"Private",description:"Join by invitation",Icon:Lock}].map(({value,label,description,Icon})=><button key={value} role="radio" aria-checked={privacy===value} className="pc-create-visibility" disabled={busy} onClick={()=>setPrivacy(value)}><Icon/><span><strong>{label}</strong><small>{description}</small></span>{privacy===value&&<Check className="pc-create-check"/>}</button>)}</div>
+    <div className="pc-create-group" role="radiogroup" aria-label="Circle visibility">{[{value:"public",label:"Public",description:"People can discover and join",Icon:Globe},{value:"private",label:"Private",description:"Join by invitation",Icon:Lock}].map(({value,label,description,Icon})=><button key={value} role="radio" aria-checked={privacy===value} className="pc-create-visibility" disabled={busy} onClick={()=>{setPrivacy(value);if(value==="private"){setCover(null);setIcon(null)}}}><Icon/><span><strong>{label}</strong><small>{description}</small></span>{privacy===value&&<Check className="pc-create-check"/>}</button>)}</div>
     {error&&<p className="pc-create-error" role="alert">{error}</p>}
    </div>
   </Dialog.Content>

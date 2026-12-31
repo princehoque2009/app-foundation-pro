@@ -1,3 +1,4 @@
+import { uploadPrivateChatMedia,isPrivateChatMedia,chatMediaPath } from "@/lib/chatMedia";
 import { pushConversationActivity } from "@/lib/push";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -194,18 +195,17 @@ export const useChat = (conversationId: string | null) => {
 
   const sendMedia = useCallback(async (file: File, replyToId?: string | null) => {
     if (!conversationId || !user?.id) throw new Error("Conversation is not ready yet");
-    const ext = file.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "bin";
-    const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
-    const { error: upErr } = await supabase.storage.from("post-media").upload(path, file);
-    if (upErr) throw upErr;
-    const { data: urlData } = supabase.storage.from("post-media").getPublicUrl(path);
+    const id=crypto.randomUUID();
     const mediaType = file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "file";
+    const {path,ref}=await uploadPrivateChatMedia(conversationId,user.id,id,file);
     const { data,error } = await supabase.from("messages").insert({
-      conversation_id: conversationId, sender_id:user.id, media_url:urlData.publicUrl,
+      id,conversation_id: conversationId, sender_id:user.id, media_url:ref,
       media_type:mediaType, reply_to_id:replyToId || null,
     }).select().single();
     if (error || !data) {
-      void supabase.storage.from("post-media").remove([path]);
+      // If the insertion committed but confirmation failed, the storage policy
+      // prevents deleting the referenced object.
+      void supabase.storage.from("chat-media").remove([path]);
       throw error || new Error("Message could not be confirmed");
     }
     mergeMessage(data as ChatMessage);
@@ -247,14 +247,23 @@ export const useChat = (conversationId: string | null) => {
     async (msg: ChatMessage, toConversationId: string) => {
       if (!user?.id || !toConversationId) return;
       const content = msg.content ? await encryptText(toConversationId, msg.content) : null;
+      const id=crypto.randomUUID();
+      let ref=msg.media_url,path:string|null=null;
+      if(msg.media_url&&isPrivateChatMedia(msg.media_url)){
+        const original=chatMediaPath(msg.media_url)!;
+        const {data,error}=await supabase.storage.from("chat-media").download(original);
+        if(error||!data)throw error||new Error("Attachment unavailable");
+        const uploaded=await uploadPrivateChatMedia(toConversationId,user.id,id,new File([data],original.split("/").pop()||"attachment",{type:data.type}));
+        path=uploaded.path;ref=uploaded.ref;
+      }
       const { error } = await supabase.from("messages" as any).insert({
-        conversation_id: toConversationId,
+        id,conversation_id: toConversationId,
         sender_id: user.id,
         content,
-        media_url: msg.media_url,
+        media_url: ref,
         media_type: msg.media_type,
       });
-      if (error) throw error;
+      if (error) {if(path)void supabase.storage.from("chat-media").remove([path]);throw error;}
       void pushConversationActivity(toConversationId);
       await supabase
         .from("conversations" as any)

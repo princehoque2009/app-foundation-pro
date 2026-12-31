@@ -1,448 +1,84 @@
-import { useState, useRef, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Info, Send, Reply, Smile, X, Users } from "lucide-react";
 import { MainLayout } from "@/components/layout/MainLayout";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Badge } from "@/components/ui/badge";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { toast } from "@/hooks/use-toast";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  ArrowLeft,
-  Send,
-  Image,
-  Mic,
-  MoreVertical,
-  Users,
-  Settings,
-  UserPlus,
-  LogOut,
-  Trash2,
-  Crown,
-  UserCircle,
-  Info,
-} from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { supabase } from "@/integrations/supabase/client";
+import { useChatMediaUrls } from "@/lib/chatMedia";
 import { cn } from "@/lib/utils";
-import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import { groupInfo, groupError, readGroupPage, groupReactions, groupAttachment, sendGroupText, toggleGroupReaction, UUID, PAGE_SIZE, type GroupMessage } from "@/lib/groupChat";
 
-// TODO: Integrate with Firebase for real-time group messages
-// This is a UI-only implementation
-
-interface Message {
-  id: string;
-  senderId: string;
-  senderName: string;
-  senderAvatar?: string;
-  text: string;
-  timestamp: number;
-}
-
-const GroupChat = () => {
-  const { groupId } = useParams<{ groupId: string }>();
-  const navigate = useNavigate();
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  const [messageText, setMessageText] = useState("");
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [infoOpen, setInfoOpen] = useState(false);
-
-  // Fetch group details
-  const { data: group } = useQuery({
-    queryKey: ["group", groupId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("chat_groups")
-        .select("*")
-        .eq("id", groupId)
-        .single();
-
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!groupId,
-  });
-
-  // Fetch group members
-  const { data: members } = useQuery({
-    queryKey: ["group-members", groupId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("chat_group_members")
-        .select(`
-          role,
-          user_id,
-          profiles:user_id (
-            id,
-            username,
-            display_name,
-            avatar_url,
-            is_verified
-          )
-        `)
-        .eq("group_id", groupId);
-
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!groupId,
-  });
-
-  const currentMember = members?.find((m: any) => m.user_id === user?.id);
-  const isAdmin = currentMember?.role === "admin";
-
-  // Leave group mutation
-  const leaveGroup = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase
-        .from("chat_group_members")
-        .delete()
-        .eq("group_id", groupId)
-        .eq("user_id", user?.id);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user-groups"] });
-      toast({ title: "Left group" });
-      navigate("/groups");
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-
-  // Delete group mutation (admin only)
-  const deleteGroup = useMutation({
-    mutationFn: async () => {
-      // Delete all members first
-      await supabase
-        .from("chat_group_members")
-        .delete()
-        .eq("group_id", groupId);
-
-      // Delete group
-      const { error } = await supabase
-        .from("chat_groups")
-        .delete()
-        .eq("id", groupId);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user-groups"] });
-      toast({ title: "Group deleted" });
-      navigate("/groups");
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-
-  // TODO: Load messages from Firebase
-  useEffect(() => {
-    // Demo messages for UI preview
-    setMessages([
-      {
-        id: "1",
-        senderId: "demo1",
-        senderName: "John",
-        text: "Hey everyone! Welcome to the group 👋",
-        timestamp: Date.now() - 3600000,
-      },
-      {
-        id: "2",
-        senderId: user?.id || "",
-        senderName: "You",
-        text: "Thanks for adding me!",
-        timestamp: Date.now() - 1800000,
-      },
-    ]);
-  }, [user?.id]);
-
-  // Auto-scroll to bottom
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages]);
-
-  const handleSend = () => {
-    if (!messageText.trim()) return;
-
-    // TODO: Send to Firebase
-    const newMessage: Message = {
-      id: Date.now().toString(),
-      senderId: user?.id || "",
-      senderName: "You",
-      text: messageText,
-      timestamp: Date.now(),
-    };
-
-    setMessages((prev) => [...prev, newMessage]);
-    setMessageText("");
+const EMOJIS = ["❤️","😂","😮","😢","👍","🔥"];
+function Chat({id,viewer}:{id:string;viewer:string}) {
+  const navigate=useNavigate(), qc=useQueryClient();
+  const [draft,setDraft]=useState(""), [reply,setReply]=useState<GroupMessage|null>(null), [sending,setSending]=useState(false), [actionError,setActionError]=useState(""), [infoOpen,setInfoOpen]=useState(false), [reacting,setReacting]=useState<string|null>(null), [busy,setBusy]=useState(false);
+  const request=useRef<{id:string;draft:string;reply:string|null}|null>(null), scroll=useRef<HTMLDivElement>(null), lastId=useRef<string|null>(null);
+  const info=useQuery({queryKey:["group-info",viewer,id],queryFn:()=>groupInfo(id,viewer),retry:false,refetchInterval:10000});
+  const allowed=!!info.data&&!info.isError;
+  const historyKey=["group-history",viewer,id];
+  const history=useInfiniteQuery({queryKey:historyKey,enabled:allowed,initialPageParam:undefined as {created_at:string;id:string}|undefined,queryFn:({pageParam})=>readGroupPage(id,pageParam),getNextPageParam:(page)=>page.length===PAGE_SIZE?{id:page[page.length-1].id,created_at:page[page.length-1].created_at}:undefined,retry:false,refetchInterval:10000});
+  const rows=allowed&&!history.isError?Array.from(new Map((history.data?.pages.flat()||[]).map(m=>[m.id,m])).values()).reverse():[];
+  const ready=allowed&&!history.isError&&history.isSuccess;
+  const ids=rows.map(m=>m.id);
+  const reactions=useQuery({queryKey:["group-reactions",viewer,id,ids],enabled:ready&&ids.length>0,queryFn:()=>groupReactions(ids),retry:false,refetchInterval:10000});
+  const resolve=useChatMediaUrls(ready?rows.map(groupAttachment):[],ready?viewer:undefined);
+  const newest=rows[rows.length-1]?.id;
+  useEffect(()=>{const el=scroll.current;if(el&&newest&&newest!==lastId.current){if(!lastId.current||el.scrollHeight-el.clientHeight-el.scrollTop<200)el.scrollTop=el.scrollHeight;lastId.current=newest;}},[newest]);
+  const name=(sender:string)=>{const p=info.data?.members.find((m:any)=>m.user_id===sender)?.profile;return sender===viewer?"You":p?.display_name||p?.username||"Member";};
+  const loadOlder=async()=>{const el=scroll.current, before=el?.scrollHeight||0;await history.fetchNextPage();requestAnimationFrame(()=>{if(el)el.scrollTop+=el.scrollHeight-before;});};
+  const send=async()=>{if(!ready||sending||!draft.trim())return;setSending(true);setActionError("");
+    const payload=draft.trim(), replyId=reply?.id||null;
+    if(request.current?.draft!==payload||request.current?.reply!==replyId)request.current={id:crypto.randomUUID(),draft:payload,reply:replyId};
+    try{await sendGroupText(id,viewer,request.current.id,payload,replyId||undefined);request.current=null;setDraft("");setReply(null);await qc.invalidateQueries({queryKey:historyKey});requestAnimationFrame(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;});}catch(error){setActionError(groupError(error));}finally{setSending(false);}
   };
-
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
-  };
-
-  return (
-    <MainLayout showBottomNav={false}>
-      <div className="h-screen flex flex-col bg-background">
-        {/* Header */}
-        <div className="flex items-center gap-3 p-4 border-b bg-card shrink-0">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/groups")}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-
-          <Sheet open={infoOpen} onOpenChange={setInfoOpen}>
-            <SheetTrigger asChild>
-              <button className="flex items-center gap-3 flex-1 min-w-0">
-                <Avatar className="h-10 w-10 rounded-xl">
-                  <AvatarImage src={group?.avatar_url || ""} />
-                  <AvatarFallback className="rounded-xl bg-primary/10 text-primary">
-                    {group?.name?.charAt(0)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="text-left min-w-0">
-                  <h3 className="font-semibold truncate">{group?.name}</h3>
-                  <p className="text-xs text-muted-foreground">
-                    {members?.length || 0} members
-                  </p>
+  const react=async(message:string,emoji:string)=>{if(!ready||busy)return;setBusy(true);setActionError("");try{await toggleGroupReaction(message,emoji);await qc.invalidateQueries({queryKey:["group-reactions",viewer,id]});setReacting(null);}catch(error){setActionError(groupError(error));}finally{setBusy(false);}};
+  const leave=async()=>{if(!window.confirm("Leave this group?"))return;setBusy(true);try{const {error}=await supabase.from("chat_group_members").delete().eq("group_id",id).eq("user_id",viewer);if(error)throw error;qc.removeQueries({queryKey:historyKey});qc.removeQueries({queryKey:["group-info",viewer,id]});qc.removeQueries({queryKey:["group-reactions",viewer,id]});await qc.invalidateQueries({queryKey:["user-groups",viewer]});navigate("/groups",{replace:true});}catch(e){setActionError(groupError(e));setInfoOpen(false);}finally{setBusy(false);}};
+  const group=allowed?info.data.group:null;
+  return <MainLayout showHeader={false} showBottomNav={false}>
+    <section className="mx-auto max-w-4xl h-[100dvh] flex flex-col bg-background">
+      <header className="flex items-center gap-3 px-3 py-2 border-b bg-card min-h-16 shrink-0">
+        <Button variant="ghost" size="icon" aria-label="Back to groups" onClick={()=>navigate("/groups")}><ArrowLeft/></Button>
+        <Avatar className="h-11 w-11 rounded-xl"><AvatarImage src={group?.avatar_url||""}/><AvatarFallback className="rounded-xl bg-primary/10 text-primary">{group?.name?.[0]||<Users/>}</AvatarFallback></Avatar>
+        <div className="flex-1 min-w-0"><h1 className="font-semibold truncate">{group?.name||"Group chat"}</h1>{allowed&&<p className="text-xs text-muted-foreground">{info.data.members.length} members</p>}</div>
+        <Button variant="ghost" size="icon" aria-label="Group information" disabled={!allowed} onClick={()=>setInfoOpen(true)}><Info/></Button>
+      </header>
+      <Sheet open={allowed&&infoOpen} onOpenChange={setInfoOpen}><SheetContent className="w-full sm:max-w-sm overflow-y-auto"><SheetHeader><SheetTitle>{group?.name||"Group information"}</SheetTitle></SheetHeader><div className="space-y-4 mt-5"><p className="text-sm text-muted-foreground whitespace-pre-wrap break-words">{group?.description}</p><h2 className="font-medium">Members</h2>{allowed&&info.data.members.map((m:any)=><div className="flex items-center gap-3" key={m.user_id}><Avatar className="h-10 w-10"><AvatarImage src={m.profile?.avatar_url||""}/><AvatarFallback>{name(m.user_id)[0]}</AvatarFallback></Avatar><div className="flex-1 min-w-0 truncate">{name(m.user_id)}</div><span className="text-xs text-muted-foreground">{m.role==="admin"?"Admin":""}</span></div>)}<Button variant="outline" className="w-full text-destructive" disabled={busy} onClick={leave}>Leave group</Button></div></SheetContent></Sheet>
+      <div ref={scroll} className="flex-1 min-h-0 overflow-y-auto px-4 py-5 space-y-3" aria-label="Group messages">
+        {info.isPending||allowed&&history.isPending?<p className="text-center text-sm text-muted-foreground">Loading messages…</p>:!ready?<div role="alert" className="text-center space-y-3 py-8"><p>{groupError(info.error||history.error)}</p><Button variant="outline" onClick={()=>{void info.refetch();if(allowed)void history.refetch();}}>Retry</Button></div>:<>
+          {history.hasNextPage&&<div className="text-center"><Button variant="ghost" disabled={history.isFetchingNextPage} onClick={loadOlder}>{history.isFetchingNextPage?"Loading…":"Load earlier messages"}</Button></div>}
+          {!rows.length&&<p className="text-center text-sm text-muted-foreground py-8">No messages yet. Start the conversation.</p>}
+          {rows.map(m=>{const own=m.sender_id===viewer, quoted=rows.find(r=>r.id===m.reply_to_id), ref=groupAttachment(m), url=ref?resolve(ref):null, rs=(reactions.isError?[]:reactions.data||[]).filter(r=>r.message_id===m.id);
+            return <article key={m.id} className={cn("flex gap-2 items-end",own?"justify-end":"justify-start")}>
+              {!own&&<Avatar className="h-8 w-8 shrink-0"><AvatarImage src={info.data?.members.find((v:any)=>v.user_id===m.sender_id)?.profile?.avatar_url||""}/><AvatarFallback>{name(m.sender_id)[0]}</AvatarFallback></Avatar>}
+              <div className="max-w-[82%] sm:max-w-[70%] min-w-0">
+                {!own&&<p className="text-xs text-muted-foreground px-1 mb-1">{name(m.sender_id)}</p>}
+                <div className={cn("rounded-2xl px-3 py-2 break-words",own?"rounded-br-md bg-primary text-primary-foreground":"rounded-bl-md bg-muted")}>
+                {m.reply_to_id&&<blockquote className="text-xs border-l-2 pl-2 mb-2 opacity-80 truncate">{quoted?name(quoted.sender_id)+": "+(quoted.text||"Attachment"):"Earlier message"}</blockquote>}
+                {m.text&&<p className="text-sm whitespace-pre-wrap break-words">{m.text}</p>}
+                {m.media_url&&!m.is_deleted&&(url?(m.media_type==="image"?<img src={url} alt="Message attachment" className="max-h-64 rounded-lg object-contain"/>:m.media_type==="video"?<video src={url} controls playsInline className="max-h-64 rounded-lg"/>:m.media_type==="audio"?<audio src={url} controls className="max-w-full"/>:<a className="underline text-sm" href={url} target="_blank" rel="noopener noreferrer">Open attachment</a>):<p className="text-xs">Attachment unavailable</p>)}
+                <time className="block text-[10px] text-right opacity-75 mt-1">{new Date(m.created_at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</time>
                 </div>
-              </button>
-            </SheetTrigger>
-
-            <SheetContent className="w-[340px] sm:w-[400px]">
-              <SheetHeader>
-                <SheetTitle>Group Info</SheetTitle>
-              </SheetHeader>
-
-              <div className="py-6 space-y-6">
-                {/* Group Avatar & Name */}
-                <div className="flex flex-col items-center text-center">
-                  <Avatar className="h-20 w-20 rounded-2xl mb-3">
-                    <AvatarImage src={group?.avatar_url || ""} />
-                    <AvatarFallback className="rounded-2xl bg-primary/10 text-primary text-2xl">
-                      {group?.name?.charAt(0)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <h2 className="font-semibold text-lg">{group?.name}</h2>
-                  {group?.description && (
-                    <p className="text-sm text-muted-foreground mt-1">
-                      {group.description}
-                    </p>
-                  )}
-                </div>
-
-                {/* Members */}
-                <div>
-                  <h3 className="font-medium text-sm text-muted-foreground mb-3">
-                    Members ({members?.length || 0})
-                  </h3>
-                  <div className="space-y-2">
-                    {members?.map((member: any) => (
-                      <div
-                        key={member.user_id}
-                        className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted transition-colors"
-                      >
-                        <Avatar className="h-10 w-10">
-                          <AvatarImage src={member.profiles?.avatar_url || ""} />
-                          <AvatarFallback>
-                            <UserCircle className="h-5 w-5" />
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-medium text-sm truncate">
-                              {member.profiles?.display_name || member.profiles?.username}
-                            </span>
-                            {member.profiles?.is_verified && <VerifiedBadge size="sm" />}
-                            {member.role === "admin" && (
-                              <Crown className="h-3.5 w-3.5 text-amber-500" />
-                            )}
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            @{member.profiles?.username}
-                          </p>
-                        </div>
-                        {member.user_id === user?.id && (
-                          <Badge variant="secondary" className="text-[10px]">You</Badge>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Actions */}
-                <div className="space-y-2 pt-4 border-t">
-                  {isAdmin && (
-                    <Button variant="outline" className="w-full justify-start gap-2">
-                      <UserPlus className="h-4 w-4" />
-                      Add Members
-                    </Button>
-                  )}
-                  <Button
-                    variant="outline"
-                    className="w-full justify-start gap-2 text-destructive hover:text-destructive"
-                    onClick={() => {
-                      if (confirm("Are you sure you want to leave this group?")) {
-                        leaveGroup.mutate();
-                      }
-                    }}
-                  >
-                    <LogOut className="h-4 w-4" />
-                    Leave Group
-                  </Button>
-                  {isAdmin && (
-                    <Button
-                      variant="destructive"
-                      className="w-full justify-start gap-2"
-                      onClick={() => {
-                        if (confirm("Are you sure you want to delete this group? This cannot be undone.")) {
-                          deleteGroup.mutate();
-                        }
-                      }}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                      Delete Group
-                    </Button>
-                  )}
-                </div>
+                {!m.is_deleted&&<div className="flex flex-wrap items-center gap-1 mt-0.5">
+                  {EMOJIS.filter(e=>rs.some(r=>r.reaction===e)).map(e=><button key={e} disabled={busy} aria-pressed={rs.some(r=>r.reaction===e&&r.user_id===viewer)} onClick={()=>react(m.id,e)} className="rounded-full bg-muted px-2 py-1 text-xs">{e} {rs.filter(r=>r.reaction===e).length}</button>)}
+                  <Button size="icon" variant="ghost" aria-label="Reply to message" className="h-9 w-9" disabled={sending} onClick={()=>setReply(m)}><Reply className="h-4 w-4"/></Button>
+                  <Button size="icon" variant="ghost" aria-label="React to message" aria-expanded={reacting===m.id} className="h-9 w-9" onClick={()=>setReacting(reacting===m.id?null:m.id)}><Smile className="h-4 w-4"/></Button>
+                  {reacting===m.id&&<div className="flex flex-wrap border rounded-2xl bg-card p-1">{EMOJIS.map(e=><button className="h-10 w-10 hover:bg-muted rounded-full" disabled={busy} key={e} aria-label={`React ${e}`} onClick={()=>react(m.id,e)}>{e}</button>)}</div>}
+                </div>}
               </div>
-            </SheetContent>
-          </Sheet>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon">
-                <MoreVertical className="h-5 w-5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setInfoOpen(true)}>
-                <Info className="h-4 w-4 mr-2" />
-                Group Info
-              </DropdownMenuItem>
-              {isAdmin && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem>
-                    <Settings className="h-4 w-4 mr-2" />
-                    Group Settings
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-
-        {/* Messages */}
-        <ScrollArea className="flex-1 p-4" ref={scrollRef}>
-          <div className="space-y-4">
-            <AnimatePresence>
-              {messages.map((message) => {
-                const isOwn = message.senderId === user?.id;
-                return (
-                  <motion.div
-                    key={message.id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className={cn("flex gap-2", isOwn ? "justify-end" : "justify-start")}
-                  >
-                    {!isOwn && (
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={message.senderAvatar || ""} />
-                        <AvatarFallback className="text-xs">
-                          {message.senderName[0]}
-                        </AvatarFallback>
-                      </Avatar>
-                    )}
-                    <div className={cn("max-w-[70%]", isOwn && "order-1")}>
-                      {!isOwn && (
-                        <p className="text-xs text-muted-foreground mb-1 ml-1">
-                          {message.senderName}
-                        </p>
-                      )}
-                      <div
-                        className={cn(
-                          "p-3 rounded-2xl",
-                          isOwn
-                            ? "bg-primary text-primary-foreground rounded-br-md"
-                            : "bg-muted rounded-bl-md"
-                        )}
-                      >
-                        <p className="text-sm break-words">{message.text}</p>
-                        <p
-                          className={cn(
-                            "text-[10px] mt-1 text-right",
-                            isOwn ? "text-primary-foreground/70" : "text-muted-foreground"
-                          )}
-                        >
-                          {new Date(message.timestamp).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </p>
-                      </div>
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
-          </div>
-        </ScrollArea>
-
-        {/* Input */}
-        <div className="p-4 border-t bg-card shrink-0">
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="icon">
-              <Image className="h-5 w-5" />
-            </Button>
-            <Input
-              value={messageText}
-              onChange={(e) => setMessageText(e.target.value)}
-              onKeyPress={handleKeyPress}
-              placeholder="Type a message..."
-              className="flex-1 bg-muted border-0 rounded-full"
-            />
-            <Button
-              size="icon"
-              onClick={handleSend}
-              disabled={!messageText.trim()}
-              className="rounded-full"
-            >
-              <Send className="h-5 w-5" />
-            </Button>
-          </div>
-        </div>
+            </article>;})}
+        </>}
       </div>
-    </MainLayout>
-  );
-};
-
-export default GroupChat;
+      <footer className="shrink-0 border-t bg-card px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {actionError&&<p role="alert" className="text-destructive text-sm pb-2">{actionError}</p>}
+        {reply&&ready&&<div className="flex items-center gap-2 rounded-xl bg-muted px-3 py-1 mb-2"><div className="flex-1 min-w-0"><p className="text-xs font-medium">Replying to {name(reply.sender_id)}</p><p className="text-xs truncate">{reply.text||"Attachment"}</p></div><Button variant="ghost" size="icon" aria-label="Cancel reply" onClick={()=>setReply(null)} disabled={sending}><X className="h-4 w-4"/></Button></div>}
+        <form className="flex items-end gap-2" onSubmit={e=>{e.preventDefault();void send();}}><Textarea aria-label="Message" placeholder={ready?"Message…":"Messaging unavailable"} value={draft} onChange={e=>setDraft(e.target.value)} maxLength={8000} disabled={!ready||sending} rows={1} className="min-h-11 max-h-28 rounded-2xl resize-none bg-muted" onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><Button size="icon" type="submit" disabled={!ready||sending||!draft.trim()} aria-label="Send message" className="rounded-full h-11 w-11 shrink-0"><Send className="h-5 w-5"/></Button></form>
+      </footer>
+    </section>
+  </MainLayout>;
+}
+export default function GroupChat(){const {groupId}=useParams();const {user}=useAuth();return user?.id&&groupId&&UUID.test(groupId)?<Chat key={user.id+":"+groupId} id={groupId} viewer={user.id}/>:<MainLayout><div role="alert" className="p-8 text-center">Group unavailable.</div></MainLayout>;}

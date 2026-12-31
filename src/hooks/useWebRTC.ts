@@ -1,3 +1,4 @@
+import { fetchRelayConfig,relayUnavailableMessage,type RelayState } from "@/lib/turnCredentials";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Call, iceServers, createCallId, startCall, acceptCall, rejectCall, endCall, releaseCall, sendIceCandidate, listenToCallUpdates, listenForIncomingCalls, listenToIceCandidates } from "@/services/callingService";
@@ -55,6 +56,8 @@ export const useWebRTC = () => {
   const pendingLocalIce=useRef<RTCIceCandidate[]>([]);
   const canSendIce=useRef(false);
   const stopping=useRef(false);
+  const relayState=useRef<RelayState>("unavailable");
+  const callNetworkFailure=()=>relayState.current==="available"?"Could not establish the call. Try another network.":"Could not connect without a relay. Try another network.";
 
   const clearTimers = () => {
     [ringTimer,connectTimer,finishTimer,disconnectTimer].forEach(ref=>{if(ref.current!==null) clearTimeout(ref.current);ref.current=null;});
@@ -87,6 +90,7 @@ export const useWebRTC = () => {
     pendingLocalIce.current=[];
     canSendIce.current=false;
     stopping.current=false;
+    relayState.current="unavailable";
     setCurrentCall(null);setIncomingCall(null);setIsConnecting(false);setConnectionState(null);setCallDuration(0);setCallStatus("idle");
   },[]);
 
@@ -143,7 +147,7 @@ export const useWebRTC = () => {
         }
         if(connectTimer.current!==null) clearTimeout(connectTimer.current);
         enableTrickle(call);
-        if (pc?.connectionState !== "connected") connectTimer.current=setTimeout(()=>{void endCall(call.id!).catch(()=>{});finish("failed","Could not connect. Try a different network.");},25_000);
+        if (pc?.connectionState !== "connected") connectTimer.current=setTimeout(()=>{void endCall(call.id!).catch(()=>{});finish("failed",callNetworkFailure());},25_000);
       }
     });
     const other=call.callerId===user?.id?call.receiverId:call.callerId;
@@ -161,7 +165,13 @@ export const useWebRTC = () => {
     catch {throw new Error("Could not access the camera or microphone. Check browser permissions.");}
     if(callRef.current?.id!==call.id || stopping.current){stream.getTracks().forEach(t=>t.stop());throw new Error("Call cancelled");}
     streamRef.current=stream;setLocalStream(stream);
-    const pc=new RTCPeerConnection(iceServers);
+    const peerId=call.callerId===user?.id?call.receiverId:call.callerId;
+    // ICE relay configuration must be present before creating the offer/answer.
+    const relay=call.id?await fetchRelayConfig(call.id,peerId):null;
+    if(callRef.current?.id!==call.id || stopping.current){stream.getTracks().forEach(t=>t.stop());throw new Error("Call cancelled");}
+    relayState.current=relay?.relay||"unavailable";
+    const notice=relayUnavailableMessage(relayState.current);if(notice)toast.info(notice);
+    const pc=new RTCPeerConnection(relay?.configuration||iceServers);
     pcRef.current=pc;
     pc.onicecandidate=event=>{
       if(!event.candidate || pcRef.current!==pc || stopping.current || !call.id || !user?.id) return;
@@ -187,7 +197,7 @@ export const useWebRTC = () => {
         if(startTimeRef.current===null){startTimeRef.current=Date.now();durationTimer.current=setInterval(()=>setCallDuration(Math.floor((Date.now()-(startTimeRef.current||Date.now()))/1000)),1000);}
       } else if(pc.connectionState==="failed") {
         void endCall(call.id!).catch(()=>{});
-        finish("failed","Call connection failed. Try a different network.");
+        finish("failed",callNetworkFailure());
       } else if(pc.connectionState==="disconnected") {
         if(disconnectTimer.current!==null) clearTimeout(disconnectTimer.current);
         disconnectTimer.current=setTimeout(()=>{if(pc.connectionState==="disconnected"){void endCall(call.id!).catch(()=>{});finish("failed","Call connection was lost.");}},8000);
@@ -264,7 +274,7 @@ export const useWebRTC = () => {
       callRef.current={...call,status:"accepted",answer};setCurrentCall(callRef.current);
       await acceptCall(call.id!,answer);
       enableTrickle(call);
-      if(pc.connectionState!=="connected") connectTimer.current=setTimeout(()=>{void endCall(call.id!).catch(()=>{});finish("failed","Could not connect. Try a different network.");},25_000);
+      if(pc.connectionState!=="connected") connectTimer.current=setTimeout(()=>{void endCall(call.id!).catch(()=>{});finish("failed",callNetworkFailure());},25_000);
     } catch(error){
       if(callRef.current?.id===call.id&&!stopping.current){void rejectCall(call.id!).catch(()=>{});finish("failed",errorMessage(error));}
     }

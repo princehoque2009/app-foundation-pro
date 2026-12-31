@@ -4,6 +4,9 @@ import { X, Trash2, Music2, Globe2, Users, Lock, Clock3, ChevronDown, Check, Loa
 import { NOTE_MAX_LENGTH, useSaveNote, useDeleteNote, type UserNote, type NoteAudience } from "@/hooks/useNotes";
 import { toast } from "sonner";
 import { NoteAvatar, NoteBubble } from "./NotePresentation";
+import { MusicPicker } from "@/components/music/MusicPicker";
+import { MusicClipPlayer } from "@/components/music/MusicPlayback";
+import { useMusicCatalog, noteMusicId, noteMusicLabel, musicRef } from "@/lib/originalMusic";
 
 const NOTE_EMOJIS = ["❤️", "😂", "🔥", "✨", "🥹", "😎", "🎧"];
 type Audience = NoteAudience | "close_friends";
@@ -27,6 +30,9 @@ const describe = (e: unknown) => {
 export const NoteComposerModal = ({ open, onOpenChange, avatarUrl, name, existingNote, existing, closeFriendsEnabled = false }: NoteComposerModalProps) => {
   const [text, setText] = useState(""), [emoji, setEmoji] = useState<string | null>(null);
   const [music, setMusic] = useState(""), [musicOpen, setMusicOpen] = useState(false);
+  const {data:musicCatalog}=useMusicCatalog();
+  const selectedId=noteMusicId(music);
+  const selectedTrack=musicCatalog?.find(t=>t.id===selectedId);
   const [audience, setAudience] = useState<Audience>("followers"), [audienceOpen, setAudienceOpen] = useState(false);
   const [error, setError] = useState<string | null>(null), [confirmDelete, setConfirmDelete] = useState(false);
   const saveNote = useSaveNote(), deleteNote = useDeleteNote();
@@ -37,7 +43,7 @@ export const NoteComposerModal = ({ open, onOpenChange, avatarUrl, name, existin
     if(open && !opened.current){
       setText(existing?.content ?? existingNote ?? "");
       setMusic(existing?.music ?? "");
-      setMusicOpen(!!existing?.music);
+      setMusicOpen(false);
       setEmoji(existing?.emoji ?? null);
       const original = existing?.audience as Audience | undefined;
       setAudience(original && audienceOptions.some(a=>a.id===original) ? original : "followers");
@@ -82,8 +88,10 @@ export const NoteComposerModal = ({ open, onOpenChange, avatarUrl, name, existin
           </div>
           <div className="pnu-group"><span className="pnu-field-label">Add a little feeling</span><div className="pnu-emoji-row" role="group" aria-label="Note emoji">{NOTE_EMOJIS.map(e=><button key={e} type="button" aria-label={`Emoji ${e}`} aria-pressed={emoji===e} disabled={busy} onClick={()=>setEmoji(emoji===e?null:e)}>{e}</button>)}</div></div>
           <div className="pnu-extras">
-            <button type="button" className="pnu-setting" aria-expanded={musicOpen} disabled={busy} onClick={()=>setMusicOpen(!musicOpen)}><span className="pnu-setting-icon"><Music2/></span><span><strong>{music.trim()?"Listening to":"Add what you're listening to"}</strong><small>{music.trim()||"Optional song title"}</small></span><ChevronDown className={musicOpen?"pnu-rotate":""}/></button>
-            {musicOpen&&<div className="pnu-music-field"><label className="pnu-field-label" htmlFor="pnu-note-music">Song title or artist</label><div className="pnu-music-entry"><input data-glass="off" id="pnu-note-music" value={music} maxLength={100} placeholder="e.g. Song — Artist" onChange={e=>setMusic(e.target.value)} disabled={busy}/>{music&&<button className="pnu-icon-button" aria-label="Remove song title" onClick={()=>setMusic("")} disabled={busy}><X/></button>}</div><p>A text label only. No audio is attached or played.</p></div>}
+            <button type="button" className="pnu-setting" aria-expanded={musicOpen} disabled={busy} onClick={()=>setMusicOpen(!musicOpen)}><span className="pnu-setting-icon"><Music2/></span><span><strong>{music.trim()?"Music":"Add music"}</strong><small>{noteMusicLabel(music,musicCatalog)||"Browse original tracks"}</small></span><ChevronDown className={musicOpen?"pnu-rotate":""}/></button>
+            {musicOpen&&<MusicPicker selected={selectedId?{id:selectedId,offsetMs:0,volume:1}:null} onSelect={m=>{setMusic(m?musicRef(m.id):"");setMusicOpen(false)}} onClose={()=>setMusicOpen(false)}/>}
+            {open&&!musicOpen&&selectedTrack&&<MusicClipPlayer track={selectedTrack} clipMs={15000}/>}
+            {music&&!selectedId&&<div className="pnu-music-field"><p>Previously saved song label · no attached audio</p><button type="button" disabled={busy} className="pmusic-remove" onClick={()=>setMusic("")}>Remove song label</button></div>}
             <button type="button" className="pnu-setting" aria-expanded={audienceOpen} onClick={()=>setAudienceOpen(!audienceOpen)} disabled={busy}><span className="pnu-setting-icon"><currentAudience.icon/></span><span><strong>Share with {currentAudience.label}</strong><small>{unsupportedAudience?"This audience isn't available yet":currentAudience.description}</small></span><ChevronDown className={audienceOpen?"pnu-rotate":""}/></button>
             {audienceOpen&&<div className="pnu-audience-options" role="radiogroup" aria-label="Note audience">{availableAudiences.map(({id,label,icon:Icon,description})=><button key={id} type="button" role="radio" aria-checked={audience===id} disabled={busy} onClick={()=>{setAudience(id);setAudienceOpen(false)}}><Icon/><span><strong>{label}</strong><small>{description}</small></span>{audience===id&&<Check/>}</button>)}</div>}
           </div>

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
+import { createGroup, groupError } from "@/lib/groupChat";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -33,13 +34,12 @@ export const CreateGroupDialog = ({ open, onOpenChange }: CreateGroupDialogProps
   const [step, setStep] = useState<"details" | "members">("details");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState("");
+  const requestId = useRef<string | null>(null);
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
 
   // Fetch friends
-  const { data: friends } = useQuery({
+  const { data: friends, isLoading: friendsLoading, isError: friendsError, refetch: refetchFriends } = useQuery({
     queryKey: ["friends", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -67,67 +67,9 @@ export const CreateGroupDialog = ({ open, onOpenChange }: CreateGroupDialogProps
 
   const createGroupMutation = useMutation({
     mutationFn: async () => {
-      let avatar_url = null;
-
-      // Upload avatar if selected
-      if (avatarFile) {
-        const fileExt = avatarFile.name.split(".").pop();
-        const fileName = `group-${Date.now()}.${fileExt}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from("post-media")
-          .upload(fileName, avatarFile);
-
-        if (uploadError) throw uploadError;
-
-        const { data: { publicUrl } } = supabase.storage
-          .from("post-media")
-          .getPublicUrl(fileName);
-
-        avatar_url = publicUrl;
-      }
-
-      // Create group
-      const { data: group, error: groupError } = await supabase
-        .from("chat_groups")
-        .insert({
-          name,
-          description,
-          avatar_url,
-          created_by: user?.id,
-        })
-        .select()
-        .single();
-
-      if (groupError) throw groupError;
-
-      // Add creator as admin
-      const { error: adminError } = await supabase
-        .from("chat_group_members")
-        .insert({
-          group_id: group.id,
-          user_id: user?.id,
-          role: "admin",
-        });
-
-      if (adminError) throw adminError;
-
-      // Add selected members
-      if (selectedMembers.length > 0) {
-        const memberInserts = selectedMembers.map((memberId) => ({
-          group_id: group.id,
-          user_id: memberId,
-          role: "member",
-        }));
-
-        const { error: membersError } = await supabase
-          .from("chat_group_members")
-          .insert(memberInserts);
-
-        if (membersError) throw membersError;
-      }
-
-      return group;
+      if (!user?.id) throw new Error("Sign in required");
+      requestId.current ||= crypto.randomUUID();
+      return createGroup(requestId.current, name, description, selectedMembers);
     },
     onSuccess: (group) => {
       queryClient.invalidateQueries({ queryKey: ["user-groups"] });
@@ -137,23 +79,15 @@ export const CreateGroupDialog = ({ open, onOpenChange }: CreateGroupDialogProps
       navigate(`/groups/${group.id}`);
     },
     onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      toast({ title: "Error", description: groupError(error), variant: "destructive" });
     },
   });
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setAvatarFile(file);
-      setPreviewUrl(URL.createObjectURL(file));
-    }
-  };
 
   const toggleMember = (memberId: string) => {
     setSelectedMembers((prev) =>
       prev.includes(memberId)
         ? prev.filter((id) => id !== memberId)
-        : [...prev, memberId]
+        : prev.length < 50 ? [...prev, memberId] : prev
     );
   };
 
@@ -161,17 +95,16 @@ export const CreateGroupDialog = ({ open, onOpenChange }: CreateGroupDialogProps
     setStep("details");
     setName("");
     setDescription("");
-    setAvatarFile(null);
-    setPreviewUrl("");
+    requestId.current = null;
     setSelectedMembers([]);
     setSearchQuery("");
   };
 
-  const canProceed = name.trim().length >= 2;
+  const canProceed = name.trim().length >= 2 && name.trim().length <= 80 && description.trim().length <= 500;
   const canCreate = canProceed;
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) resetForm(); onOpenChange(v); }}>
+    <Dialog open={open} onOpenChange={(v) => { if (createGroupMutation.isPending) return; if (!v) resetForm(); onOpenChange(v); }}>
       <DialogContent className="max-w-md max-h-[85vh] flex flex-col p-0 gap-0 rounded-2xl overflow-hidden">
         <DialogHeader className="px-4 py-3 border-b border-border shrink-0">
           <DialogTitle className="text-center font-semibold">
@@ -181,37 +114,11 @@ export const CreateGroupDialog = ({ open, onOpenChange }: CreateGroupDialogProps
 
         {step === "details" ? (
           <div className="p-6 space-y-6">
-            {/* Group Avatar */}
-            <div className="flex flex-col items-center">
-              <label className="cursor-pointer group">
-                <Avatar className="h-24 w-24 rounded-2xl">
-                  {previewUrl ? (
-                    <AvatarImage src={previewUrl} />
-                  ) : (
-                    <AvatarFallback className="rounded-2xl bg-primary/10 text-primary">
-                      <Users className="h-10 w-10" />
-                    </AvatarFallback>
-                  )}
-                </Avatar>
-                <div className="text-center mt-2">
-                  <span className="text-sm text-primary font-medium group-hover:underline">
-                    Add Photo
-                  </span>
-                </div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleFileChange}
-                />
-              </label>
-            </div>
-
             {/* Group Name */}
             <div className="space-y-2">
               <Label htmlFor="name">Group Name</Label>
               <Input
-                id="name"
+                id="name" maxLength={80}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Enter group name"
@@ -223,7 +130,7 @@ export const CreateGroupDialog = ({ open, onOpenChange }: CreateGroupDialogProps
             <div className="space-y-2">
               <Label htmlFor="description">Description (optional)</Label>
               <Textarea
-                id="description"
+                id="description" maxLength={500}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="What's this group about?"
@@ -272,12 +179,12 @@ export const CreateGroupDialog = ({ open, onOpenChange }: CreateGroupDialogProps
             {/* Friends List */}
             <ScrollArea className="flex-1 p-4">
               <div className="space-y-2">
-                {filteredFriends && filteredFriends.length > 0 ? (
+                {friendsLoading ? <p className="text-center text-sm text-muted-foreground">Loading friends…</p> : friendsError ? <div role="alert" className="text-center space-y-2"><p>Could not load friends.</p><Button variant="outline" onClick={() => refetchFriends()}>Retry</Button></div> : filteredFriends && filteredFriends.length > 0 ? (
                   filteredFriends.map((friend: any) => {
                     const isSelected = selectedMembers.includes(friend?.id);
                     return (
                       <button
-                        key={friend?.id}
+                        key={friend?.id} aria-pressed={isSelected}
                         onClick={() => friend?.id && toggleMember(friend.id)}
                         className={cn(
                           "w-full p-3 rounded-xl flex items-center gap-3 transition-all",
@@ -326,13 +233,14 @@ export const CreateGroupDialog = ({ open, onOpenChange }: CreateGroupDialogProps
               <Button
                 variant="outline"
                 className="flex-1"
+                disabled={createGroupMutation.isPending}
                 onClick={() => setStep("details")}
               >
                 Back
               </Button>
               <Button
                 className="flex-1"
-                disabled={!canCreate || createGroupMutation.isPending}
+                disabled={!canCreate || createGroupMutation.isPending || friendsLoading || friendsError}
                 onClick={() => createGroupMutation.mutate()}
               >
                 {createGroupMutation.isPending ? (

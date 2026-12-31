@@ -31,7 +31,7 @@ const Groups = () => {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
 
   // Fetch user's groups
-  const { data: groups, isLoading } = useQuery({
+  const { data: groups, isLoading, isError, refetch } = useQuery({
     queryKey: ["user-groups", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -50,12 +50,14 @@ const Groups = () => {
         .eq("user_id", user?.id);
 
       if (error) throw error;
-      return data?.map((m) => ({
+      return data?.filter(m => m.chat_groups).map((m) => ({
         ...m.chat_groups,
         role: m.role,
       })) || [];
     },
     enabled: !!user?.id,
+    retry: false,
+    refetchInterval: 15000,
   });
 
   const filteredGroups = groups?.filter((g: any) =>
@@ -136,12 +138,12 @@ const Groups = () => {
                 </Card>
               ))}
             </div>
-          ) : filteredGroups && filteredGroups.length > 0 ? (
+          ) : isError ? (<div role="alert" className="p-6 text-center space-y-3"><p>Groups are currently unavailable.</p><Button variant="outline" onClick={() => refetch()}>Retry</Button></div>) : filteredGroups && filteredGroups.length > 0 ? (
             <motion.div variants={itemVariants} className="space-y-3">
               {filteredGroups.map((group: any) => (
                 <Card
                   key={group.id}
-                  className="p-4 cursor-pointer hover:bg-muted/50 transition-all hover:-translate-y-0.5"
+                  role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate(`/groups/${group.id}`); } }} className="p-4 cursor-pointer hover:bg-muted/50 transition-all"
                   onClick={() => navigate(`/groups/${group.id}`)}
                 >
                   <div className="flex items-center gap-4">
@@ -166,15 +168,15 @@ const Groups = () => {
                       </p>
                       {/* TODO: Add last message preview from Firebase */}
                       <p className="text-xs text-muted-foreground mt-1">
-                        Updated {formatDistanceToNow(new Date(group.updated_at), { addSuffix: true })}
+                        {group.updated_at ? `Updated ${formatDistanceToNow(new Date(group.updated_at), { addSuffix: true })}` : ""}
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2">
                       {/* TODO: Add unread count from Firebase */}
-                      <Button variant="ghost" size="icon" className="h-9 w-9">
+                      <span className="h-9 w-9 flex items-center justify-center">
                         <MessageCircle className="h-5 w-5 text-primary" />
-                      </Button>
+                      </span>
                     </div>
                   </div>
                 </Card>

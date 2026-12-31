@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+import { encryptText } from "@/lib/chatCrypto";
 import { pushConversationActivity } from "@/lib/push";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -8,7 +10,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { X, UserCircle, Trash2, Send, ChevronLeft, ChevronRight, Eye, Volume2, VolumeX, Heart } from "lucide-react";
+import { X, UserCircle, Trash2, Send, ChevronLeft, ChevronRight, Eye, Volume2, VolumeX, Heart, Music2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { useStories, StoryGroup } from "@/hooks/useStories";
@@ -20,6 +22,8 @@ import { useCloseFriendsMedia } from "@/hooks/useCloseFriendsMedia";
 import { normalizeStoryVisibility } from "@/lib/closeFriendsMedia";
 import { StoryLayers, storyFilter } from "@/components/stories/StoryMedia";
 import "@/components/stories/StoryComposer.css";
+import { useMusicCatalog, normalizeStoryMusic } from "@/lib/originalMusic";
+import { useClipAudio } from "@/components/music/MusicPlayback";
 
 interface StoryViewerProps {
   storyGroups: StoryGroup[];
@@ -46,8 +50,12 @@ export const StoryViewer = ({
   const [progress, setProgress] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [replyText, setReplyText] = useState("");
+  const replySendingRef = useRef(false);
+  const [replySending, setReplySending] = useState(false);
   const [showViewers, setShowViewers] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [hidden,setHidden]=useState(document.hidden);
+  useEffect(()=>{const changed=()=>setHidden(document.hidden);document.addEventListener("visibilitychange",changed);return()=>document.removeEventListener("visibilitychange",changed)},[]);
   const [flyingReaction, setFlyingReaction] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const timerRef = useRef<number | null>(null);
@@ -61,6 +69,34 @@ export const StoryViewer = ({
   const media = useCloseFriendsMedia(currentStory?.media_url);
   const isCloseFriendStory = normalizeStoryVisibility(currentStory?.visibility) === "close_friends";
   const isVideo = currentStory?.media_type === "video";
+  const {data:catalog}=useMusicCatalog();
+  const storyMusic=normalizeStoryMusic((currentStory?.sticker_data as any)?.music);
+  const musicTrack=catalog?.find(t=>t.id===storyMusic?.id);
+  const offsetMs=musicTrack&&storyMusic?Math.min(storyMusic.offsetMs,musicTrack.durationMs):0;
+  const audio=useClipAudio(open&&media.url?musicTrack:undefined,offsetMs,storyMusic?.volume??.65,isVideo?30000:STORY_DURATION);
+  const musicPosition=()=>isVideo?(videoRef.current?.currentTime||0)*1000:elapsedRef.current;
+  const musicEnabled=!!musicTrack&&open&&!!media.url&&!hidden&&!isPaused&&!isMuted&&!showViewers&&!confirmDelete;
+  const blockedStory=useRef<string|null>(null);
+  const [musicBlocked,setMusicBlocked]=useState(false);
+  const [videoPlaying,setVideoPlaying]=useState(false);
+  useEffect(()=>{setMusicBlocked(false);blockedStory.current=null;setVideoPlaying(false)},[currentStory?.id,open]);
+  useEffect(()=>{
+    if(!musicEnabled||(isVideo&&!videoPlaying)){audio.pause();return;}
+    let active=true;
+    if(blockedStory.current!==currentStory?.id)void audio.play(musicPosition()).then(ok=>{if(active&&!ok&&currentStory?.id){blockedStory.current=currentStory.id;setMusicBlocked(true);}});
+    return()=>{active=false;audio.pause();};
+  },[musicEnabled,currentStory?.id,musicTrack?.id,isVideo,videoPlaying,audio.play,audio.pause]);
+  useEffect(()=>{
+    if(!open||!isVideo||!videoRef.current)return;
+    const video=videoRef.current;
+    if(isPaused||hidden||showViewers||confirmDelete)video.pause();else void video.play().catch(()=>{});
+  },[open,isVideo,isPaused,hidden,showViewers,confirmDelete,currentStory?.id,media.url]);
+  useEffect(()=>{if(musicEnabled&&audio.playing)audio.sync(musicPosition())},[progress,musicEnabled,audio.playing,audio.sync]);
+  async function toggleStorySound(){
+    if(isMuted||musicBlocked||(musicTrack&&!audio.playing)){setIsMuted(false);if(videoRef.current)videoRef.current.muted=false;if(musicTrack){const ok=await audio.play(musicPosition());setMusicBlocked(!ok);if(ok)blockedStory.current=null;}}
+    else{setIsMuted(true);if(videoRef.current)videoRef.current.muted=true;audio.pause();}
+  }
+
   const storyTextStyle = (currentStory?.text_style as any) || {};
   const storyTexts = Array.isArray(storyTextStyle?.texts) ? storyTextStyle.texts : [];
   const storyStickers = Array.isArray((currentStory?.sticker_data as any)?.stickers)
@@ -158,31 +194,20 @@ export const StoryViewer = ({
       });
   }, [open, user?.id, currentGroup?.stories?.map((s) => s.id).join(",")]);
 
-  const startTimer = useCallback(() => {
-    if (isVideo) return;
-    startTimeRef.current = Date.now();
-    const tick = () => {
-      const now = Date.now();
-      const total = elapsedRef.current + (now - startTimeRef.current);
-      const pct = Math.min((total / STORY_DURATION) * 100, 100);
-      setProgress(pct);
-      if (pct >= 100) { goNext(); return; }
-      timerRef.current = requestAnimationFrame(tick);
-    };
-    timerRef.current = requestAnimationFrame(tick);
-  }, [isVideo, groupIndex, storyIndex]);
-
   const stopTimer = useCallback(() => {
-    if (timerRef.current) { cancelAnimationFrame(timerRef.current); timerRef.current = null; }
-    if (startTimeRef.current > 0) { elapsedRef.current += Date.now() - startTimeRef.current; startTimeRef.current = 0; }
-  }, []);
-
-  useEffect(() => {
-    if (!open || isPaused || isVideo || !media.url) return;
-    elapsedRef.current = 0;
-    startTimer();
-    return stopTimer;
-  }, [open, groupIndex, storyIndex, isPaused, isVideo, Boolean(media.url), startTimer, stopTimer]);
+    if(timerRef.current){cancelAnimationFrame(timerRef.current);timerRef.current=null;}
+    startTimeRef.current=0;
+  },[]);
+  useEffect(()=>{elapsedRef.current=0;setProgress(0);},[open,currentStory?.id]);
+  useEffect(()=>{
+    if(!open||isPaused||hidden||showViewers||confirmDelete||isVideo||!media.url)return;
+    let previous=performance.now();let active=true;
+    const tick=(now:number)=>{if(!active)return;elapsedRef.current+=Math.max(0,now-previous);previous=now;const pct=Math.min(elapsedRef.current/STORY_DURATION*100,100);setProgress(pct);
+      if(pct>=100){goNext();return;}timerRef.current=requestAnimationFrame(tick);
+    };
+    timerRef.current=requestAnimationFrame(tick);
+    return()=>{active=false;stopTimer();};
+  },[open,currentStory?.id,groupIndex,storyIndex,isPaused,hidden,showViewers,confirmDelete,isVideo,Boolean(media.url),stopTimer]);
 
   const goNext = useCallback(() => {
     setProgress(0);
@@ -312,19 +337,14 @@ export const StoryViewer = ({
                 </p>
                 <p className="text-white/50 text-[10px] leading-tight">
                   {formatDistanceToNow(new Date(currentStory.created_at), { addSuffix: true })}
-                </p>{isCloseFriendStory && <span className="inline-flex rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">Close Friends</span>}
+                </p>{musicTrack&&<span className="pmusic-story-label"><Music2/>{musicTrack.title} · {musicTrack.artist}</span>}{isCloseFriendStory && <span className="inline-flex rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">Close Friends</span>}
               </div>
             </div>
             <div className="flex items-center gap-1">
               {isPaused && <span className="text-white/60 text-[10px] bg-white/10 px-2 py-0.5 rounded-full">Paused</span>}
-              {isVideo && (
-                <Button variant="ghost" size="icon" onClick={() => {
-                  setIsMuted(!isMuted);
-                  if (videoRef.current) videoRef.current.muted = !isMuted;
-                }} className="text-white hover:bg-white/10 h-8 w-8">
-                  {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                </Button>
-              )}
+              {(isVideo||musicTrack)&&(<button type="button" aria-label={isMuted||musicBlocked||(musicTrack&&!audio.playing)?"Enable story sound":"Mute story sound"} className="pmusic-story-audio" onClick={()=>void toggleStorySound()}>
+                {isMuted||musicBlocked||(musicTrack&&!audio.playing)?<VolumeX/>:<Volume2/>}
+              </button>)}
               {isOwner && (
                 <Button variant="ghost" size="icon" onClick={handleDeleteRequest} className="text-white hover:bg-white/10 h-8 w-8" disabled={deleteStory.isPending}>
                   <Trash2 className="h-4 w-4" />
@@ -359,7 +379,7 @@ export const StoryViewer = ({
                   {!media.url ? <div role="status" className="absolute inset-0 grid place-items-center bg-black text-white/80 text-sm">{media.loading ? "Loading story…" : "This story is no longer available."}</div> : currentStory.media_type === "image" ? (
                     <img src={media.url} alt="Story" className="psc-media pointer-events-none select-none" draggable={false} loading="eager" fetchPriority="high" style={{ filter: filterCss }} />
                   ) : (
-                    <video ref={videoRef} src={media.url} autoPlay playsInline muted={isMuted} className="psc-media pointer-events-none" onEnded={handleVideoEnded} style={{ filter: filterCss }} />
+                    <video ref={videoRef} src={media.url} autoPlay playsInline muted={isMuted} className="psc-media pointer-events-none" onEnded={handleVideoEnded} onPlay={()=>setVideoPlaying(true)} onPause={()=>setVideoPlaying(false)} onTimeUpdate={e=>{const v=e.currentTarget;setProgress(v.duration>0?v.currentTime/v.duration*100:0);if(musicEnabled)audio.sync(v.currentTime*1000);}} style={{ filter: filterCss }} />
                   )}
                   {media.url && <StoryLayers edits={{ texts: storyTexts, stickers: storyStickers, drawings: storyDrawings, filter: currentStory.filter_name || "none" }} />}
                 </div>
@@ -465,11 +485,12 @@ export const StoryViewer = ({
                     <Button
                       size="icon"
                       className="rounded-full h-10 w-10 bg-coral-gradient text-white"
+                      disabled={replySending}
                       onClick={async (e) => {
                         e.stopPropagation();
                         const value = replyText.trim();
-                        if (!value || !user?.id || !currentStory) return;
-                        setReplyText("");
+                        if (!value || !user?.id || !currentStory || replySendingRef.current) return;
+                        replySendingRef.current=true;setReplySending(true);
                         try {
                           const { data: convId, error: convErr } = await supabase.rpc(
                             "get_or_create_direct_conversation" as any,
@@ -479,14 +500,16 @@ export const StoryViewer = ({
                           const { error: messageError } = await supabase.from("messages").insert({
                             conversation_id: convId as unknown as string,
                             sender_id: user.id,
-                            content: value,
+                            content: await encryptText(convId as unknown as string,value),
                             reply_to_story_id: currentStory.id,
                           } as any);
                           if (messageError) throw messageError;
+                          setReplyText(previous=>previous.trim()===value?"":previous);
                           void pushConversationActivity(convId as unknown as string);
                         } catch (err) {
                           console.error("Story reply failed", err);
-                        }
+                          toast.error("Could not send reply. Please try again.");
+                        } finally { replySendingRef.current=false;setReplySending(false); }
                       }}
                     >
                       <Send className="h-4 w-4" />

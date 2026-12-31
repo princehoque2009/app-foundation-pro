@@ -7,17 +7,19 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
+import {PRIVATE_CIRCLE_BUCKET,mimeExtensions,newPrivateReference} from "./circleMedia";
 
 interface CircleComposerProps {
   circleId: string;
   circleName: string;
+  privacy: string;
   userId: string;
   onPostCreated: () => void;
 }
 
 const FEELINGS = ["😊 Happy", "😢 Sad", "😡 Angry", "🤩 Excited", "😴 Tired", "🥳 Celebrating", "🤔 Thinking", "❤️ Loved"];
 
-export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: CircleComposerProps) => {
+export const CircleComposer = ({ circleId, circleName, privacy, userId, onPostCreated }: CircleComposerProps) => {
   const [expanded, setExpanded] = useState(false);
   const [text, setText] = useState("");
   const [mediaFile, setMediaFile] = useState<File | null>(null);
@@ -39,7 +41,7 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
   const handleMediaSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if(!/^(image|video)\//.test(file.type)||file.size>50*1024*1024){toast({title:"Choose an image or video up to 50 MB",variant:"destructive"});e.target.value="";return}
+      if(!(file.type in mimeExtensions)||file.size>50*1024*1024){toast({title:"Choose an image or video up to 50 MB",variant:"destructive"});e.target.value="";return}
       setMediaFile(file);
       setMediaPreview(URL.createObjectURL(file));
       e.target.value="";
@@ -50,48 +52,47 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
   useEffect(()=>()=>{if(mediaPreview)URL.revokeObjectURL(mediaPreview)},[mediaPreview]);
 
   const handlePost = async () => {
-    if (!text.trim() && !mediaFile) return;
+    if ((!text.trim() && !mediaFile)||posting) return;
     setPosting(true);
+    const postId=crypto.randomUUID();
+    let uploaded:{bucket:string,path:string}|null=null,confirmed=false,attemptedInsert=false;
     try {
-      let media_url = null;
-      let media_type = null;
-      if (mediaFile) {
-        const ext = mediaFile.name.split(".").pop();
-        const path = `circles/${circleId}/${userId}/${Date.now()}.${ext}`;
-        const { error: uploadError } = await supabase.storage.from("post-media").upload(path, mediaFile, { cacheControl: "3600", upsert: false });
-        if (uploadError) {
-          console.error("Upload error:", uploadError);
-          toast({ title: "Media upload failed", description: uploadError.message, variant: "destructive" });
-          setPosting(false);
-          return;
-        }
-        media_url = supabase.storage.from("post-media").getPublicUrl(path).data.publicUrl;
-        media_type = mediaFile.type.startsWith("video") ? "video" : "image";
+      const {data:{session}}=await supabase.auth.getSession();
+      if(session?.user.id!==userId)throw new Error("Sign in again before posting.");
+      const {data:group,error:groupError}=await supabase.from("community_groups").select("privacy").eq("id",circleId).single();
+      if(groupError||!group)throw groupError||new Error("Circle unavailable");
+      const privateCircle=group.privacy==="private";
+      let media_url:string|null=null,media_type:string|null=null;
+      if(mediaFile){
+        const ext=mimeExtensions[mediaFile.type];if(!ext||mediaFile.size>50*1024*1024)throw new Error("Unsupported attachment.");
+        const reference=privateCircle?newPrivateReference(circleId,userId,postId,mediaFile.type):null;
+        const bucket=privateCircle?PRIVATE_CIRCLE_BUCKET:"post-media";
+        const path=reference?reference.slice("circle-media:".length):userId+"/circles/"+circleId+"/"+postId+"/"+crypto.randomUUID()+"."+ext;
+        uploaded={bucket,path};
+        const {error}=await supabase.storage.from(bucket).upload(path,mediaFile,{cacheControl:privateCircle?"0":"3600",upsert:false,contentType:mediaFile.type});
+        if(error)throw error;
+        media_url=reference??supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+        media_type=mediaFile.type.startsWith("video")?"video":"image";
+        const {data:latest,error:latestError}=await supabase.from("community_groups").select("privacy").eq("id",circleId).single();
+        if(latestError||!latest||latest.privacy!==group.privacy)throw new Error("Circle visibility changed. Refresh before posting.");
       }
-
-      const caption = feeling ? `${text.trim()} — ${feeling}` : text.trim();
-
-      const {error}=await supabase.from("community_group_posts").insert({
-        group_id: circleId,
-        user_id: userId,
-        caption: caption || null,
-        media_url,
-        media_type
-      });
-      if(error)throw error;
-
-      setText("");
-      setMediaFile(null);
-      setMediaPreview(null);
-      setFeeling("");
-      setExpanded(false);
-      setShowFeelings(false);
-      onPostCreated();
-      toast({ title: "Posted!" });
-    } catch (error) {
-      toast({ title: "Error posting", description:(error as Error).message, variant: "destructive" });
+      const caption=feeling?`${text.trim()} — ${feeling}`:text.trim();
+      attemptedInsert=true;
+      const {error}=await supabase.from("community_group_posts").insert({id:postId,group_id:circleId,user_id:userId,caption:caption||null,media_url,media_type});
+      if(error)throw error;confirmed=true;
+    }catch(error){
+      if(attemptedInsert){
+        const {data,error:checkError}=await supabase.from("community_group_posts").select("id").eq("id",postId).eq("user_id",userId).eq("group_id",circleId).maybeSingle();
+        if(checkError){toast({title:"Post status unclear",description:"Refresh before retrying; attachment retained.",variant:"destructive"});setPosting(false);return}
+        confirmed=!!data;
+      }
+      if(!confirmed&&uploaded){
+        const {error:cleanupError}=await supabase.storage.from(uploaded.bucket).remove([uploaded.path]);
+        if(cleanupError){toast({title:"Upload cleanup not confirmed",description:"Refresh and contact support before retrying.",variant:"destructive"});setPosting(false);return}
+      }
+      if(!confirmed){toast({title:"Error posting",description:(error as Error).message,variant:"destructive"});setPosting(false);return}
     }
-    setPosting(false);
+    setText("");setMediaFile(null);setMediaPreview(null);setFeeling("");setExpanded(false);setShowFeelings(false);onPostCreated();toast({title:"Posted!"});setPosting(false);
   };
 
   return (
@@ -124,7 +125,7 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
           
             <div className="px-3 pb-2">
               <p className="text-[11px] text-muted-foreground mb-1.5">
-                Post to <span className="font-semibold text-foreground">{circleName}</span>
+                {privacy==="private"?"Private post to":"Post to"} <span className="font-semibold text-foreground">{circleName}</span>
                 {feeling && <span className="ml-1">· {feeling}</span>}
               </p>
               <Textarea
