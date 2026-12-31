@@ -1,6 +1,6 @@
 /** Android build runs the same React application from its own packaged assets. */
 export const isNativeAndroid = import.meta.env.MODE === "android";
-export const nativeGoogleOAuthEnabled = !isNativeAndroid || import.meta.env.VITE_NATIVE_GOOGLE_OAUTH_ENABLED === "true";
+export const nativeGoogleOAuthEnabled = !isNativeAndroid; // Native account owner does not yet implement OAuth callbacks.
 export const publicAppOrigin = () => isNativeAndroid ? "https://prangon.lovable.app" : window.location.origin;
 
 /** Google OAuth requires this exact app callback in Supabase Auth's allowlist. */

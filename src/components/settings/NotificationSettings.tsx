@@ -1,3 +1,4 @@
+import { NativePushSettings } from "@/components/settings/NativePushSettings";
 import { isNativeAndroid } from "@/lib/platform";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -174,11 +175,7 @@ export const NotificationSettings = () => {
   return (
     <div className="space-y-6">
       {/* Native Android uses its own secure local UI, not Chrome Web Push. */}
-      {isNativeAndroid ? <Card>
-        <CardHeader><CardTitle className="text-base">Android notifications</CardTitle>
-          <CardDescription>Messages, calls and activity appear in your inbox and update while Prangon is running. Background push when the Android app is fully closed requires native notification setup and is not available in this version.</CardDescription>
-        </CardHeader>
-      </Card> : <Card>
+      {isNativeAndroid ? <NativePushSettings /> : <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Bell className="h-5 w-5 text-foreground" />

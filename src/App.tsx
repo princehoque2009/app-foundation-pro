@@ -1,3 +1,4 @@
+import { NativeNavigationBridge } from "@/components/auth/NativeNavigationBridge";
 import { isNativeAndroid } from "@/lib/platform";
 import { PushEnrollmentNotice } from "@/components/notifications/PushEnrollmentNotice";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
@@ -144,6 +145,7 @@ const App = () => {
               <AnniversaryModal onClose={() => setShowAnniversary(false)} />
             )}
             <AuthProvider>
+              <NativeNavigationBridge />
               <SessionManager />
               <RouteWarmup />
               <AppSettingsProvider>

@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 import { brokeredPreviewStorage } from './previewAuthStorage';
 import { isNativeAndroid, publicAppOrigin } from '@/lib/platform';
+import { nativeAccessToken, nativeAuth } from '@/lib/nativeAuth';
 
 const SUPABASE_URL = "https://tlknidtjixekowxmhacw.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRsa25pZHRqaXhla293eG1oYWN3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTk2NzY0MzgsImV4cCI6MjA3NTI1MjQzOH0.-Mde5RouwtHYkWsvr98xaFclLbPITaUB27okbxd02NM";
@@ -10,22 +11,31 @@ const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 
-export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: {
-    storage: brokeredPreviewStorage(),
-    persistSession: true,
-    autoRefreshToken: true,
-    ...(isNativeAndroid ? { flowType: "pkce" as const, detectSessionInUrl: true } : {}),
-  }
-});
-/** Native password recovery is deliberately completed in the normal browser
- * while the app-specific redirect is not configured. An implicit recovery
- * request needs no PKCE verifier from the Android WebView in that browser. */
-export const sendRecoveryEmail = (email: string, path = "/auth?reset=true") => {
-  const recoveryClient = isNativeAndroid
-    ? createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-        auth: { flowType: "implicit", persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      })
-    : supabase;
-  return recoveryClient.auth.resetPasswordForEmail(email, { redirectTo: `${publicAppOrigin()}${path}` });
+// The Android package has a single encrypted native owner for refresh tokens.
+// Supabase JS HTTP/Storage/Realtime still do their normal real work using
+// short-lived user access tokens. No GoTrue JS client is constructed in Android.
+const createPrangonClient = () => {
+  if (!isNativeAndroid) return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth:{storage:brokeredPreviewStorage(),persistSession:true,autoRefreshToken:true},
+  });
+  const client=createClient<Database>(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{accessToken:nativeAccessToken});
+  // Supabase intentionally disables auth when a custom accessToken is supplied.
+  // The existing application auth surface is replaced by the native facade only.
+  client.auth=nativeAuth as unknown as typeof client.auth;
+  let actor:string|null=null;
+  nativeAuth.onAuthStateChange((event,next)=>{
+    const previous=actor;actor=next?.user.id??null;
+    if(previous&&previous!==actor || event==="SIGNED_OUT"){
+      void client.removeAllChannels().catch(()=>{});
+      void client.realtime.disconnect();
+    }
+    void client.realtime.setAuth(next?.access_token??null).catch(()=>{});
+  });
+  return client;
 };
+export const supabase=createPrangonClient();
+/** Native recovery is requested by the same native auth authority, and
+ * completed on the authorized public website rather than duplicating PKCE. */
+export const sendRecoveryEmail=(email:string,path="/auth?reset=true")=>isNativeAndroid
+ ? nativeAuth.resetPasswordForEmail(email)
+ : supabase.auth.resetPasswordForEmail(email,{redirectTo:`${publicAppOrigin()}${path}`});

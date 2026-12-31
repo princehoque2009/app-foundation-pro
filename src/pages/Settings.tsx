@@ -1,3 +1,4 @@
+import { isNativeAndroid } from "@/lib/platform";
 import { useState, useEffect } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { AccountSettings } from "@/components/settings/AccountSettings";
@@ -134,7 +135,8 @@ const Settings = () => {
   };
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    const {error}=await supabase.auth.signOut();
+    if(isNativeAndroid&&error)toast({title:"Android sign-out could not be confirmed",description:"Close Prangon and try signing out again.",variant:"destructive"});
     navigate("/auth");
   };
 
