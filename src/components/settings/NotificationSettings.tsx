@@ -62,14 +62,21 @@ export const NotificationSettings = () => {
   });
 
   const [pushSupported, setPushSupported] = useState(true);
+  const [permission, setPermission] = useState<NotificationPermission>("default");
+  const [pushChecking, setPushChecking] = useState(true);
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
 
   useEffect(() => {
+    let active = true;
     getPushSubscriptionState().then((state) => {
+      if (!active) return;
       setPushSupported(state.supported);
       setPushSubscribed(state.subscribed);
-    }).catch(() => setPushSubscribed(false));
+      setPermission(state.permission);
+    }).catch(() => { if (active) setPushSubscribed(false); })
+      .finally(() => { if (active) setPushChecking(false); });
+    return () => { active = false; };
   }, [user?.id]);
 
   const handlePushToggle = async (checked: boolean) => {
@@ -96,8 +103,12 @@ export const NotificationSettings = () => {
     } catch (error) {
       toast({ title: "Couldn’t change push notifications", description: "Please try again or check browser settings.", variant: "destructive" });
       const state = await getPushSubscriptionState().catch(() => null);
-      if (state) setPushSubscribed(state.subscribed);
+      if (state) {
+        setPushSubscribed(state.subscribed);
+        setPermission(state.permission);
+      }
     } finally {
+      if (typeof Notification !== "undefined") setPermission(Notification.permission);
       setPushBusy(false);
     }
   };
@@ -132,9 +143,9 @@ export const NotificationSettings = () => {
             Push Notifications
           </CardTitle>
           <CardDescription>
-            {pushSupported
-              ? "Get alerts on this device even when Prangon is closed"
-              : "Push notifications are not supported by this browser"}
+            {pushChecking ? "Checking this device…" : pushSupported
+              ? "Get alerts on this device even when Prangon is closed."
+              : "Push is unavailable here. On iPhone or iPad, add Prangon to your Home Screen and open it from there."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -142,11 +153,18 @@ export const NotificationSettings = () => {
             <Label htmlFor="push">Enable push notifications</Label>
             <Switch
               id="push"
-              disabled={!pushSupported || pushBusy}
+              disabled={!pushSupported || pushChecking || pushBusy || permission === "denied"}
               checked={pushSubscribed && (settings?.notifications_enabled ?? true)}
               onCheckedChange={handlePushToggle}
             />
           </div>
+          <p className="mt-3 text-xs text-muted-foreground" role="status">
+            {pushChecking ? "Checking notification permission…" : permission === "denied" && pushSupported
+              ? "Notifications are blocked. Allow them in your browser or device settings, then reopen Prangon."
+              : pushSubscribed && (settings?.notifications_enabled ?? true)
+              ? "Device registered. Use the test below to check delivery."
+              : pushSupported ? "Turn this on and allow notifications when prompted." : "Use a supported browser or install the web app."}
+          </p>
           <Button variant="outline" size="sm" className="mt-4" disabled={!pushSubscribed || pushBusy || testBusy || settings?.notifications_enabled === false} onClick={handleTestPush}>
             {testBusy ? "Sending test…" : "Send test notification"}
           </Button>

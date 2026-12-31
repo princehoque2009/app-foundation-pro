@@ -1,7 +1,5 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -12,7 +10,6 @@ import {
 import { formatDistanceToNow, isToday, isThisWeek } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { motion, AnimatePresence } from "framer-motion";
 
 const getIcon = (type: string) => {
   switch (type) {
@@ -93,11 +90,86 @@ const TIME_GROUP_LABELS: Record<TimeGroup, string> = {
   earlier: "Earlier",
 };
 
+type Notification = ReturnType<typeof useNotifications>["notifications"][number];
+
+// Stable component identity prevents rows from remounting on query refresh.
+const NotificationItem = ({ notification, onSelect }: { notification: Notification; onSelect: (notification: Notification) => void }) => (
+    <div data-notification-id={notification.id}>
+      <button
+        className={cn(
+          "w-full flex items-start gap-3 p-3 rounded-2xl transition-colors text-left hover:bg-muted/50",
+          !notification.is_read && "bg-primary/[0.07]"
+        )}
+        onClick={() => onSelect(notification)}
+      >
+        <div className="relative shrink-0">
+          <Avatar className="h-12 w-12 ring-1 ring-border">
+            <AvatarImage src={notification.from_user?.avatar_url} />
+            <AvatarFallback className="bg-muted">
+              <UserCircle className="h-6 w-6 text-muted-foreground" />
+            </AvatarFallback>
+          </Avatar>
+          <div className="absolute -bottom-1 -right-1 h-6 w-6 rounded-full lg-surface flex items-center justify-center">
+            {getIcon(notification.type)}
+          </div>
+        </div>
+        <div className="flex-1 min-w-0 pt-0.5">
+          <p className="text-[14px] leading-snug">
+            <span className="font-semibold">
+              {getCategory(notification.type) === "system" ? notification.title : notification.from_user?.display_name || notification.from_user?.username || notification.title}
+            </span>{" "}
+            <span className="font-normal text-muted-foreground">{notification.from_user && ["comment_reply", "mention"].includes(notification.type) ? (notification.message ?? "").replace(/^Someone /, "") : notification.message}</span>
+          </p>
+          <p className="text-[11.5px] text-muted-foreground/80 mt-1">
+            {notification.created_at && !Number.isNaN(Date.parse(notification.created_at)) ? formatDistanceToNow(new Date(notification.created_at), { addSuffix: true }) : ""}
+          </p>
+        </div>
+        <span aria-label={notification.is_read ? "Read" : "Unread"} className={cn("w-2 h-2 rounded-full shrink-0 mt-3.5", !notification.is_read && "bg-primary")} />
+      </button>
+    </div>
+  );
+
+
+const GroupedNotifications = ({ items, onSelect }: { items: Notification[]; onSelect: (notification: Notification) => void }) => {
+    const groups: Record<TimeGroup, Notification[]> = { today: [], this_week: [], earlier: [] };
+    items.forEach((n) => {
+      groups[getTimeGroup(n.created_at)].push(n);
+    });
+
+    return (
+      <div className="space-y-1">
+        {(["today", "this_week", "earlier"] as TimeGroup[]).map(
+          (group) =>
+            groups[group].length > 0 && (
+              <div key={group}>
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-3.5 py-2 mt-2">
+                  {TIME_GROUP_LABELS[group]}
+                </p>
+                {groups[group].map((notification) => (
+                  <NotificationItem key={notification.id} notification={notification} onSelect={onSelect} />
+                ))}
+              </div>
+            )
+        )}
+      </div>
+    );
+  };
+
+const EmptyState = ({ message }: { message: string }) => (
+    <div className="text-center py-16">
+      <div className="w-16 h-16 rounded-full bg-muted/60 flex items-center justify-center mx-auto mb-4">
+        <Bell className="h-7 w-7 text-muted-foreground/50" />
+      </div>
+      <p className="text-muted-foreground text-sm">{message}</p>
+    </div>
+  );
+
+
 export const NotificationsList = () => {
   const { notifications, isLoading, isError, refetch, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const navigate = useNavigate();
 
-  const handleNotificationClick = (notification: any) => {
+  const handleNotificationClick = (notification: Notification) => {
     markAsRead.mutate(notification.id);
     if (typeof notification.action_url === "string" && /^\/(?![\/\\])/.test(notification.action_url)) {
       navigate(notification.action_url);
@@ -131,105 +203,25 @@ export const NotificationsList = () => {
     </div>
   );
 
-  const NotificationItem = ({ notification }: { notification: any }) => (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, x: -20 }}
-    >
-      <button
-        className={cn(
-          "w-full flex items-start gap-3 p-3 rounded-2xl transition-colors text-left lg-press hover:bg-muted/50",
-          !notification.is_read && "bg-primary/[0.07]"
-        )}
-        onClick={() => handleNotificationClick(notification)}
-      >
-        <div className="relative shrink-0">
-          <Avatar className="h-12 w-12 ring-1 ring-border">
-            <AvatarImage src={notification.from_user?.avatar_url} />
-            <AvatarFallback className="bg-muted">
-              <UserCircle className="h-6 w-6 text-muted-foreground" />
-            </AvatarFallback>
-          </Avatar>
-          <div className="absolute -bottom-1 -right-1 h-6 w-6 rounded-full lg-surface flex items-center justify-center">
-            {getIcon(notification.type)}
-          </div>
-        </div>
-        <div className="flex-1 min-w-0 pt-0.5">
-          <p className="text-[14px] leading-snug">
-            <span className={cn(!notification.is_read ? "font-bold" : "font-semibold")}>
-              {getCategory(notification.type) === "system" ? notification.title : notification.from_user?.display_name || notification.from_user?.username || notification.title}
-            </span>{" "}
-            <span className="font-normal text-muted-foreground">{notification.from_user && ["comment_reply", "mention"].includes(notification.type) ? notification.message.replace(/^Someone /, "") : notification.message}</span>
-          </p>
-          <p className="text-[11.5px] text-muted-foreground/80 mt-1">
-            {notification.created_at && !Number.isNaN(Date.parse(notification.created_at)) ? formatDistanceToNow(new Date(notification.created_at), { addSuffix: true }) : ""}
-          </p>
-        </div>
-        {!notification.is_read && (
-          <span className="w-2 h-2 bg-primary rounded-full shrink-0 mt-3.5" />
-        )}
-      </button>
-    </motion.div>
-  );
-
-
-  const GroupedNotifications = ({ items }: { items: any[] }) => {
-    const groups: Record<TimeGroup, any[]> = { today: [], this_week: [], earlier: [] };
-    items.forEach((n) => {
-      groups[getTimeGroup(n.created_at)].push(n);
-    });
-
-    return (
-      <div className="space-y-1">
-        {(["today", "this_week", "earlier"] as TimeGroup[]).map(
-          (group) =>
-            groups[group].length > 0 && (
-              <div key={group}>
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-3.5 py-2 mt-2">
-                  {TIME_GROUP_LABELS[group]}
-                </p>
-                <AnimatePresence>
-                  {groups[group].map((notification) => (
-                    <NotificationItem key={notification.id} notification={notification} />
-                  ))}
-                </AnimatePresence>
-              </div>
-            )
-        )}
-      </div>
-    );
-  };
-
-  const EmptyState = ({ message }: { message: string }) => (
-    <div className="text-center py-16">
-      <div className="w-16 h-16 rounded-full bg-muted/60 flex items-center justify-center mx-auto mb-4">
-        <Bell className="h-7 w-7 text-muted-foreground/50" />
-      </div>
-      <p className="text-muted-foreground text-sm">{message}</p>
-    </div>
-  );
 
   return (
     <div className="space-y-3">
       {/* Header actions */}
-      {unreadCount > 0 && (
-        <div className="flex items-center justify-between px-1">
-          <Badge variant="default" className="px-2.5 py-0.5 rounded-full text-xs">
-            {unreadCount} unread
+      <div className="flex min-h-11 items-center justify-between gap-2 px-1">
+          <Badge variant={unreadCount > 0 ? "default" : "secondary"} className="px-2.5 py-0.5 rounded-full text-xs">
+            {unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
           </Badge>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => markAllAsRead.mutate()}
-            disabled={markAllAsRead.isPending}
+            disabled={markAllAsRead.isPending || unreadCount === 0}
             className="text-xs text-primary"
           >
             <CheckCircle className="h-3.5 w-3.5 mr-1" />
             Mark all read
           </Button>
-        </div>
-      )}
+      </div>
 
       {notifications.length === 0 ? (
         <div className="text-center py-16">
@@ -272,39 +264,39 @@ export const NotificationsList = () => {
 
 
           <TabsContent value="all" className="mt-2">
-            <ScrollArea className="h-[calc(100vh-14rem)]">
-              <GroupedNotifications items={notifications} />
-            </ScrollArea>
+            <div className="min-w-0">
+              <GroupedNotifications items={notifications} onSelect={handleNotificationClick} />
+            </div>
           </TabsContent>
 
           <TabsContent value="social" className="mt-2">
-            <ScrollArea className="h-[calc(100vh-14rem)]">
+            <div className="min-w-0">
               {socialNotifications.length === 0 ? (
                 <EmptyState message="No social notifications" />
               ) : (
-                <GroupedNotifications items={socialNotifications} />
+                <GroupedNotifications items={socialNotifications} onSelect={handleNotificationClick} />
               )}
-            </ScrollArea>
+            </div>
           </TabsContent>
 
           <TabsContent value="messages" className="mt-2">
-            <ScrollArea className="h-[calc(100vh-14rem)]">
+            <div className="min-w-0">
               {messageNotifications.length === 0 ? (
                 <EmptyState message="No message notifications" />
               ) : (
-                <GroupedNotifications items={messageNotifications} />
+                <GroupedNotifications items={messageNotifications} onSelect={handleNotificationClick} />
               )}
-            </ScrollArea>
+            </div>
           </TabsContent>
 
           <TabsContent value="system" className="mt-2">
-            <ScrollArea className="h-[calc(100vh-14rem)]">
+            <div className="min-w-0">
               {systemNotifications.length === 0 ? (
                 <EmptyState message="No system notifications" />
               ) : (
-                <GroupedNotifications items={systemNotifications} />
+                <GroupedNotifications items={systemNotifications} onSelect={handleNotificationClick} />
               )}
-            </ScrollArea>
+            </div>
           </TabsContent>
         </Tabs>
       )}

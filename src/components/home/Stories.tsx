@@ -53,8 +53,8 @@ export const Stories = () => {
 
   return (
     <>
-      <div className="stories-bar relative py-4 bg-card/40 backdrop-blur-sm">
-        <div className="flex gap-4 overflow-x-auto px-4 scrollbar-hide">
+      <div className="stories-bar relative py-3">
+        <div className="flex gap-3.5 overflow-x-auto px-3.5 scrollbar-hide">
           <motion.div
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -65,6 +65,7 @@ export const Stories = () => {
               imageUrl={currentUserProfile?.avatar_url || user?.user_metadata?.avatar_url}
               name="Your Story"
               isAddStory
+              size="sm"
               hasActiveStory={hasOwnStory}
               hasUnviewedStory={false}
               onClick={handleOwnDpTap}
@@ -88,6 +89,7 @@ export const Stories = () => {
                     imageUrl={group.user.avatar_url || undefined}
                     name={group.user.display_name || group.user.username}
                     hasActiveStory
+                    size="sm"
                     hasUnviewedStory={group.hasUnviewed}
                     onClick={() => handleStoryTap(actualIndex)}
                   />
@@ -97,7 +99,7 @@ export const Stories = () => {
 
           {isLoading && [...Array(5)].map((_, i) => (
             <div key={i} className="flex flex-col items-center gap-2 flex-shrink-0 animate-pulse">
-              <div className="h-[72px] w-[72px] rounded-full bg-muted" />
+              <div className="h-14 w-14 rounded-full bg-muted" />
               <div className="h-3 w-12 rounded-full bg-muted" />
             </div>
           ))}

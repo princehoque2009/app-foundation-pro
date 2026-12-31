@@ -14,7 +14,7 @@ import { useTheme } from "next-themes";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Globe, Palette, Download, Trash2, Shield, Smartphone, Database, Languages,
@@ -63,7 +63,8 @@ const Settings = () => {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState<SettingsSection>("main");
+  const [searchParams] = useSearchParams();
+  const [activeSection, setActiveSection] = useState<SettingsSection>(() => searchParams.get("section") === "notifications" ? "notifications" : "main");
   const [autoDownload, setAutoDownload] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [vibrationEnabled, setVibrationEnabled] = useState(true);

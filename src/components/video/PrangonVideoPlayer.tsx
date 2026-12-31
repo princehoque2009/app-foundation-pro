@@ -32,6 +32,8 @@ interface PrangonVideoPlayerProps {
   onEnded?: () => void;
   isInView?: boolean;
   compact?: boolean;
+  /** Dedicated controls for the immersive Reels viewer. */
+  reel?: boolean;
   onDoubleTapLike?: () => void;
 }
 
@@ -47,6 +49,7 @@ export const PrangonVideoPlayer = memo(({
   onEnded,
   isInView = true,
   compact = false,
+  reel = false,
   onDoubleTapLike,
 }: PrangonVideoPlayerProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -121,13 +124,13 @@ export const PrangonVideoPlayer = memo(({
             setIsMuted(false);
           }
         };
-        document.addEventListener("pointerdown", unmuteOnGesture, { once: true });
+        if (!reel) document.addEventListener("pointerdown", unmuteOnGesture, { once: true });
       });
     } else {
       video.muted = true;
       video.pause();
     }
-  }, [isVisible, autoPlay, isInView]);
+  }, [isVisible, autoPlay, isInView, reel]);
 
 
   const formatTime = (time: number) => {
@@ -339,6 +342,7 @@ export const PrangonVideoPlayer = memo(({
       className={cn(
         "relative group bg-black overflow-hidden select-none",
         isFullscreen ? "fixed inset-0 z-50" : "rounded-lg",
+        reel && "reels-player",
         className
       )}
       onMouseMove={resetControlsTimeout}
@@ -375,6 +379,9 @@ export const PrangonVideoPlayer = memo(({
         preload="auto"
         className="w-full h-full object-contain cursor-pointer"
         onClick={handleVideoClick}
+        onLoadedMetadata={(event) => {
+          if (reel) event.currentTarget.dataset.portrait = String(event.currentTarget.videoHeight > event.currentTarget.videoWidth);
+        }}
       />
 
       {/* Like animation */}
@@ -454,6 +461,7 @@ export const PrangonVideoPlayer = memo(({
       {!isPlaying && !isLoading && !hasError && showControls && (
         <button
           onClick={togglePlay}
+          aria-label="Play video"
           className="absolute inset-0 flex items-center justify-center z-10"
         >
           <motion.div
@@ -467,8 +475,30 @@ export const PrangonVideoPlayer = memo(({
         </button>
       )}
 
-      {/* Compact (reels): slim progress line pinned to the very top, never over the caption */}
-      {compact && (
+      {/* Reels: explicit audio/play controls and seekable progress without overlapping the caption. */}
+      {reel && (
+        <>
+          <div className="reels-player-toolbar">
+            <button className="reels-icon" aria-label={isPlaying ? "Pause video" : "Play video"} onClick={togglePlay}>
+              {isPlaying ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" />}
+            </button>
+            <button className="reels-icon" aria-label={isMuted ? "Unmute video" : "Mute video"} onClick={toggleMute}>
+              <VolumeIcon size={20} />
+            </button>
+          </div>
+          <div className="reels-progress">
+            <input aria-label="Video progress" type="range" min={0} max={Number.isFinite(duration) && duration > 0 ? duration : 0} step={0.01} value={Math.min(currentTime, Number.isFinite(duration) ? duration : 0)}
+              style={{ background: `linear-gradient(to right, #ff4f5a ${progress}%, rgba(255,255,255,.46) ${progress}%)` }}
+              onChange={(event) => {
+                const time = Number(event.target.value);
+                if (videoRef.current) videoRef.current.currentTime = time;
+                setCurrentTime(time);
+              }} />
+          </div>
+        </>
+      )}
+      {/* Compact posts retain their original slim progress indicator. */}
+      {compact && !reel && (
         <div className="absolute top-0 left-0 right-0 z-20 h-[3px] bg-white/20">
           <div
             className="h-full transition-[width] duration-75"

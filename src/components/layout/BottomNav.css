@@ -23,21 +23,23 @@
   gap: 3px;
   padding: 5px;
   border-radius: 9999px;
-  border: 1px solid hsl(0 0% 100% / 0.84);
+  border: 1px solid hsl(0 0% 100% / 0.52);
   background-color: hsl(0 0% 100% / 0.94);
-  background-image: linear-gradient(155deg, hsl(0 0% 100% / 0.65), transparent 52%, hsl(var(--primary) / 0.05));
-  box-shadow: 0 10px 32px hsl(20 18% 12% / 0.14),
-    0 2px 8px hsl(20 18% 12% / 0.08),
-    0 0 0 1px hsl(20 18% 12% / 0.06),
-    inset 0 1px 0 hsl(0 0% 100% / 0.92),
-    inset 0 -1px 0 hsl(0 0% 100% / 0.38);
+  background-image: linear-gradient(160deg, hsl(0 0% 100% / 0.18), transparent 44%, hsl(0 0% 100% / 0.04));
+  box-shadow: 0 8px 24px hsl(20 18% 12% / 0.14),
+    0 2px 6px hsl(20 18% 12% / 0.10),
+    0 0 0 1px hsl(20 18% 12% / 0.10),
+    inset 0 1px 1px hsl(0 0% 100% / 0.80),
+    inset 0 -1px 2px hsl(0 0% 100% / 0.36);
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .prangon-bottom-nav .pbn-glass {
-    background-color: hsl(0 0% 100% / 0.68);
-    -webkit-backdrop-filter: blur(30px) saturate(185%);
-    backdrop-filter: blur(30px) saturate(185%);
+    /* Let passing photographs and cards remain visible. Contrast raises
+       very dark backdrops behind the small dark labels without an opaque fill. */
+    background-color: hsl(0 0% 100% / 0.45);
+    -webkit-backdrop-filter: blur(16px) saturate(165%) contrast(68%);
+    backdrop-filter: blur(16px) saturate(165%) contrast(68%);
   }
 }
 
@@ -50,7 +52,7 @@
   border: 0;
   border-radius: 9999px;
   background: transparent;
-  color: hsl(var(--foreground) / 0.85);
+  color: hsl(var(--foreground));
   cursor: pointer;
   position: relative;
   isolation: isolate;
@@ -81,11 +83,12 @@
   z-index: -1;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(150deg, hsl(0 0% 100% / 0.96), hsl(var(--primary) / 0.08));
-  border: 1px solid hsl(0 0% 100% / 0.94);
-  box-shadow: 0 3px 9px hsl(20 18% 12% / 0.09),
-    inset 0 1px 0 hsl(0 0% 100% / 0.92),
-    inset 0 -1px 0 hsl(var(--primary) / 0.1);
+  /* The moving selection is itself a clear inset lens, not a white tile. */
+  background: linear-gradient(155deg, hsl(0 0% 100% / 0.38), hsl(0 0% 100% / 0.10));
+  border: 1px solid hsl(0 0% 100% / 0.59);
+  box-shadow: 0 2px 5px hsl(20 18% 12% / 0.09),
+    inset 0 1px 1px hsl(0 0% 100% / 0.63),
+    inset 0 -1px 2px hsl(20 18% 12% / 0.08);
 }
 
 .prangon-bottom-nav .pbn-icon-well {
@@ -154,29 +157,33 @@
 @media (hover: hover) {
   .prangon-bottom-nav .pbn-item:hover {
     color: hsl(var(--primary));
-    background-color: hsl(0 0% 100% / 0.35);
+    background-color: hsl(0 0% 100% / 0.17);
   }
 }
 .prangon-bottom-nav .pbn-item:active { transform: scale(0.96); }
 
 .dark .prangon-bottom-nav .pbn-glass {
   background-color: hsl(0 0% 11% / 0.96);
-  background-image: linear-gradient(155deg, hsl(0 0% 100% / 0.15), transparent 52%, hsl(var(--primary) / 0.08));
-  border-color: hsl(0 0% 100% / 0.20);
-  box-shadow: 0 12px 34px hsl(0 0% 0% / 0.42), 0 3px 11px hsl(0 0% 0% / 0.28),
-    inset 0 1px 0 hsl(0 0% 100% / 0.17), inset 0 -1px 0 hsl(0 0% 100% / 0.05);
+  background-image: linear-gradient(160deg, hsl(0 0% 100% / 0.09), transparent 46%, hsl(0 0% 100% / 0.025));
+  border-color: hsl(0 0% 100% / 0.26);
+  box-shadow: 0 8px 24px hsl(0 0% 0% / 0.38), 0 3px 9px hsl(0 0% 0% / 0.25),
+    inset 0 1px 1px hsl(0 0% 100% / 0.26), inset 0 -1px 2px hsl(0 0% 100% / 0.09);
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .dark .prangon-bottom-nav .pbn-glass {
-    background-color: hsl(0 0% 11% / 0.72);
+    /* The darker optical filter keeps white labels readable over
+       very bright media while the panel remains genuinely translucent. */
+    background-color: hsl(0 0% 8% / 0.34);
+    -webkit-backdrop-filter: blur(16px) saturate(160%) brightness(50%);
+    backdrop-filter: blur(16px) saturate(160%) brightness(50%);
   }
 }
 
 .dark .prangon-bottom-nav .pbn-active-lens {
-  background: linear-gradient(145deg, hsl(0 0% 100% / 0.20), hsl(var(--primary) / 0.12));
-  border-color: hsl(0 0% 100% / 0.17);
-  box-shadow: 0 4px 12px hsl(0 0% 0% / 0.20), inset 0 1px 0 hsl(0 0% 100% / 0.24);
+  background: linear-gradient(145deg, hsl(0 0% 100% / 0.15), hsl(0 0% 100% / 0.04));
+  border-color: hsl(0 0% 100% / 0.24);
+  box-shadow: 0 2px 6px hsl(0 0% 0% / 0.20), inset 0 1px 1px hsl(0 0% 100% / 0.24);
 }
 @media (hover: hover) {
   .dark .prangon-bottom-nav .pbn-item:hover { background-color: hsl(0 0% 100% / 0.08); }
@@ -196,6 +203,7 @@
   .prangon-bottom-nav .pbn-glass,
   .dark .prangon-bottom-nav .pbn-glass {
     background-color: hsl(var(--background));
+    background-image: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

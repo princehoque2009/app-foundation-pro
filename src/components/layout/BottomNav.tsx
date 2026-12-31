@@ -82,7 +82,7 @@ export const BottomNav = memo(({ dimmed = false }: BottomNavProps) => {
     >
       <motion.div
         transition={spring}
-        animate={{ opacity: dimmed ? 0.5 : 1, y: dimmed && !reduced ? 4 : 0 }}
+        animate={{ opacity: dimmed ? 0.94 : 1, y: dimmed && !reduced ? 4 : 0 }}
         className="pbn-glass"
       >
         {items.slice(0, 2).map(renderItem)}
