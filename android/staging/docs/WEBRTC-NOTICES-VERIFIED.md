@@ -1,0 +1,3 @@
+## Verified WebRTC notices
+
+For the exact pinned `io.github.webrtc-sdk:android:150.7871.10` Maven release, upstream provides the complete 30-section third-party notice file at https://github.com/webrtc-sdk/android/blob/v150.7871.10/Licenses/WEBRTC.md. The bundled notice is byte-for-byte identical to Git blob `f371735b3a706ff1401bce870f096efc9bbb5f51` (SHA-256 `d1f9382c6878ac024155fd6d44a5977329108bb8b0a01cea40e4a2f1d7de252e`, 788358 bytes). Retain SDK MIT, WebRTC BSD and PATENTS notices as well. This resolves the prior missing WebRTC notice artifact for this pinned SDK; verify all notices are packaged in the actual release variant, including separate Firebase/other Gradle dependencies. This is not authorization to distribute the unverified QA binary.
