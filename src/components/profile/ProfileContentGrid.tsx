@@ -1,6 +1,8 @@
 import { useMemo, useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Image, Play, Tag, FileText, Pin, Heart } from "lucide-react";
+import { Image, Play, Tag, FileText, Pin, Heart, Star } from "lucide-react";
+import { CloseFriendsImage } from "@/components/ui/CloseFriendsMedia";
+import { useCloseFriendsMedia } from "@/hooks/useCloseFriendsMedia";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DEFAULT_GRID_PREFS, type ProfileGridPrefs } from "@/hooks/useProfileGridPrefs";
@@ -13,6 +15,7 @@ interface MediaItem {
   caption?: string;
   likes: number;
   isPinned?: boolean;
+  visibility?: string | null;
 }
 
 interface ProfileContentGridProps {
@@ -33,13 +36,15 @@ const masonryColClass = { 2: "columns-2", 3: "columns-3", 4: "columns-4", 5: "co
 
 // Generate video thumbnail from video URL
 const VideoThumbnail = ({ src, alt }: { src: string; alt: string }) => {
+  const media = useCloseFriendsMedia(src);
   const [thumbnail, setThumbnail] = useState<string | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    if (!media.url) return;
     const video = document.createElement("video");
     video.crossOrigin = "anonymous";
-    video.src = src;
+    video.src = media.url;
     video.muted = true;
     video.preload = "metadata";
 
@@ -67,7 +72,7 @@ const VideoThumbnail = ({ src, alt }: { src: string; alt: string }) => {
     return () => {
       video.src = "";
     };
-  }, [src]);
+  }, [media.url]);
 
   if (error || !thumbnail) {
     return (
@@ -236,7 +241,7 @@ export const ProfileContentGrid = ({
                 </div>
               )
             ) : item.thumbnail ? (
-              <img
+              <CloseFriendsImage
                 src={item.thumbnail}
                 alt={item.caption || "Post"}
                 className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -246,6 +251,7 @@ export const ProfileContentGrid = ({
               <TextTile caption={item.caption} theme={prefs.textCardStyle} columns={prefs.columns} />
             )}
 
+            {item.visibility === "close_friends" && <span className="absolute top-2 left-2 rounded-full bg-emerald-600 p-1 text-white" aria-label="Close Friends"><Star size={12} fill="currentColor" /></span>}
             {/* Video/Reel indicator */}
             {prefs.showTypeIcon && (item.type === "video" || item.type === "reel") && (
               <div className="absolute top-2 right-2">

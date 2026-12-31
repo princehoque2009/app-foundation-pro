@@ -47,7 +47,7 @@ const Profile = () => {
   const { data: posts, isLoading: postsLoading } = useQuery({
     queryKey: ["user-posts", user?.id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("posts").select("id, user_id, is_reel, media_type, media_url, caption, likes_count, comments_count, created_at").eq("user_id", user?.id).eq("is_archived", false).order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("posts").select("id, user_id, is_reel, visibility, media_type, media_url, caption, likes_count, comments_count, created_at").eq("user_id", user?.id).eq("is_archived", false).order("created_at", { ascending: false });
       if (error) throw error;
       return data;
     },
@@ -73,6 +73,7 @@ const Profile = () => {
       id: post.id,
       type: post.is_reel ? "reel" as const : post.media_type === "video" ? "video" as const : "image" as const,
       thumbnail: post.media_url || undefined,
+      visibility: post.visibility,
       caption: post.caption || undefined,
       likes: post.likes_count || 0,
       isPinned: pinnedSet.has(post.id),
@@ -115,7 +116,7 @@ const Profile = () => {
           <GridCustomizeSheet prefs={prefs} onUpdate={update} onReset={reset} />
         </div>
         <div key={activeTab}>
-          {viewMode === "grid" ? <ProfileContentGrid items={creations} activeTab={activeTab} isLoading={postsLoading} prefs={prefs} onItemClick={(item) => navigate(`/post/${item.id}`)} /> : <div className="space-y-4 p-4">{getFilteredPosts().map((post) => <PostCard key={post.id} id={post.id} author={{ name: profile?.display_name||profile?.username||"", avatar: profile?.avatar_url||"", username: profile?.username||"", isVerified: profile?.is_verified||false, userId: profile?.id }} content={post.caption||""} image={post.media_type==="image"?post.media_url||"":undefined} video={post.media_type==="video"?post.media_url||"":undefined} likes={post.likes_count||0} comments={post.comments_count||0} timestamp={post.created_at} />)}{getFilteredPosts().length===0&&<p className="text-center text-muted-foreground py-8">No content yet</p>}</div>}
+          {viewMode === "grid" ? <ProfileContentGrid items={creations} activeTab={activeTab} isLoading={postsLoading} prefs={prefs} onItemClick={(item) => navigate(`/post/${item.id}`)} /> : <div className="space-y-4 p-4">{getFilteredPosts().map((post) => <PostCard key={post.id} id={post.id} author={{ name: profile?.display_name||profile?.username||"", avatar: profile?.avatar_url||"", username: profile?.username||"", isVerified: profile?.is_verified||false, userId: profile?.id }} visibility={post.visibility} content={post.caption||""} image={post.media_type==="image"?post.media_url||"":undefined} video={post.media_type==="video"?post.media_url||"":undefined} likes={post.likes_count||0} comments={post.comments_count||0} timestamp={post.created_at} />)}{getFilteredPosts().length===0&&<p className="text-center text-muted-foreground py-8">No content yet</p>}</div>}
         </div>
         <ArchivedPostsModal open={archiveOpen} onOpenChange={setArchiveOpen} />
 

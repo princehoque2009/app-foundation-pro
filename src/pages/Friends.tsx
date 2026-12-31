@@ -3,7 +3,8 @@ import { MainLayout } from "@/components/layout/MainLayout";
 import { MyFriends } from "@/components/friends/MyFriends";
 import { FriendSuggestions } from "@/components/friends/FriendSuggestions";
 import { SearchFriends } from "@/components/friends/SearchFriends";
-import { Users, Sparkles, Search as SearchIcon } from "lucide-react";
+import { CloseFriendsList } from "@/components/friends/CloseFriendsList";
+import { Users, Sparkles, Search as SearchIcon, Star } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
@@ -11,12 +12,13 @@ const TABS = [
   { id: "followers", label: "Followers", icon: Users },
   { id: "discover", label: "Discover", icon: Sparkles },
   { id: "search", label: "Search", icon: SearchIcon },
+  { id: "close-friends", label: "Close Friends", icon: Star },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
 
 const Friends = () => {
-  const [tab, setTab] = useState<TabId>("followers");
+  const [tab, setTab] = useState<TabId>(() => new URLSearchParams(window.location.search).get("tab") === "close-friends" ? "close-friends" : "followers");
 
   return (
     <MainLayout>
@@ -25,7 +27,7 @@ const Friends = () => {
           <h1 className="prangon-screen-title mb-3">People</h1>
 
           {/* Glass segmented control */}
-          <div className="lg-bar grid grid-cols-3 gap-1 p-1 rounded-2xl">
+          <div className="lg-bar grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-2xl">
             {TABS.map(({ id, label, icon: Icon }) => {
               const active = tab === id;
               return (
@@ -57,6 +59,7 @@ const Friends = () => {
           {tab === "followers" && <MyFriends />}
           {tab === "discover" && <FriendSuggestions />}
           {tab === "search" && <SearchFriends />}
+          {tab === "close-friends" && <CloseFriendsList />}
         </div>
       </div>
     </MainLayout>

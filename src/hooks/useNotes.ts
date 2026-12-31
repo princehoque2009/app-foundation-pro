@@ -14,7 +14,7 @@ export interface UserNote {
   expires_at: string;
 }
 
-export type NoteAudience = "everyone" | "followers";
+export type NoteAudience = "everyone" | "followers" | "close_friends";
 
 export interface NoteReaction {
   id: string;
@@ -35,6 +35,7 @@ export const NOTE_REACTIONS = ["❤️", "😂", "🔥", "👏", "😮", "🥹"]
 
 /** Active (non-expired) notes for a set of user ids (friends + self). */
 export const useNotes = (userIds: string[]) => {
+  const { user } = useAuth();
   const key = [...userIds].sort().join(",");
   const queryClient = useQueryClient();
 
@@ -52,13 +53,13 @@ export const useNotes = (userIds: string[]) => {
   }, [queryClient]);
 
   return useQuery({
-    queryKey: ["user-notes", key],
+    queryKey: ["user-notes", user?.id, key],
     queryFn: async (): Promise<Record<string, UserNote>> => {
       if (userIds.length === 0) return {};
       const { data, error } = await supabase
         .from("user_notes" as any)
         .select("id, user_id, content, emoji, music, audience, created_at, expires_at")
-        .in("user_id", userIds)
+        .or(`user_id.in.(${userIds.join(",")}),audience.eq.close_friends`)
         .gt("expires_at", new Date().toISOString());
       if (error) throw error;
       const map: Record<string, UserNote> = {};
@@ -67,9 +68,10 @@ export const useNotes = (userIds: string[]) => {
       });
       return map;
     },
-    enabled: userIds.length > 0,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    enabled: !!user?.id && userIds.length > 0,
+    staleTime: 10_000,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
   });
 };
 

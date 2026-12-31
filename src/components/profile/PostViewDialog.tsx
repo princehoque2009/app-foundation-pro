@@ -85,6 +85,7 @@ export const PostViewDialog = ({ postId, open, onOpenChange }: PostViewDialogPro
               userId: post.user_id,
               profileTheme: (post.profiles as any).profile_theme || "default",
             }}
+            visibility={post.visibility}
             content={post.caption || ""}
             image={post.media_type === "image" ? post.media_url || "" : undefined}
             video={post.media_type === "video" ? post.media_url || "" : undefined}

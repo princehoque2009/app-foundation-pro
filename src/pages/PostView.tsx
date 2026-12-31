@@ -70,12 +70,12 @@ const PostView = () => {
   return (
     <MainLayout>
       <Seo
-        title={`${(post.caption || "Post").slice(0, 40)} — ${post.profiles?.display_name || post.profiles?.username || "Prangon"}`}
-        description={(post.caption || `A post shared by ${post.profiles?.display_name || post.profiles?.username || "a member"} on Prangon.`).slice(0, 160)}
+        title={post.visibility === "close_friends" ? "Close Friends post on Prangon" : `${(post.caption || "Post").slice(0, 40)} — ${post.profiles?.display_name || post.profiles?.username || "Prangon"}`}
+        description={post.visibility === "close_friends" ? "Private Close Friends post." : (post.caption || `A post shared by ${post.profiles?.display_name || post.profiles?.username || "a member"} on Prangon.`).slice(0, 160)}
         path={`/post/${postId}`}
         type="article"
-        image={post.media_url || undefined}
-        jsonLd={{
+        image={post.visibility === "close_friends" ? undefined : post.media_url || undefined}
+        jsonLd={post.visibility === "close_friends" ? undefined : {
           "@context": "https://schema.org",
           "@type": "SocialMediaPosting",
           headline: (post.caption || "Prangon post").slice(0, 110),
@@ -108,6 +108,7 @@ const PostView = () => {
             isVerified: post.profiles?.is_verified || false,
             userId: post.user_id,
           }}
+          visibility={post.visibility}
           content={post.caption || ""}
           image={post.media_type === "image" ? post.media_url || undefined : undefined}
           video={post.media_type === "video" ? post.media_url || undefined : undefined}

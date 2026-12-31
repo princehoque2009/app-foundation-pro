@@ -12,6 +12,8 @@ import { PostMenu } from "./PostMenu";
 import { EditPostDialog } from "./EditPostDialog";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { useCloseFriendsMedia } from "@/hooks/useCloseFriendsMedia";
+import { isCloseFriendsMedia } from "@/lib/closeFriendsMedia";
 import { motion, AnimatePresence } from "framer-motion";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { useSavedPosts, useIsPostSaved } from "@/hooks/useSavedPosts";
@@ -25,7 +27,7 @@ import { RenderMentions } from "@/components/ui/RenderMentions";
 import { useRecordPostView } from "@/hooks/usePostViews";
 import { ReactionTrayButton } from "./ReactionTrayButton";
 import { getReactionMeta } from "@/hooks/usePostReactions";
-import { MessageCircle, Share2, Bookmark } from "lucide-react";
+import { MessageCircle, Share2, Bookmark, Star } from "lucide-react";
 
 interface PostCardProps {
   id: string;
@@ -44,9 +46,13 @@ interface PostCardProps {
   likes: number;
   comments: number;
   timestamp: string;
+  visibility?: string | null;
 }
 
-export const PostCard = ({ id, author, content, image, video, mediaItems, likes, comments, timestamp }: PostCardProps) => {
+export const PostCard = ({ id, author, content, image, video, mediaItems, likes, comments, timestamp, visibility }: PostCardProps) => {
+  const resolvedImage = useCloseFriendsMedia(image);
+  const resolvedVideo = useCloseFriendsMedia(video);
+  const isCloseFriends = visibility === "close_friends" || isCloseFriendsMedia(image) || isCloseFriendsMedia(video);
   const [showComments, setShowComments] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [showHeartAnimation, setShowHeartAnimation] = useState(false);
@@ -190,9 +196,10 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
               </div>
             </div>
           </div>
-          <PostMenu postId={id} postUserId={author.userId || ""} mediaUrl={image || video} mediaType={video ? "video" : "image"} onEdit={handleEdit} onDelete={handleDelete} onShare={handleShare} />
+          <PostMenu postId={id} postUserId={author.userId || ""} mediaUrl={resolvedImage.url || resolvedVideo.url} mediaType={video ? "video" : "image"} onEdit={handleEdit} onDelete={handleDelete} onShare={handleShare} />
         </div>
 
+        {isCloseFriends && <div className="px-3 sm:px-5 pb-2"><span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-semibold px-2.5 py-1"><Star size={13} fill="currentColor" /> Close Friends</span></div>}
         {/* Content */}
         {content && (
           <div className="prangon-post-caption min-w-0 px-4 sm:px-5 pb-4">
@@ -211,11 +218,13 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
           </div>
         ) : (image || video) && (
           <div className="prangon-post-media relative bg-muted/30 cursor-pointer overflow-hidden select-none border border-border/40" onDoubleClick={handleDoubleTap} onContextMenu={(e) => e.preventDefault()}>
-            {image && <>
+            {image && resolvedImage.url && <>
               {!isImageLoaded && <div className="prangon-post-placeholder w-full shimmer rounded-none" />}
-              <img src={image} alt="Post" className={cn("prangon-post-image w-full object-contain transition-opacity duration-300", isImageLoaded ? "opacity-100" : "opacity-0 h-0")} loading="lazy" onLoad={() => setIsImageLoaded(true)} onError={() => setIsImageLoaded(true)} draggable={false} />
+              <img src={resolvedImage.url} alt="Post" className={cn("prangon-post-image w-full object-contain transition-opacity duration-300", isImageLoaded ? "opacity-100" : "opacity-0 h-0")} loading="lazy" onLoad={() => setIsImageLoaded(true)} onError={() => setIsImageLoaded(true)} draggable={false} />
             </>}
-            {video && <PrangonVideoPlayer src={video} className="prangon-post-video w-full" compact />}
+            {video && resolvedVideo.url && <PrangonVideoPlayer src={resolvedVideo.url} className="prangon-post-video w-full" compact />}
+            {(resolvedImage.loading || resolvedVideo.loading) && <div className="prangon-post-placeholder shimmer" />}
+            {(resolvedImage.unavailable || resolvedVideo.unavailable) && <div className="py-16 text-center text-sm text-muted-foreground">Private media is unavailable.</div>}
             <AnimatePresence>{showHeartAnimation && <motion.div initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 1.8, opacity: 0 }} transition={{ duration: 0.5, ease: "easeOut" }} className="absolute inset-0 flex items-center justify-center pointer-events-none"><span className="text-7xl drop-shadow-2xl">{getReactionMeta(myReaction || "love").emoji}</span></motion.div>}</AnimatePresence>
           </div>
         )}
@@ -251,7 +260,7 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
       </article>
 
       <CommentsDialog postId={id} open={showComments} onOpenChange={setShowComments} />
-      <EditPostDialog postId={id} currentCaption={content} currentMediaUrl={image || video} currentMediaType={video ? "video" : image ? "image" : undefined} open={showEditDialog} onOpenChange={setShowEditDialog} />
+      <EditPostDialog postId={id} currentCaption={content} currentMediaUrl={resolvedImage.url || resolvedVideo.url} currentMediaType={video ? "video" : image ? "image" : undefined} open={showEditDialog} onOpenChange={setShowEditDialog} />
       <ReactionBreakdownDialog postId={id} open={showReactionBreakdown} onOpenChange={setShowReactionBreakdown} counts={reactionData?.counts || {}} totalCount={reactionData?.totalCount || 0} />
     </>
   );

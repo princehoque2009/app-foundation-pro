@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
+import { CLOSE_FRIENDS_BUCKET, closeFriendsMarker, privateMediaPath, normalizeStoryVisibility } from "@/lib/closeFriendsMedia";
 
 export interface StoryData {
   id: string;
@@ -80,7 +81,7 @@ export const useStories = () => {
 
   // Fetch all active stories
   const { data: stories, isLoading } = useQuery({
-    queryKey: ["stories"],
+    queryKey: ["stories", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("stories")
@@ -98,7 +99,7 @@ export const useStories = () => {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      return (data || []) as unknown as StoryData[];
+      return (data || []).map(story => ({...story, visibility: normalizeStoryVisibility(story.visibility)})) as unknown as StoryData[];
     },
     enabled: !!user,
   });
@@ -183,15 +184,18 @@ export const useStories = () => {
 
       const file = payload.file;
 
-      const fileExt = file.name.split(".").pop();
-      const fileName = `${user.id}/${Date.now()}.${fileExt}`;
+      const fileExt = file.name.split(".").pop() || "bin";
+      const storyId = crypto.randomUUID();
+      const isPrivate = payload.visibility === "close_friends";
+      const bucket = isPrivate ? CLOSE_FRIENDS_BUCKET : "stories";
+      const fileName = isPrivate ? privateMediaPath(user.id, "story", storyId, fileExt) : `${user.id}/${Date.now()}.${fileExt}`;
 
       const { error: uploadError } = await supabase.storage
-        .from("stories")
-        .upload(fileName, file, { cacheControl: "3600", upsert: false });
+        .from(bucket)
+        .upload(fileName, file, { cacheControl: isPrivate ? "0" : "3600", upsert: false, contentType: file.type });
       if (uploadError) throw uploadError;
 
-      const { data: urlData } = supabase.storage.from("stories").getPublicUrl(fileName);
+      const mediaUrl = isPrivate ? closeFriendsMarker(fileName) : supabase.storage.from(bucket).getPublicUrl(fileName).data.publicUrl;
       const mediaType = file.type.startsWith("image/") ? "image" : "video";
 
       const textPayload = payload.editorData?.texts || [];
@@ -204,8 +208,9 @@ export const useStories = () => {
       const { data: storyRecord, error: insertError } = await supabase
         .from("stories")
         .insert({
+          id: storyId,
           user_id: user.id,
-          media_url: urlData.publicUrl,
+          media_url: mediaUrl,
           media_type: mediaType,
           visibility: payload.visibility || "public",
           filter_name: activeFilter,
@@ -218,7 +223,7 @@ export const useStories = () => {
         .select("id")
         .single();
 
-      if (insertError) throw insertError;
+      if (insertError) { await supabase.storage.from(bucket).remove([fileName]); throw insertError; }
 
       const interactiveStickers = stickerPayload.filter((sticker) =>
         ["poll", "question", "countdown"].includes(sticker.type)
@@ -242,7 +247,7 @@ export const useStories = () => {
         }
       }
 
-      return urlData.publicUrl;
+      return mediaUrl;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["stories"] });

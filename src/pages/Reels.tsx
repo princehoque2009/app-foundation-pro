@@ -71,6 +71,7 @@ const Reels = () => {
             id={reel.id}
             authorId={reel.user_id}
             author={{ name: reel.profiles?.display_name || reel.profiles?.username || "Unknown", username: reel.profiles?.username || "unknown", avatar: reel.profiles?.avatar_url || undefined }}
+            visibility={reel.visibility}
             caption={reel.caption || undefined}
             videoUrl={reel.media_url || ""}
             likes={reel.likes_count}

@@ -1,3 +1,4 @@
+import { CloseFriendsImage } from "@/components/ui/CloseFriendsMedia";
 import { Sparkles, Image, Video, Pin } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -55,7 +56,7 @@ export const ProfileCreations = ({
                 className="relative aspect-square rounded-lg overflow-hidden bg-muted group cursor-pointer"
               >
                 {creation.thumbnail ? (
-                  <img
+                  <CloseFriendsImage
                     src={creation.thumbnail}
                     alt={creation.caption || "Creation"}
                     className="w-full h-full object-cover transition-transform group-hover:scale-105"

@@ -154,6 +154,18 @@ const Messages = () => {
   );
   const { data: notesMap } = useNotes(noteUserIds);
   const myNote = user?.id ? notesMap?.[user.id] : undefined;
+  // A person may privately include you without you following them back.
+  const additionalNoteIds = useMemo(() => Object.values(notesMap || {}).filter(note => note.audience === "close_friends" && note.user_id !== user?.id && !friendIds.includes(note.user_id)).map(note => note.user_id), [notesMap, friendIds, user?.id]);
+  const { data: additionalNoteProfiles } = useQuery({
+    queryKey: ["close-friend-note-authors", user?.id, additionalNoteIds],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select("id, username, display_name, avatar_url, is_verified").in("id", additionalNoteIds);
+      if (error) throw error;
+      return (data || []) as Profile[];
+    },
+    enabled: !!user?.id && additionalNoteIds.length > 0,
+  });
+  const noteFriends = useMemo(() => [...(friends || []), ...(additionalNoteProfiles || []).filter(profile => additionalNoteIds.includes(profile.id))], [friends, additionalNoteProfiles, additionalNoteIds]);
   const { data: mutedNoteIds } = useMutedNoteUsers();
 
   const sortedFriends = useMemo(() => {
@@ -363,7 +375,7 @@ const Messages = () => {
         <NotesBar
           self={selfProfile}
           myNote={myNote}
-          friends={friends || []}
+          friends={noteFriends}
           notes={notesMap || {}}
           mutedIds={mutedNoteIds || []}
           onCreateNote={() => setNoteComposerOpen(true)}
@@ -594,6 +606,7 @@ const Messages = () => {
         name={selfProfile?.display_name || selfProfile?.username || "You"}
         existingNote={myNote?.content}
         existing={myNote}
+        closeFriendsEnabled
       />
 
       <NoteViewModal

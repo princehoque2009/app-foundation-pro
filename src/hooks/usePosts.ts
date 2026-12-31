@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { CLOSE_FRIENDS_BUCKET, closeFriendsMarker, privateMediaPath } from "@/lib/closeFriendsMedia";
 
 export interface PostMedia {
   id: string;
@@ -18,6 +19,7 @@ export interface Post {
   likes_count: number;
   comments_count: number;
   is_reel: boolean;
+  visibility?: string | null;
   created_at: string;
   profiles: {
     username: string;
@@ -52,6 +54,7 @@ export const usePosts = (isReel = false) => {
           )
         `)
         .eq("is_reel", isReel)
+        .eq("is_archived", false)
         .order("created_at", { ascending: false })
         .limit(20);
 
@@ -108,10 +111,12 @@ export const useCreatePost = () => {
       caption,
       files,
       isReel = false,
+      audience = "public",
     }: {
       caption: string;
       files?: File[];
       isReel?: boolean;
+      audience?: "public" | "close_friends";
     }) => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
@@ -120,6 +125,9 @@ export const useCreatePost = () => {
       if (isReel && (files?.length !== 1 || !files[0].type.startsWith("video/"))) {
         throw new Error("A reel needs one video");
       }
+      const isPrivate = audience === "close_friends";
+      const bucket = isPrivate ? CLOSE_FRIENDS_BUCKET : "post-media";
+      const postId = crypto.randomUUID();
       const uploaded: { path: string; url: string; type: "image" | "video" }[] = [];
       let newPostId: string | null = null;
       try {
@@ -128,14 +136,14 @@ export const useCreatePost = () => {
           if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) throw new Error("Unsupported media file");
           if (file.size > 50 * 1024 * 1024) throw new Error(`${file.name} exceeds 50MB`);
           const extension = (file.name.split(".").pop() || "bin").replace(/[^a-zA-Z0-9]/g, "").slice(0, 10) || "bin";
-          const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
-          const { error: uploadError } = await supabase.storage.from("post-media").upload(path, file, { contentType: file.type });
+          const path = isPrivate ? privateMediaPath(user.id, "post", postId, extension) : `${user.id}/${crypto.randomUUID()}.${extension}`;
+          const { error: uploadError } = await supabase.storage.from(bucket).upload(path, file, { contentType: file.type, cacheControl: isPrivate ? "0" : "3600" });
           if (uploadError) throw uploadError;
-          const { data: { publicUrl } } = supabase.storage.from("post-media").getPublicUrl(path);
-          uploaded.push({ path, url: publicUrl, type: file.type.startsWith("video/") ? "video" : "image" });
+          const url = isPrivate ? closeFriendsMarker(path) : supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+          uploaded.push({ path, url, type: file.type.startsWith("video/") ? "video" : "image" });
         }
         const { data: post, error } = await supabase.from("posts").insert({
-          user_id: user.id, caption, media_url: uploaded[0]?.url ?? null, media_type: uploaded[0]?.type ?? null, is_reel: isReel
+          id: postId, user_id: user.id, visibility: audience, caption, media_url: uploaded[0]?.url ?? null, media_type: uploaded[0]?.type ?? null, is_reel: isReel
         }).select().single();
         if (error) throw error;
         newPostId = post.id;
@@ -152,12 +160,13 @@ export const useCreatePost = () => {
           const { error: rollbackError } = await supabase.from("posts").delete().eq("id", newPostId).eq("user_id", user.id);
           if (rollbackError) throw new Error("The post may have been saved incompletely. Check your profile before retrying.");
         }
-        if (uploaded.length) await supabase.storage.from("post-media").remove(uploaded.map(media => media.path));
+        if (uploaded.length) await supabase.storage.from(bucket).remove(uploaded.map(media => media.path));
         throw error;
       }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["posts"] });
+      queryClient.invalidateQueries({ queryKey: ["personalized-feed"] });
       toast({ title: "Success", description: "Post created successfully!" });
     },
     onError: (error: Error) => {

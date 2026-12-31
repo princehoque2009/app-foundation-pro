@@ -22,9 +22,13 @@ import {
   Sparkles,
   Film,
   FileImage,
+  Star,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { CloseFriendsList } from "@/components/friends/CloseFriendsList";
+import { useCloseFriends } from "@/hooks/useCloseFriends";
 import { DEFAULT_PHOTO_EDITS, PhotoEdits, CropRatio, PhotoFilter, renderPostPhoto } from "@/lib/postPhotoEdits";
 
 interface MediaItem {
@@ -51,6 +55,9 @@ const STEPS = [
 const Create = () => {
   const navigate = useNavigate();
   const createPost = useCreatePost();
+  const { list: closeFriends } = useCloseFriends();
+  const [showCloseFriends, setShowCloseFriends] = useState(false);
+  const [audience, setAudience] = useState<"public" | "close_friends">("public");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [step, setStep] = useState(1);
@@ -154,7 +161,7 @@ const Create = () => {
     try {
       const files = mediaItems.map((item) => item.file);
       createPost.mutate(
-        { caption, files: files.length > 0 ? files : undefined, isReel: contentType === "reel" },
+        { caption, files: files.length > 0 ? files : undefined, isReel: contentType === "reel", audience },
         {
           onSuccess: () => {
             setCaption("");
@@ -483,10 +490,17 @@ const Create = () => {
               {/* Step 5: review the actual uploaded content; don't promise an unsupported audience restriction. */}
               {step === 5 && (
                 <div className="space-y-4">
-                  <div className="rounded-xl border p-4 flex gap-3 items-start">
-                    <Globe className="h-5 w-5 shrink-0" />
-                    <div><h4 className="font-medium text-sm">Public post</h4><p className="text-xs text-muted-foreground">Posts are publicly visible. Per-post friends-only visibility is not available.</p></div>
-                  </div>
+                  <fieldset className="space-y-2"><legend className="text-sm font-semibold mb-2">Who can see this?</legend>
+                    <label className="rounded-xl border p-3 flex gap-3 items-center cursor-pointer">
+                      <Globe className="h-5 w-5 shrink-0" /><span className="min-w-0 flex-1"><strong className="text-sm">Public</strong><span className="block text-xs text-muted-foreground">Visible to your public audience.</span></span>
+                      <input type="radio" name="audience" value="public" checked={audience === "public"} onChange={() => setAudience("public")} className="accent-primary h-4 w-4" />
+                    </label>
+                    <label className="rounded-xl border p-3 flex gap-3 items-center cursor-pointer">
+                      <Star className="h-5 w-5 shrink-0 text-emerald-600" fill="currentColor" /><span className="min-w-0 flex-1"><strong className="text-sm">Close Friends</strong><span className="block text-xs text-muted-foreground">Only people in your list. {closeFriends.data?.length ?? 0} selected.</span></span>
+                      <input type="radio" name="audience" value="close_friends" checked={audience === "close_friends"} onChange={() => setAudience("close_friends")} disabled={closeFriends.isError || closeFriends.isLoading} className="accent-emerald-600 h-4 w-4" />
+                    </label>
+                    <button type="button" onClick={() => setShowCloseFriends(true)} className="inline-flex text-sm font-medium text-emerald-600 dark:text-emerald-400 py-2">Manage Close Friends</button>
+                  </fieldset>
                   {/* Preview */}
                   {mediaItems.length > 0 && (
                     <div className="mt-6 p-4 rounded-xl bg-muted/30 border border-border/50">
@@ -570,6 +584,9 @@ const Create = () => {
           </div>
         </div>
       </div>
+      <Dialog open={showCloseFriends} onOpenChange={setShowCloseFriends}>
+        <DialogContent className="max-w-lg max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>Manage Close Friends</DialogTitle></DialogHeader><CloseFriendsList /></DialogContent>
+      </Dialog>
     </MainLayout>
   );
 };

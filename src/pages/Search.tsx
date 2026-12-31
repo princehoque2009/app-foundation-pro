@@ -1,3 +1,4 @@
+import { CloseFriendsImage } from "@/components/ui/CloseFriendsMedia";
 import { useEffect, useState } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -209,7 +210,7 @@ const Search = () => {
                       onClick={() => navigate(`/post/${post.id}`)}
                     >
                       {post.media_url && post.media_type === "image" ? (
-                        <img src={post.media_url} alt="" className="w-full h-full object-cover" loading="lazy" />
+                        <CloseFriendsImage src={post.media_url} alt="" className="w-full h-full object-cover" loading="lazy" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center p-4">
                           <p className="text-xs text-muted-foreground line-clamp-4">{post.caption}</p>

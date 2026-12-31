@@ -105,6 +105,7 @@ const UserProfile = () => {
       id: post.id,
       type: post.is_reel ? "reel" as const : post.media_type === "video" ? "video" as const : "image" as const,
       thumbnail: post.media_url || undefined,
+      visibility: post.visibility,
       caption: post.caption || undefined,
       likes: post.likes_count || 0,
       isPinned: pinnedSet.has(post.id),

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { CloseFriendsList } from "@/components/friends/CloseFriendsList";
+import { useCloseFriends } from "@/hooks/useCloseFriends";
 import { useStories } from "@/hooks/useStories";
 import { toast } from "@/hooks/use-toast";
 import { ArrowLeft, ArrowRight, Camera, ImagePlus, Video, X, Globe, Users, Lock, Loader2, Plus, Pencil, Trash2, Check, Images } from "lucide-react";
@@ -9,7 +11,7 @@ import "./StoryComposer.css";
 
 interface StoryComposerProps { open: boolean; onOpenChange: (open: boolean) => void }
 interface Slide { id: string; file: File; preview: string; mediaType: "image" | "video"; editorData: StoryEdits | null }
-const audiences = [{value:"public",label:"Your story",description:"Public story",icon:Globe}] as const;
+const audiences = [{value:"public",label:"Your story",description:"Public story",icon:Globe},{value:"close_friends",label:"Close Friends",description:"Only people on your private list",icon:Lock}] as const;
 type Step = "pick" | "edit" | "preview";
 const MAX_SIZE=50*1024*1024;
 function validateFile(file: File): Promise<Slide> {
@@ -35,13 +37,14 @@ export function StoryComposer({open,onOpenChange}:StoryComposerProps){
   const [step,setStep]=useState<Step>("pick"),[slides,setSlides]=useState<Slide[]>([]),[active,setActive]=useState(0);
   const [audience,setAudience]=useState("public"),[audienceOpen,setAudienceOpen]=useState(false);
   const [loading,setLoading]=useState(false),[uploading,setUploading]=useState(false),[uploaded,setUploaded]=useState(0);
-  const [dropActive,setDropActive]=useState(false);
+  const [dropActive,setDropActive]=useState(false),[manageClose,setManageClose]=useState(false);
   const latestSlides=useRef<Slide[]>([]);latestSlides.current=slides;
   const opening=useRef(open);opening.current=open;
   const operation=useRef(0);
   const {uploadStory}=useStories();
+  const { list: closeFriends } = useCloseFriends();
   const slide=slides[active];
-  const reset=()=>{operation.current++;latestSlides.current.forEach(s=>URL.revokeObjectURL(s.preview));setSlides([]);setActive(0);setStep("pick");setAudience("public");setAudienceOpen(false);setLoading(false);setUploading(false);setUploaded(0)};
+  const reset=()=>{operation.current++;latestSlides.current.forEach(s=>URL.revokeObjectURL(s.preview));setSlides([]);setActive(0);setStep("pick");setAudience("public");setAudienceOpen(false);setManageClose(false);setLoading(false);setUploading(false);setUploaded(0)};
   useEffect(()=>{if(!open)return;document.body.classList.add("story-editor-open");return()=>document.body.classList.remove("story-editor-open")},[open]);
   useEffect(()=>()=>{operation.current++;latestSlides.current.forEach(s=>URL.revokeObjectURL(s.preview))},[]);
   const close=()=>{if(uploading)return;reset();onOpenChange(false)};
@@ -64,6 +67,7 @@ export function StoryComposer({open,onOpenChange}:StoryComposerProps){
   }
   async function publish(){
     if(!slides.length||uploading)return;
+    if (audience === "close_friends" && (closeFriends.isLoading || closeFriends.isError)) {toast({title:"Close Friends list unavailable",description:"Try again before sharing.",variant:"destructive"});return;}
     setUploading(true);setUploaded(0);let done=0;
     try{for(const item of slides){await uploadStory.mutateAsync({file:item.file,visibility:audience,editorData:item.editorData});done++;setUploaded(done)}
       toast({title:`${slides.length===1?"Story":"Stories"} shared!`});reset();onOpenChange(false);
@@ -99,9 +103,15 @@ export function StoryComposer({open,onOpenChange}:StoryComposerProps){
             <button className="psc-audience" disabled={uploading} aria-expanded={audienceOpen} onClick={()=>setAudienceOpen(!audienceOpen)}>{(()=>{const choice=audiences.find(a=>a.value===audience)!;return <><choice.icon/><span><small>Share with</small><strong>{choice.label}</strong></span></>})()}<ArrowRight/></button>
             <button className="psc-primary psc-share" disabled={uploading||loading||!slides.length} onClick={()=>void publish()}>{uploading?<Loader2 className="animate-spin"/>:<ArrowRight/>} {uploading?"Sharing…":slides.length>1?`Share ${slides.length} stories`:"Share story"}</button>
           </div>
-          {audienceOpen&&<div className="psc-audience-options" role="radiogroup" aria-label="Story audience">{audiences.map(({value,label,description,icon:Icon})=><button role="radio" aria-checked={value===audience} key={value} onClick={()=>{setAudience(value);setAudienceOpen(false)}}><Icon/><span><strong>{label}</strong><small>{description}</small></span>{value===audience&&<Check/>}</button>)}</div>}
+          {audienceOpen&&<div className="psc-audience-options" role="radiogroup" aria-label="Story audience">{audiences.map(({value,label,description,icon:Icon})=><button role="radio" aria-checked={value===audience} key={value} disabled={value === "close_friends" && (closeFriends.isLoading || closeFriends.isError)} onClick={()=>{setAudience(value);setAudienceOpen(false)}}><Icon/><span><strong>{label}</strong><small>{description}</small></span>{value===audience&&<Check/>}</button>)}<button type="button" className="text-emerald-300 text-sm px-3 py-2" onClick={()=>setManageClose(true)}>Manage Close Friends</button></div>}
         </div>
       </section>}
+      <Dialog open={manageClose} onOpenChange={setManageClose}>
+        <DialogContent className="max-w-lg max-h-[85dvh] overflow-y-auto z-[200] text-foreground bg-background">
+          <DialogTitle>Manage Close Friends</DialogTitle><DialogDescription>Changes apply to your restricted stories and posts.</DialogDescription>
+          <CloseFriendsList />
+        </DialogContent>
+      </Dialog>
     </DialogContent>
   </Dialog>
 }

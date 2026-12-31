@@ -148,6 +148,11 @@ Deno.serve(async (req) => {
 
     const queries: Promise<any>[] = [];
     const sources: string[] = [];
+    // Restricted candidates must use viewer-authenticated RLS, never service role.
+    queries.push(authClient.from("posts").select(SELECT).eq("is_reel",false).eq("is_archived",false)
+      .eq("visibility","close_friends").is("circle_id",null).lte("created_at",cursor.t)
+      .order("created_at",{ascending:false}).limit(120));
+    sources.push("close_friends");
 
     if (closeIds.length) { queries.push(base().in("user_id", closeIds).order("created_at", { ascending: false }).limit(120)); sources.push("close"); }
     if (followingIds.length) { queries.push(base().in("user_id", followingIds).order("created_at", { ascending: false }).limit(90)); sources.push("following"); }
@@ -316,6 +321,6 @@ Deno.serve(async (req) => {
 function json(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "private, no-store" },
   });
 }

@@ -16,6 +16,8 @@ import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useCloseFriendsMedia } from "@/hooks/useCloseFriendsMedia";
+import { normalizeStoryVisibility } from "@/lib/closeFriendsMedia";
 import { StoryLayers, storyFilter } from "@/components/stories/StoryMedia";
 import "@/components/stories/StoryComposer.css";
 
@@ -56,6 +58,8 @@ export const StoryViewer = ({
   const currentGroup = storyGroups[groupIndex];
   const currentStory = currentGroup?.stories[storyIndex];
   const isOwner = user?.id === currentGroup?.user?.id;
+  const media = useCloseFriendsMedia(currentStory?.media_url);
+  const isCloseFriendStory = normalizeStoryVisibility(currentStory?.visibility) === "close_friends";
   const isVideo = currentStory?.media_type === "video";
   const storyTextStyle = (currentStory?.text_style as any) || {};
   const storyTexts = Array.isArray(storyTextStyle?.texts) ? storyTextStyle.texts : [];
@@ -67,7 +71,7 @@ export const StoryViewer = ({
 
   // Fetch viewers + reactions for owner
   const { data: viewersData } = useQuery({
-    queryKey: ["story-viewers-detail", currentStory?.id],
+    queryKey: ["story-viewers-detail", user?.id, currentStory?.id],
     queryFn: async () => {
       if (!currentStory?.id) return { viewers: [], reactions: [] };
       const [viewsRes, reactionsRes] = await Promise.all([
@@ -126,10 +130,10 @@ export const StoryViewer = ({
   }, [open, initialGroupIndex, initialStoryIndex]);
 
   useEffect(() => {
-    if (open && currentStory && user?.id && currentStory.user_id !== user.id) {
+    if (open && currentStory && media.url && user?.id && currentStory.user_id !== user.id) {
       recordView.mutate(currentStory.id);
     }
-  }, [open, currentStory?.id]);
+  }, [open, currentStory?.id, Boolean(media.url)]);
 
   // Track which stories the current viewer has already liked (one heart per story, like Instagram)
   const [likedStoryIds, setLikedStoryIds] = useState<Set<string>>(new Set());
@@ -174,11 +178,11 @@ export const StoryViewer = ({
   }, []);
 
   useEffect(() => {
-    if (!open || isPaused || isVideo) return;
+    if (!open || isPaused || isVideo || !media.url) return;
     elapsedRef.current = 0;
     startTimer();
     return stopTimer;
-  }, [open, groupIndex, storyIndex, isPaused, isVideo, startTimer, stopTimer]);
+  }, [open, groupIndex, storyIndex, isPaused, isVideo, Boolean(media.url), startTimer, stopTimer]);
 
   const goNext = useCallback(() => {
     setProgress(0);
@@ -308,7 +312,7 @@ export const StoryViewer = ({
                 </p>
                 <p className="text-white/50 text-[10px] leading-tight">
                   {formatDistanceToNow(new Date(currentStory.created_at), { addSuffix: true })}
-                </p>
+                </p>{isCloseFriendStory && <span className="inline-flex rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">Close Friends</span>}
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -352,12 +356,12 @@ export const StoryViewer = ({
                 className="w-full h-full flex items-center justify-center psc-viewer-container"
               >
                 <div className="psc-viewer-frame">
-                  {currentStory.media_type === "image" ? (
-                    <img src={currentStory.media_url} alt="Story" className="psc-media pointer-events-none select-none" draggable={false} loading="eager" fetchPriority="high" style={{ filter: filterCss }} />
+                  {!media.url ? <div role="status" className="absolute inset-0 grid place-items-center bg-black text-white/80 text-sm">{media.loading ? "Loading story…" : "This story is no longer available."}</div> : currentStory.media_type === "image" ? (
+                    <img src={media.url} alt="Story" className="psc-media pointer-events-none select-none" draggable={false} loading="eager" fetchPriority="high" style={{ filter: filterCss }} />
                   ) : (
-                    <video ref={videoRef} src={currentStory.media_url} autoPlay playsInline muted={isMuted} className="psc-media pointer-events-none" onEnded={handleVideoEnded} style={{ filter: filterCss }} />
+                    <video ref={videoRef} src={media.url} autoPlay playsInline muted={isMuted} className="psc-media pointer-events-none" onEnded={handleVideoEnded} style={{ filter: filterCss }} />
                   )}
-                  <StoryLayers edits={{ texts: storyTexts, stickers: storyStickers, drawings: storyDrawings, filter: currentStory.filter_name || "none" }} />
+                  {media.url && <StoryLayers edits={{ texts: storyTexts, stickers: storyStickers, drawings: storyDrawings, filter: currentStory.filter_name || "none" }} />}
                 </div>
               </motion.div>
             </AnimatePresence>

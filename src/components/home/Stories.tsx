@@ -91,6 +91,7 @@ export const Stories = () => {
                     hasActiveStory
                     size="sm"
                     hasUnviewedStory={group.hasUnviewed}
+                    closeFriends={group.stories.some(story => story.visibility === "close_friends")}
                     onClick={() => handleStoryTap(actualIndex)}
                   />
                 </motion.div>

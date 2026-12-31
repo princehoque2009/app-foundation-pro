@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCloseFriendsMedia } from "@/hooks/useCloseFriendsMedia";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,8 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isImageLoaded, setIsImageLoaded] = useState(false);
 
-  if (!media || media.length === 0) return null;
+  const resolved = useCloseFriendsMedia(media?.[currentIndex]?.media_url);
+  if (!media || media.length === 0 || !media[currentIndex]) return null;
 
   const currentMedia = media[currentIndex];
   const hasMultiple = media.length > 1;
@@ -72,9 +74,9 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
             else if (info.offset.x > 50) handleSwipe("right");
           }}
         >
-          {currentMedia.media_type === "video" ? (
+          {resolved.loading ? <div className="prangon-post-placeholder shimmer" /> : resolved.unavailable ? <div className="py-16 text-center text-sm text-muted-foreground">Private media unavailable.</div> : currentMedia.media_type === "video" ? (
             <PrangonVideoPlayer
-              src={currentMedia.media_url}
+              src={resolved.url || ""}
               className="prangon-post-video w-full"
               compact
             />
@@ -84,7 +86,7 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
                 <div className="prangon-post-placeholder w-full shimmer" />
               )}
               <img
-                src={currentMedia.media_url}
+                src={resolved.url || ""}
                 alt={`Post media ${currentIndex + 1}`}
                 className={cn(
                   "prangon-post-image w-full object-contain transition-opacity duration-200 pointer-events-none select-none",

@@ -8,6 +8,7 @@ interface StoryAvatarProps {
   name: string;
   hasActiveStory?: boolean;
   hasUnviewedStory?: boolean;
+  closeFriends?: boolean;
   isAddStory?: boolean;
   size?: "sm" | "md" | "lg";
   onClick?: () => void;
@@ -20,6 +21,7 @@ export const StoryAvatar = ({
   name,
   hasActiveStory = false,
   hasUnviewedStory = false,
+  closeFriends = false,
   isAddStory = false,
   size = "md",
   onClick,
@@ -39,13 +41,14 @@ export const StoryAvatar = ({
       <div className="relative">
         <motion.button
           onClick={onClick}
-          aria-label={isAddStory ? "Your story" : `View ${name}’s story`}
+          aria-label={isAddStory ? "Your story" : `View ${name}’s story${closeFriends ? ", Close Friends" : ""}`}
           whileTap={{ scale: 0.94 }}
           whileHover={{ scale: 1.03 }}
           className={cn(
             s.outer,
             "rounded-full p-[3.5px] aspect-square flex items-center justify-center transition-all duration-300",
-            hasActiveStory && hasUnviewedStory && "story-ring shadow-[0_2px_12px_hsl(var(--primary)/0.25)]",
+            hasActiveStory && hasUnviewedStory && closeFriends && "bg-emerald-500",
+            hasActiveStory && hasUnviewedStory && !closeFriends && "story-ring shadow-[0_2px_12px_hsl(var(--primary)/0.25)]",
             hasActiveStory && !hasUnviewedStory && "bg-muted-foreground/20",
             !hasActiveStory && isAddStory && "bg-gradient-to-br from-border to-border/50 p-[1.5px]",
             !hasActiveStory && !isAddStory && "bg-transparent"

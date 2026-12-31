@@ -1,3 +1,4 @@
+import { CloseFriendsImage, CloseFriendsVideo } from "@/components/ui/CloseFriendsMedia";
 import { useMemo, useState } from "react";
 import {
   Archive,
@@ -45,14 +46,14 @@ const Thumb = ({ post, textStyle }: { post: any; textStyle: any }) => {
   if (mediaUrl && mediaType === "video") {
     return (
       <div className="relative h-full w-full bg-black">
-        <video src={mediaUrl} className="h-full w-full object-cover" muted playsInline preload="metadata" />
+        <CloseFriendsVideo src={mediaUrl} className="h-full w-full object-cover" muted playsInline preload="metadata" />
         <Play className="absolute right-2 top-2 h-4 w-4 fill-white/30 text-white drop-shadow" />
       </div>
     );
   }
   if (mediaUrl) {
     return (
-      <img
+      <CloseFriendsImage
         src={mediaUrl}
         alt={caption || "Archived post"}
         className="h-full w-full object-cover"
@@ -320,9 +321,9 @@ export const ArchivedPostsModal = ({ open, onOpenChange }: ArchivedPostsModalPro
               <div className="p-4">
                 <div className="overflow-hidden rounded-2xl bg-muted">
                   {(preview.media_url || preview.image_url) && (preview.media_type === "video" || preview.image_url?.endsWith?.(".mp4")) ? (
-                    <video src={preview.media_url || preview.image_url} className="max-h-[55vh] w-full object-contain" controls playsInline />
+                    <CloseFriendsVideo src={preview.media_url || preview.image_url} className="max-h-[55vh] w-full object-contain" controls playsInline />
                   ) : (preview.media_url || preview.image_url) ? (
-                    <img src={preview.media_url || preview.image_url} alt={preview.caption || preview.content || "Archived post"} className="max-h-[55vh] w-full object-contain" />
+                    <CloseFriendsImage src={preview.media_url || preview.image_url} alt={preview.caption || preview.content || "Archived post"} className="max-h-[55vh] w-full object-contain" />
                   ) : (
                     <div className={cn("p-8 text-center", getTextCardTheme(prefs.textCardStyle).card)}>
                       <p className={cn("whitespace-pre-line text-lg leading-snug", getTextCardTheme(prefs.textCardStyle).type)}>

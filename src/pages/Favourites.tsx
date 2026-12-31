@@ -65,6 +65,7 @@ const Favourites = () => {
                       profileTheme: (post.profiles as any)?.profile_theme || "default",
                       userId: post.user_id,
                     }}
+                    visibility={post.visibility}
                     content={post.caption || ""}
                     image={post.media_type === "image" ? post.media_url : undefined}
                     video={post.media_type === "video" ? post.media_url : undefined}

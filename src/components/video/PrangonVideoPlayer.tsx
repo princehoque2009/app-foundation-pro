@@ -3,6 +3,7 @@ import {
   Play, Pause, Volume2, VolumeX, Volume1, Maximize, Minimize,
   RotateCcw, Loader2, SkipForward, SkipBack,
 } from "lucide-react";
+import { useCloseFriendsMedia } from "@/hooks/useCloseFriendsMedia";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -52,7 +53,9 @@ export const PrangonVideoPlayer = memo(({
   reel = false,
   onDoubleTapLike,
 }: PrangonVideoPlayerProps) => {
+  const media = useCloseFriendsMedia(src);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const resumeTimeRef = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
   const hideControlsTimeout = useRef<ReturnType<typeof setTimeout>>();
@@ -78,6 +81,8 @@ export const PrangonVideoPlayer = memo(({
   const [skipAnim, setSkipAnim] = useState<"fwd" | "bwd" | null>(null);
   const [showLikeAnim, setShowLikeAnim] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => { resumeTimeRef.current = 0; setHasError(false); setIsLoading(true); }, [src]);
 
   // Sync with global mute state
   useEffect(() => {
@@ -110,7 +115,7 @@ export const PrangonVideoPlayer = memo(({
   // video is actually on screen (>=70% visible); off-screen videos are muted+paused.
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || !media.url) return;
     const shouldPlay = isVisible && (autoPlay || isInView);
     if (shouldPlay) {
       video.muted = globalMuted;
@@ -130,7 +135,7 @@ export const PrangonVideoPlayer = memo(({
       video.muted = true;
       video.pause();
     }
-  }, [isVisible, autoPlay, isInView, reel]);
+  }, [isVisible, autoPlay, isInView, reel, media.url]);
 
 
   const formatTime = (time: number) => {
@@ -284,7 +289,7 @@ export const PrangonVideoPlayer = memo(({
 
     const onPlayEv = () => { setIsPlaying(true); onPlay?.(); };
     const onPauseEv = () => { setIsPlaying(false); onPause?.(); };
-    const onTimeUpdate = () => { if (!isSeeking) setCurrentTime(video.currentTime); };
+    const onTimeUpdate = () => { if (!isSeeking) { if (video.currentTime > 0) resumeTimeRef.current = video.currentTime; setCurrentTime(video.currentTime); } };
     const onDurationChange = () => setDuration(video.duration);
     const onProgress = () => {
       if (video.buffered.length > 0) setBuffered(video.buffered.end(video.buffered.length - 1));
@@ -350,7 +355,7 @@ export const PrangonVideoPlayer = memo(({
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Loading */}
-      {isLoading && !hasError && (
+      {(isLoading || media.loading) && !hasError && !media.unavailable && (
         <div className="absolute inset-0 z-20 flex items-center justify-center">
           <div className="h-12 w-12 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center">
             <Loader2 className="h-6 w-6 text-white animate-spin" />
@@ -359,9 +364,9 @@ export const PrangonVideoPlayer = memo(({
       )}
 
       {/* Error */}
-      {hasError && (
+      {(hasError || media.unavailable) && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/80 gap-3">
-          <p className="text-sm text-white/70">Failed to load video</p>
+          <p className="text-sm text-white/70">{media.unavailable ? "Private video unavailable" : "Failed to load video"}</p>
           <button onClick={handleRetry} className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm">
             <RotateCcw className="h-4 w-4" /> Retry
           </button>
@@ -371,7 +376,7 @@ export const PrangonVideoPlayer = memo(({
       {/* Video */}
       <video
         ref={videoRef}
-        src={src}
+        src={media.url}
         poster={poster}
         muted={isMuted || !isVisible}
         loop={loop}
@@ -381,6 +386,8 @@ export const PrangonVideoPlayer = memo(({
         onClick={handleVideoClick}
         onLoadedMetadata={(event) => {
           if (reel) event.currentTarget.dataset.portrait = String(event.currentTarget.videoHeight > event.currentTarget.videoWidth);
+          const video = event.currentTarget;
+          if (src.startsWith("close-friends-media/") && resumeTimeRef.current > 0 && resumeTimeRef.current < video.duration) video.currentTime = resumeTimeRef.current;
         }}
       />
 

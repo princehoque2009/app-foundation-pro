@@ -19,6 +19,8 @@ export const useSavedPosts = () => {
           posts:post_id (
             id,
             caption,
+            visibility,
+            user_id,
             media_url,
             media_type,
             likes_count,

@@ -1,5 +1,5 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Heart, MessageCircle, Share2, Bookmark } from "lucide-react";
+import { Heart, MessageCircle, Share2, Bookmark, Star } from "lucide-react";
 import { useToggleLike, usePostLikes } from "@/hooks/usePostInteractions";
 import { useState, memo, useEffect, useRef } from "react";
 import { CommentsDialog } from "../home/CommentsDialog";
@@ -12,12 +12,15 @@ import { PrangonVideoPlayer } from "@/components/video/PrangonVideoPlayer";
 import { RenderMentions } from "@/components/ui/RenderMentions";
 import { useSavedPosts, useIsPostSaved } from "@/hooks/useSavedPosts";
 import { cn } from "@/lib/utils";
+import { useCloseFriendsMedia } from "@/hooks/useCloseFriendsMedia";
+import { isCloseFriendsMedia } from "@/lib/closeFriendsMedia";
 
 interface ReelCardProps {
   id: string;
   authorId?: string;
   author: { name: string; avatar?: string; username: string };
   caption?: string;
+  visibility?: string | null;
   videoUrl: string;
   likes: number;
   comments: number;
@@ -37,7 +40,9 @@ const RailButton = ({ label, count, onClick, active, disabled, children }: {
   </button>
 );
 
-export const ReelCard = memo(({ id, authorId, author, caption, videoUrl, likes, comments, isInView, mounted = true, onInteract }: ReelCardProps) => {
+export const ReelCard = memo(({ id, authorId, author, caption, visibility, videoUrl, likes, comments, isInView, mounted = true, onInteract }: ReelCardProps) => {
+  const media = useCloseFriendsMedia(videoUrl);
+  const isPrivate = visibility === "close_friends" || isCloseFriendsMedia(videoUrl);
   const [showComments, setShowComments] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [canExpand, setCanExpand] = useState(false);
@@ -99,6 +104,7 @@ export const ReelCard = memo(({ id, authorId, author, caption, videoUrl, likes, 
         <PrangonVideoPlayer src={videoUrl} autoPlay={isInView} isInView={isInView} loop className="absolute inset-0 h-full w-full !rounded-none" compact reel onDoubleTapLike={() => { if (!isLiked) handleLike(); }} />
         <div className="reels-scrim" aria-hidden="true" />
         <div className="reels-caption">
+          {isPrivate && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700/95 text-white text-xs font-semibold px-2.5 py-1 mb-2"><Star size={12} fill="currentColor" /> Close Friends</span>}
           <button onClick={openProfile} disabled={!authorId} className="reels-author" aria-label={`View ${author.name}'s profile`}>
             <Avatar className="reels-avatar">
               <AvatarImage src={author.avatar} alt="" />
@@ -116,7 +122,7 @@ export const ReelCard = memo(({ id, authorId, author, caption, videoUrl, likes, 
           <RailButton label="Comments" count={comments} onClick={() => setShowComments(true)}><MessageCircle size={25} /></RailButton>
           <RailButton label="Share" onClick={handleShare}><Share2 size={24} /></RailButton>
           <RailButton label={isSaved ? "Remove saved reel" : "Save reel"} onClick={() => isSaved ? unsavePost.mutate(id) : savePost.mutate(id)} active={!!isSaved} disabled={savePost.isPending || unsavePost.isPending}><Bookmark size={24} className={cn(isSaved && "fill-current")} /></RailButton>
-          <div className="reels-menu"><PostMenu postId={id} postUserId={authorId || ""} mediaUrl={videoUrl} mediaType="video" onEdit={handleEdit} onDelete={handleDelete} onShare={handleShare} /></div>
+          <div className="reels-menu"><PostMenu postId={id} postUserId={authorId || ""} mediaUrl={media.url} mediaType="video" onEdit={handleEdit} onDelete={handleDelete} onShare={handleShare} /></div>
         </div>
       </div>}
       <CommentsDialog postId={id} open={showComments} onOpenChange={setShowComments} />

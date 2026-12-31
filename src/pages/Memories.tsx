@@ -1,3 +1,4 @@
+import { CloseFriendsImage, CloseFriendsVideo } from "@/components/ui/CloseFriendsMedia";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
@@ -114,7 +115,7 @@ const MemoryCard = ({ post, yearsAgo, date }: { post: any; yearsAgo: number; dat
         {/* Media section */}
         {hasImage && (
           <div className="relative mx-4 rounded-2xl overflow-hidden aspect-square max-h-[360px] shadow-inner">
-            <img
+            <CloseFriendsImage
               src={post.media_url}
               alt="Memory"
               className="w-full h-full object-cover"
@@ -137,7 +138,7 @@ const MemoryCard = ({ post, yearsAgo, date }: { post: any; yearsAgo: number; dat
 
         {hasVideo && (
           <div className="relative mx-4 rounded-2xl overflow-hidden aspect-video max-h-[280px] bg-muted flex items-center justify-center shadow-inner">
-            <video src={post.media_url} className="w-full h-full object-cover" muted />
+            <CloseFriendsVideo src={post.media_url} className="w-full h-full object-cover" muted />
             <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
               <div className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center">
                 <div className="w-0 h-0 border-l-[14px] border-l-primary border-y-[9px] border-y-transparent ml-1" />
