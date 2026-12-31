@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Prangon</string>
+    <string name="asset_statements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://prangon.lovable.app\"} }]</string>
+</resources>

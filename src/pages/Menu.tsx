@@ -37,6 +37,7 @@ import {
   Info,
   FlaskConical,
   Archive,
+  Download,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -44,6 +45,7 @@ import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { useRoles } from "@/contexts/RolesContext";
 import { MenuSearchBar } from "@/components/menu/MenuSearchBar";
 import { cn } from "@/lib/utils";
+import { androidRelease, isAndroidReleaseAvailable } from "@/lib/androidRelease";
 import { ArchivedPostsModal } from "@/components/ArchivedPostsModal";
 
 interface MenuItem {
@@ -89,6 +91,12 @@ const Menu = () => {
   const { user, signOut } = useAuth();
   const { isAdmin, isModerator, isAdvisor, isSupport } = useRoles();
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
+  const { data: androidDownloadAvailable } = useQuery({
+    queryKey: ["android-release", androidRelease.sha256],
+    queryFn: isAndroidReleaseAvailable,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
 
   const { data: profile } = useQuery({
     queryKey: ["profile", user?.id],
@@ -275,6 +283,23 @@ const Menu = () => {
         {renderSectionLabel("Settings")}
         <div className="prangon-menu-group space-y-0.5">
           {settingsItems.map((item, i) => renderMenuRow(item, i, 0.5))}
+          {androidDownloadAvailable && (
+            <a
+              href={androidRelease.url}
+              download={androidRelease.filename}
+              className="w-full flex items-center gap-3.5 p-3.5 rounded-2xl hover:bg-muted/40 transition-all text-left group"
+              aria-label={`Download Prangon Android app, version ${androidRelease.version}`}
+            >
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-primary/10 text-primary">
+                <Download className="h-5 w-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-foreground">Download Prangon for Android</p>
+                <p className="text-xs text-muted-foreground">APK · v{androidRelease.version} · Android 6+</p>
+              </div>
+              <ChevronRight className="h-4 w-4 text-muted-foreground/50 shrink-0" />
+            </a>
+          )}
         </div>
 
         {/* Legal */}

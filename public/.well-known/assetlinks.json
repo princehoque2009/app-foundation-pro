@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.prangon.android",
+      "sha256_cert_fingerprints": [
+        "18:A2:58:AF:07:6F:FF:DC:D1:2B:A1:70:7E:20:75:45:28:06:AE:4D:62:5A:B6:1B:76:CE:22:09:BB:1E:CF:11"
+      ]
+    }
+  }
+]
