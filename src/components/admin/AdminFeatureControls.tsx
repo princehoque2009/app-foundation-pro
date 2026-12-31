@@ -1,201 +1,27 @@
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/contexts/AuthContext";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
+import { adminRpc } from "@/lib/adminOperations";
+import { Button } from "@/components/ui/button";
+import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
-import {
-  MessageSquare, Camera, Search, Bell, Edit3, PenTool, Shield, AlertTriangle, Settings,
-} from "lucide-react";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { useState } from "react";
-
-interface FeatureToggle {
-  key: string;
-  label: string;
-  description: string;
-  icon: any;
-}
-
-const FEATURES: FeatureToggle[] = [
-  { key: "messaging_enabled", label: "Messenger / Chat", description: "Direct messaging and group chats", icon: MessageSquare },
-  { key: "stories_enabled", label: "Stories", description: "Story creation and viewing", icon: Camera },
-  { key: "explore_enabled", label: "Explore / Search", description: "Explore page and search functionality", icon: Search },
-  { key: "notifications_enabled", label: "Notifications", description: "Push and in-app notifications", icon: Bell },
-  { key: "profile_editing_enabled", label: "Profile Editing", description: "Users can edit their profiles", icon: Edit3 },
-  { key: "posting_enabled", label: "Posting", description: "Creating new posts and reels", icon: PenTool },
-  { key: "calls_enabled", label: "Voice & Video Calls", description: "Audio and video calling features", icon: MessageSquare },
-  { key: "maintenance_mode", label: "Maintenance Mode", description: "Put the entire app into maintenance", icon: Settings },
+import { useAppSettings } from "@/contexts/AppSettingsContext";
+import { Shield, MessageSquare, Video, PenTool, Camera, RefreshCw, Settings } from "lucide-react";
+const options=[
+ {key:"maintenance_mode",label:"Maintenance mode",description:"Blocks protected app pages for regular accounts. Existing authorized staff retain access. This is not an API-wide outage switch.",Icon:Settings},
+ {key:"messaging_enabled",label:"New messages",description:"Allows new direct and group messages. Existing conversation history remains readable.",Icon:MessageSquare},
+ {key:"calls_enabled",label:"Outgoing calls",description:"Allows new audio/video call invitations. Existing call cleanup remains available.",Icon:Video},
+ {key:"posting_enabled",label:"Posts, reels, circles & notes",description:"Allows new feed posts, circle posts, reels and notes. Existing content remains visible.",Icon:PenTool},
+ {key:"stories_enabled",label:"New stories",description:"Allows new story creation. Existing stories remain governed by audience and expiry.",Icon:Camera},
 ];
-
-export const AdminFeatureControls = () => {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const [confirmDialog, setConfirmDialog] = useState<{ key: string; label: string; newValue: boolean } | null>(null);
-
-  const { data: settings, isLoading } = useQuery({
-    queryKey: ["app-settings"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("app_settings").select("*");
-      if (error) throw error;
-      return data;
-    },
-  });
-
-  const updateSetting = useMutation({
-    mutationFn: async ({ key, value }: { key: string; value: boolean }) => {
-      const { error } = await supabase
-        .from("app_settings")
-        .update({
-          setting_value: String(value),
-          updated_at: new Date().toISOString(),
-          updated_by: user?.id,
-        })
-        .eq("setting_key", key);
-      if (error) throw error;
-
-      await supabase.from("admin_logs").insert({
-        admin_id: user?.id,
-        action_type: `feature_${key}_${value ? "enabled" : "disabled"}`,
-        target_type: "setting",
-        details: { key, value },
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["app-settings"] });
-      toast({ title: "Feature updated", description: "Changes take effect immediately for all users." });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-
-  const getSetting = (key: string): boolean => {
-    const setting = settings?.find((s: any) => s.setting_key === key);
-    if (!setting) return key === "maintenance_mode" ? false : true;
-    return setting.setting_value === "true" || setting.setting_value === true;
-  };
-
-  const handleToggle = (key: string, label: string, currentValue: boolean) => {
-    const newValue = !currentValue;
-    // For disabling features or enabling maintenance, show confirmation
-    const isDisabling = key === "maintenance_mode" ? newValue : !newValue;
-    if (isDisabling) {
-      setConfirmDialog({ key, label, newValue });
-    } else {
-      updateSetting.mutate({ key, value: newValue });
-    }
-  };
-
-  const confirmToggle = () => {
-    if (confirmDialog) {
-      updateSetting.mutate({ key: confirmDialog.key, value: confirmDialog.newValue });
-      setConfirmDialog(null);
-    }
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-primary" />
-            System Feature Controls
-          </CardTitle>
-          <CardDescription>
-            Toggle features on or off globally. Changes take effect immediately for all users.
-            Disabled features show a maintenance page.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {FEATURES.map((feature, index) => {
-            const isEnabled = getSetting(feature.key);
-            const isMaintenanceMode = feature.key === "maintenance_mode";
-            const displayEnabled = isMaintenanceMode ? isEnabled : isEnabled;
-
-            return (
-              <div key={feature.key}>
-                <div className="flex items-center justify-between py-2">
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-lg ${displayEnabled && !isMaintenanceMode ? "bg-green-500/10" : isMaintenanceMode && isEnabled ? "bg-destructive/10" : "bg-muted"}`}>
-                      <feature.icon className={`h-5 w-5 ${displayEnabled && !isMaintenanceMode ? "text-green-600" : isMaintenanceMode && isEnabled ? "text-destructive" : "text-muted-foreground"}`} />
-                    </div>
-                    <div>
-                      <Label className="text-base font-medium">{feature.label}</Label>
-                      <p className="text-sm text-muted-foreground">{feature.description}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Badge variant={displayEnabled && !isMaintenanceMode ? "default" : isMaintenanceMode && isEnabled ? "destructive" : "secondary"} className="text-xs">
-                      {isMaintenanceMode ? (isEnabled ? "ACTIVE" : "OFF") : (isEnabled ? "ON" : "OFF")}
-                    </Badge>
-                    <Switch
-                      checked={isMaintenanceMode ? isEnabled : isEnabled}
-                      onCheckedChange={() => handleToggle(feature.key, feature.label, isMaintenanceMode ? isEnabled : isEnabled)}
-                    />
-                  </div>
-                </div>
-                {index < FEATURES.length - 1 && <Separator />}
-              </div>
-            );
-          })}
-        </CardContent>
-      </Card>
-
-      {/* Warning */}
-      <Card className="border-amber-500/50 bg-amber-500/5">
-        <CardContent className="p-4">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
-            <div>
-              <h4 className="font-medium text-amber-600 dark:text-amber-400">Real-time Impact</h4>
-              <p className="text-sm text-muted-foreground mt-1">
-                When you disable a feature, all users will immediately see a "Feature under maintenance" 
-                message when trying to access it. Re-enabling restores access instantly. 
-                These changes are synced in real-time via Supabase.
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Confirmation Dialog */}
-      <AlertDialog open={!!confirmDialog} onOpenChange={() => setConfirmDialog(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {confirmDialog?.key === "maintenance_mode" 
-                ? "Enable Maintenance Mode?" 
-                : `Disable ${confirmDialog?.label}?`}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirmDialog?.key === "maintenance_mode"
-                ? "This will block all non-admin users from accessing the app. Are you sure?"
-                : `This will immediately prevent all users from accessing ${confirmDialog?.label}. They will see a maintenance message instead.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmToggle} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              Confirm
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
-  );
+export const AdminFeatureControls=({showConfiguration=false,messengerOnly=false}:{showConfiguration?:boolean;messengerOnly?:boolean})=>{
+ const client=useQueryClient(),{refetch}=useAppSettings(),[pending,setPending]=useState<{key:string;label:string;enabled:boolean}|null>(null),[reason,setReason]=useState("");
+ const q=useQuery({queryKey:["app-settings"],queryFn:async()=>{const {data,error}=await supabase.from("app_settings").select("setting_key,setting_value,description,updated_at");if(error)throw error;return data;}});
+ const mutation=useMutation({mutationFn:()=>adminRpc("admin_set_operational_setting",{p_key:pending!.key,p_enabled:pending!.enabled,p_reason:reason.trim()}),onSuccess:()=>{client.invalidateQueries({queryKey:["app-settings"]});client.invalidateQueries({queryKey:["admin-logs"]});refetch();setPending(null);setReason("");toast({title:"Setting updated and audited"});},onError:(e:Error)=>toast({title:"Setting not changed",description:e.message,variant:"destructive"})});
+ return <div className="admin-stack"><section className="admin-panel"><div className="admin-panel-header"><div><h3>{messengerOnly?"Messenger operations":"System controls"}</h3><p>Server-enforced publishing controls and app maintenance. Every change requires a reason.</p></div><Button size="icon" variant="ghost" aria-label="Refresh settings" onClick={()=>q.refetch()}><RefreshCw size={17}/></Button></div>
+ {q.isError?<p role="alert" className="admin-empty">Settings unavailable. No changes can be made.</p>:q.isLoading?<p className="admin-empty">Loading settings…</p>:options.filter(x=>!messengerOnly||["messaging_enabled","calls_enabled"].includes(x.key)).map(o=>{const row=q.data?.find(r=>r.setting_key===o.key),enabled=row?.setting_value===true||row?.setting_value==="true";return <div className="admin-member-row" key={o.key}><o.Icon size={21} className="shrink-0 text-muted-foreground"/><div className="flex-1 min-w-0"><strong className="text-sm">{o.label}</strong><p className="text-xs text-muted-foreground leading-relaxed">{o.description}</p><p className="text-xs mt-1">{row?(enabled?"Enabled":"Disabled"):"Unavailable"}</p></div><Button size="sm" variant="outline" disabled={!row||mutation.isPending} onClick={()=>{setPending({key:o.key,label:o.label,enabled:!enabled});setReason("");}}>{enabled?"Disable":"Enable"}</Button></div>})}
+ </section>
+ {showConfiguration&&<section className="admin-panel"><div className="admin-panel-header"><div><h3>Other recorded configuration</h3><p>Read-only: not verified server-enforced controls.</p></div></div>{q.data?.filter(row=>!options.some(o=>o.key===row.setting_key)).map(row=><div className="admin-member-row" key={row.setting_key}><span><strong>{row.setting_key.replace(/_/g," ")}</strong><small>{row.description}</small></span><strong className="text-xs">{typeof row.setting_value==="object"?"Configured":String(row.setting_value)}</strong></div>)}</section>}
+ <Dialog open={!!pending} onOpenChange={open=>{if(!open&&!mutation.isPending)setPending(null);}}><DialogContent><DialogHeader><DialogTitle>{pending?.enabled?"Enable":"Disable"} {pending?.label}?</DialogTitle><DialogDescription>This changes platform-wide access. The action and reason will be recorded in the audit log.</DialogDescription></DialogHeader><Textarea aria-label="Setting change reason" value={reason} onChange={e=>setReason(e.target.value)} maxLength={500} placeholder="Reason for this operational change"/><DialogFooter><Button variant="outline" disabled={mutation.isPending} onClick={()=>setPending(null)}>Cancel</Button><Button variant="destructive" disabled={reason.trim().length<3||mutation.isPending} onClick={()=>mutation.mutate()}>Confirm change</Button></DialogFooter></DialogContent></Dialog></div>;
 };

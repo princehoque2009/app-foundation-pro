@@ -7,7 +7,7 @@ export const useSavedPosts = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: savedPosts = [], isLoading } = useQuery({
+  const { data: savedPosts = [], isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["saved-posts", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -20,6 +20,7 @@ export const useSavedPosts = () => {
             id,
             caption,
             visibility,
+            is_reel,
             user_id,
             media_url,
             media_type,
@@ -31,8 +32,10 @@ export const useSavedPosts = () => {
               username,
               display_name,
               avatar_url,
-              is_verified
-            )
+              is_verified,
+              profile_theme
+            ),
+            post_media ( id, media_url, media_type, display_order )
           )
         `)
         .eq("user_id", user?.id)
@@ -101,7 +104,7 @@ export const useSavedPosts = () => {
     },
   });
 
-  return { savedPosts, isLoading, savePost, unsavePost };
+  return { savedPosts, isLoading, isError, isFetching, refetch, savePost, unsavePost };
 };
 
 export const useIsPostSaved = (postId: string) => {

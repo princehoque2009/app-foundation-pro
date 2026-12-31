@@ -1090,13 +1090,14 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
         onReport={async () => {
           if (!actionsTarget || !user?.id) return;
           const { supabase } = await import("@/integrations/supabase/client");
-          await supabase.from("reports").insert({
+          const { error } = await supabase.from("reports").insert({
             reporter_id: user.id,
             reported_user_id: actionsTarget.sender_id,
-            report_type: "message",
+            report_type: "other",
             description: `Reported message ${actionsTarget.id}`,
           });
-          toast.success("Reported");
+          if (error) { toast.error("Couldn't submit report. Please try again."); return; }
+          toast.success("Report submitted");
         }}
       />
 

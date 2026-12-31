@@ -131,7 +131,7 @@ Deno.serve(async (req) => {
     const SELECT = `
       id, user_id, caption, media_url, media_type, likes_count, comments_count, is_reel,
       created_at, topic_tags, visibility, circle_id, engagement_score, views_count,
-      profiles:user_id ( username, display_name, avatar_url, is_verified, profile_theme, is_suspended ),
+      profiles:user_id ( username, display_name, avatar_url, is_verified, profile_theme, is_suspended, suspended_until ),
       post_media ( id, media_url, media_type, display_order )
     `;
 
@@ -189,7 +189,7 @@ Deno.serve(async (req) => {
       if (!post?.id) return false;
       if (hiddenPosts.has(post.id)) return false;
       if (suppressedAuthors.has(post.user_id)) return false;
-      if (post.profiles?.is_suspended) return false;
+      if (post.profiles?.is_suspended && (!post.profiles.suspended_until || Date.parse(post.profiles.suspended_until)>Date.now())) return false;
       if (post.circle_id && !myGroups.includes(post.circle_id)) return false;
       return true;
     });
@@ -305,10 +305,12 @@ Deno.serve(async (req) => {
     const hasMore = ordered.length > start + limit;
 
     return json({
-      posts: page.map(({ post }) => ({
-        ...post,
-        post_media: (post.post_media ?? []).sort((a: any, b: any) => a.display_order - b.display_order),
-      })),
+      posts: page.map(({ post }) => {
+        // Suspension expiry is for internal filtering, not feed payloads.
+        const { suspended_until: _suspendedUntil, ...profile } = post.profiles ?? {};
+        return { ...post, profiles: post.profiles ? profile : null,
+          post_media: (post.post_media ?? []).sort((a: any, b: any) => a.display_order - b.display_order) };
+      }),
       nextCursor: hasMore ? encodeCursor({ p: cursor.p + 1, t: cursor.t }) : null,
       hasMore,
     });

@@ -1,3 +1,4 @@
+import { adminRpc } from "@/lib/adminOperations";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,13 +13,14 @@ import { toast } from "@/hooks/use-toast";
 import { BadgeCheck, UserCircle, FileText, Check, X, Loader2, ExternalLink } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 
-export const AdminVerifications = () => {
+export const AdminVerifications = ({initialFilter}:{initialFilter?:string}) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [adminNotes, setAdminNotes] = useState("");
+  const [filter,setFilter]=useState(initialFilter==="pending"?"pending":"all");
 
-  const { data: requests, isLoading } = useQuery({
+  const { data: requests, isLoading, isError, refetch } = useQuery({
     queryKey: ["admin-verification-requests"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -36,51 +38,13 @@ export const AdminVerifications = () => {
 
   const processVerification = useMutation({
     mutationFn: async ({ requestId, userId, approved, notes }: { requestId: string; userId: string; approved: boolean; notes: string }) => {
-      // Update verification request
-      const { error: reqError } = await supabase
-        .from("verification_requests")
-        .update({ 
-          status: approved ? "approved" : "rejected", 
-          admin_notes: notes,
-          updated_at: new Date().toISOString() 
-        })
-        .eq("id", requestId);
-      
-      if (reqError) throw reqError;
+      await adminRpc("admin_process_verification",{p_request_id:requestId,p_approved:approved,p_notes:notes});
 
-      // If approved, update profile
-      if (approved) {
-        const { error: profileError } = await supabase
-          .from("profiles")
-          .update({ is_verified: true })
-          .eq("id", userId);
-        
-        if (profileError) throw profileError;
-      }
-
-      // Log admin action
-      await supabase.from("admin_logs").insert({
-        admin_id: user?.id,
-        action_type: approved ? "verification_approved" : "verification_rejected",
-        target_type: "verification_request",
-        target_id: requestId,
-        details: { notes, userId },
-      });
-
-      // Send notification to user
-      await supabase.rpc("create_notification", {
-        p_user_id: userId,
-        p_from_user_id: user?.id,
-        p_type: approved ? "verification_approved" : "verification_rejected",
-        p_title: approved ? "Verification Approved!" : "Verification Update",
-        p_message: approved 
-          ? "Congratulations! Your account has been verified." 
-          : `Your verification request was not approved. ${notes ? `Reason: ${notes}` : ""}`,
-        p_action_url: "/profile",
-      });
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["admin-verification-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-operations-snapshot"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-logs"] });
       setSelectedRequest(null);
       setAdminNotes("");
       toast({ 
@@ -104,6 +68,8 @@ export const AdminVerifications = () => {
     }
   };
 
+  const visible=requests?.filter(r=>filter==="all"||r.status===filter);
+  if(isError)return <div role="alert" className="admin-panel">Verification queue unavailable. <Button onClick={()=>refetch()} variant="outline">Retry</Button></div>;
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -121,9 +87,10 @@ export const AdminVerifications = () => {
         </span>
       </div>
 
+      <div className="admin-user-filter">{["all","pending","approved","rejected"].map(f=><button key={f} type="button" aria-pressed={f===filter} onClick={()=>setFilter(f)} className="capitalize">{f}</button>)}</div>
       {/* Requests List */}
       <div className="space-y-4">
-        {requests?.length === 0 ? (
+        {visible?.length === 0 ? (
           <Card className="border-0 shadow-sm">
             <CardContent className="py-12 text-center">
               <BadgeCheck className="h-12 w-12 mx-auto text-muted-foreground/50 mb-4" />
@@ -131,7 +98,7 @@ export const AdminVerifications = () => {
             </CardContent>
           </Card>
         ) : (
-          requests?.map((request) => (
+          visible?.map((request) => (
             <Card key={request.id} className="border-0 shadow-sm hover:shadow-md transition-shadow">
               <CardContent className="p-4">
                 <div className="flex items-start justify-between gap-4">
@@ -253,7 +220,7 @@ export const AdminVerifications = () => {
                       notes: adminNotes 
                     });
                   }}
-                  disabled={processVerification.isPending}
+                  disabled={processVerification.isPending||adminNotes.trim().length<3||selectedRequest?.user_id===user?.id}
                 >
                   <X className="h-4 w-4 mr-1" />
                   Reject
@@ -265,7 +232,7 @@ export const AdminVerifications = () => {
                     approved: true, 
                     notes: adminNotes 
                   })}
-                  disabled={processVerification.isPending}
+                  disabled={processVerification.isPending||adminNotes.trim().length<3||selectedRequest?.user_id===user?.id}
                   className="bg-green-600 hover:bg-green-700"
                 >
                   <Check className="h-4 w-4 mr-1" />

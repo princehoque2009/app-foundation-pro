@@ -1,14 +1,16 @@
 // Generated metadata for the actual apksigner-verified release.
 export const androidRelease = Object.freeze({
-  version: "1.1.0",
+  enabled: true,
+  version: "1.1.1",
   url: "/downloads/prangon.apk",
-  filename: "Prangon-1.1.0.apk",
-  bytes: 4199398,
-  sha256: "f97e1928f315fb47ec619c3102bc3601ef506bd307089a640e294aa901696aca",
+  filename: "Prangon-Native-Preview-1.1.1.apk",
+  bytes: 123687,
+  sha256: "2d6339f7ddc77aebdf782458d131965f68afd0b6ecc9385037fa57936dc1fc78",
 });
 const isHtml = (response: Response) => /text\/html|application\/json/.test(response.headers.get("content-type") || "");
 const isZip = (bytes: Uint8Array) => bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
 export const isAndroidReleaseAvailable = async (): Promise<boolean> => {
+  if (!androidRelease.enabled) return false;
   try {
     const head = await fetch(androidRelease.url, { method: "HEAD", cache: "no-cache" });
     if (head.ok && !isHtml(head) && Number(head.headers.get("content-length")) === androidRelease.bytes) return true;

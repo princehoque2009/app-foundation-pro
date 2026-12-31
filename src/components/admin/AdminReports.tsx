@@ -1,3 +1,4 @@
+import { adminRpc } from "@/lib/adminOperations";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -37,14 +38,14 @@ interface Report {
   } | null;
 }
 
-export const AdminReports = () => {
+export const AdminReports = ({initialFilter}:{initialFilter?:string}) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
   const [adminNotes, setAdminNotes] = useState("");
-  const [filterStatus, setFilterStatus] = useState("all");
+  const [filterStatus, setFilterStatus] = useState(initialFilter==="pending"?"pending":"all");
 
-  const { data: reports, isLoading } = useQuery({
+  const { data: reports, isLoading, isError, refetch } = useQuery({
     queryKey: ["admin-reports", filterStatus],
     queryFn: async () => {
       let query = supabase
@@ -81,51 +82,19 @@ export const AdminReports = () => {
 
   const updateReport = useMutation({
     mutationFn: async ({ reportId, status, notes }: { reportId: string; status: string; notes: string }) => {
-      const { error } = await supabase
-        .from("reports")
-        .update({ status, admin_notes: notes, updated_at: new Date().toISOString() })
-        .eq("id", reportId);
-      
-      if (error) throw error;
+      await adminRpc("admin_resolve_report",{p_report_id:reportId,p_status:status,p_notes:notes});
 
-      // Log admin action
-      await supabase.from("admin_logs").insert({
-        admin_id: user?.id,
-        action_type: `report_${status}`,
-        target_type: "report",
-        target_id: reportId,
-        details: { notes },
-      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-reports"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-operations-snapshot"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-logs"] });
       setSelectedReport(null);
       setAdminNotes("");
       toast({ title: "Report updated", description: "The report has been processed successfully." });
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to update report.", variant: "destructive" });
-    },
-  });
-
-  const deleteContent = useMutation({
-    mutationFn: async ({ type, id }: { type: "post" | "comment"; id: string }) => {
-      if (type === "post") {
-        await supabase.from("posts").delete().eq("id", id);
-      } else {
-        await supabase.from("comments").delete().eq("id", id);
-      }
-
-      await supabase.from("admin_logs").insert({
-        admin_id: user?.id,
-        action_type: `delete_${type}`,
-        target_type: type,
-        target_id: id,
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-reports"] });
-      toast({ title: "Content deleted", description: "The reported content has been removed." });
     },
   });
 
@@ -149,6 +118,7 @@ export const AdminReports = () => {
     }
   };
 
+  if(isError)return <div role="alert" className="admin-panel">Reports unavailable. <Button onClick={()=>refetch()} variant="outline">Retry</Button></div>;
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -167,7 +137,7 @@ export const AdminReports = () => {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Reports</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
+            <SelectItem value="pending">Pending</SelectItem><SelectItem value="reviewed">Reviewed</SelectItem>
             <SelectItem value="resolved">Resolved</SelectItem>
             <SelectItem value="dismissed">Dismissed</SelectItem>
           </SelectContent>
@@ -242,7 +212,7 @@ export const AdminReports = () => {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setSelectedReport(report)}
+                      onClick={() => {setSelectedReport(report);setAdminNotes(report.admin_notes||"");}}
                       className="gap-1"
                     >
                       <Eye className="h-4 w-4" />
@@ -283,23 +253,23 @@ export const AdminReports = () => {
                 <Textarea
                   value={adminNotes}
                   onChange={(e) => setAdminNotes(e.target.value)}
-                  placeholder="Add notes about this report..."
+                  placeholder="Required decision reason…" maxLength={500}
                   className="mt-1"
                 />
               </div>
 
-              <DialogFooter className="gap-2">
+              <DialogFooter className="gap-2"><Button variant="outline" disabled={updateReport.isPending||adminNotes.trim().length<3||selectedReport.status!=="pending"} onClick={()=>updateReport.mutate({reportId:selectedReport.id,status:"reviewed",notes:adminNotes})}>Mark reviewed</Button>
                 <Button
                   variant="outline"
                   onClick={() => updateReport.mutate({ reportId: selectedReport.id, status: "dismissed", notes: adminNotes })}
-                  disabled={updateReport.isPending}
+                  disabled={updateReport.isPending||adminNotes.trim().length<3||!["pending","reviewed"].includes(selectedReport.status)}
                 >
                   <X className="h-4 w-4 mr-1" />
                   Dismiss
                 </Button>
                 <Button
                   onClick={() => updateReport.mutate({ reportId: selectedReport.id, status: "resolved", notes: adminNotes })}
-                  disabled={updateReport.isPending}
+                  disabled={updateReport.isPending||adminNotes.trim().length<3||!["pending","reviewed"].includes(selectedReport.status)}
                 >
                   <Check className="h-4 w-4 mr-1" />
                   Mark Resolved

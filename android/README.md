@@ -1,55 +1,40 @@
-# Prangon standalone Android application
-This is the installed Android app, not a Trusted Web Activity and not a link
-to the hosted website. The complete Vite app is bundled in APK assets and
-runs through a secure local Android WebView origin:
-`https://appassets.androidplatform.net`. The same public Supabase project
-configuration is bundled, so account, posts, circles, chat, storage and
-other network data use the existing database directly.
+# Prangon — genuinely native Android preview
+Pure Android Java Activity and Views (native ScrollView, LinearLayout, Android
+dialogs and input controls). No WebView, TWA, website-loaded screens, Vite
+bundle or browser service worker. Uses existing Supabase Auth, PostgREST and
+Storage directly with the project's publishable key; database RLS remains
+the authority for reads and writes. Auth tokens are encrypted at rest with
+Android Keystore AES-GCM; passwords are never saved.
 
-Build with Android platform 35/build-tools 35.0.0, full JDK 17+, Node with
-the repository dependencies installed, and the existing signing key:
+Working preview scope:
+- Existing account email/password login and logout, token refresh.
+- Native scrolling latest public feed, post details, likes and comments.
+- Native photo picker, public text/photo posting with storage upload and
+  cleanup of incomplete posts.
+- Circles browse, public membership join, circle posts, member posting.
+- Profile public posts and own display name/bio edits.
+- Inbox notification list/read/read-all, routing to supported native screens.
 
+Not yet implemented: encrypted messenger/notes, calling, stories/reels video,
+private/close-friends media, profile-theme fidelity, Google/signup/recovery
+flows, and native closed-app FCM delivery. The existing full website remains
+available; this APK never silently opens site screens. Native UI preview
+explicitly labels those limitations. The native list is a real Android
+ScrollView, avoiding previous WebView viewport/scroll behavior.
+
+Build using official Android platform 35/build-tools 35.0.0 and JDK 17+:
 ```bash
 export ANDROID_HOME=/path/to/android-sdk
 export JAVA_HOME=/path/to/jdk17
-export PRANGON_KEYSTORE=/private/path/prangon-release.p12
+export PRANGON_KEYSTORE=/private/signing-key.p12
 # Set PRANGON_STORE_PASSWORD and PRANGON_KEY_PASSWORD privately.
-./android/build-native.sh
+./build-native-preview.sh
 ```
+Signed release: release/prangon.apk (package app.prangon.android, versionCode
+3, versionName 1.1.1). The original signing key must be reused for updates.
+No signing credential belongs in source control.
 
-The script builds Vite in `android` mode, excludes site APKs, PWA workers and
-assetlinks from the bundled files, compiles the Java shell with the official
-AAPT2, javac and D8 tools, and signs/verifies the release with apksigner.
-Output is `android/release/prangon.apk`. Never commit the keystore/password.
-Use the original certificate for future updates and increase versionCode.
-
-## Authentication and permissions
-Existing email/password account login uses the same Supabase Auth service.
-Email verification and password recovery open in the ordinary browser; after
-verification/recovery, sign in to the Android app. Native Google PKCE OAuth
-is implemented but intentionally disabled by default until
-`app.prangon.android://auth/callback` is allowed in Supabase Auth. Then build
-with `VITE_NATIVE_GOOGLE_OAUTH_ENABLED=true`; Google sign-in opens a trusted
-system browser and returns via the app callback. Website OAuth is unchanged.
-
-Camera/mic access uses Android permission dialogs and grants only trusted
-local origin resources. File selection uses the system document picker;
-camera capture uses granted one-off content URIs from private cache.
-External HTTPS links open in the system browser; Prangon content deep links
-resolve to the bundled local routes. System Back, keyboard and system-bar
-insets are handled by the native shell. No WebView remote top-level website
-rendering, cleartext, broad storage permission or JavaScript native bridge.
-
-## Notification limitation
-The website retains its working Web Push service. Android WebView doesn't
-support that browser PushManager background-delivery path. In-app inbox,
-texts and calls work while connected; native push while the app is fully
-closed needs an actual Firebase Android app configuration, device FCM token
-registration and server-side FCM sending credentials. This build does not
-pretend those credentials or closed-app alerts are configured.
-
-The bundled UI can launch independently of the hosted website; network
-access is still required for database-backed content/authentication.
-Physical Android install/runtime, camera and call media tests require a
-real Android device. Signature, manifest, bundle and mocked web entry can
-be verified in the build environment.
+Native UI and API Java compile with the official SDK; signature and manifest
+are statically verified, and API request contracts/rollback were verified with
+a mock transport (no production data writes). No physical Android device or
+KVM emulator was available to perform real install/scroll/render tests.

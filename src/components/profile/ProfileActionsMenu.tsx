@@ -104,7 +104,7 @@ export const ProfileActionsMenu = ({ userId, username, onMessageClick }: Profile
         .insert({
           reporter_id: user.id,
           reported_user_id: userId,
-          report_type: "user",
+          report_type: "other",
           description: reportDescription,
         });
       

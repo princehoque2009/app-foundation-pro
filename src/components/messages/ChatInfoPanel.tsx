@@ -125,8 +125,8 @@ export const ChatInfoPanel = ({ open, onOpenChange, friend, conversationId, stat
     const { error } = await supabase.from("reports").insert({
       reporter_id: user.id,
       reported_user_id: friend.id,
-      report_type: "chat_user",
-      description: `Reported from chat with @${friend.username}`,
+      report_type: "other",
+      description: "Reported an account from a conversation",
     });
     if (error) {
       toast({ title: "Could not report", description: error.message, variant: "destructive" });

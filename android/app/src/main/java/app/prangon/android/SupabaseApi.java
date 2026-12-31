@@ -1,0 +1,169 @@
+package app.prangon.android;
+
+import org.json.*;
+import java.net.*;
+import java.io.*;
+import java.util.*;
+
+/** Direct Supabase Auth/PostgREST/Storage API client. No service role key. */
+final class SupabaseApi {
+    interface Store { String load(); void save(String json) throws Exception; void clear(); }
+    interface Transport { Reply execute(String method,String url,Map<String,String> headers,byte[] body)throws Exception; }
+    static final class Reply { final int status;final String body;Reply(int s,String b){status=s;body=b;} }
+    static final class ApiError extends Exception {final int status;ApiError(int s,String m){super(m);status=s;} }
+    static final String BASE=BackendConfig.URL, KEY=BackendConfig.PUBLISHABLE_KEY;
+    private final Store store;private final Transport transport;private JSONObject session;
+    SupabaseApi(Store s){this(s,new HttpsTransport());}
+    SupabaseApi(Store s,Transport t){store=s;transport=t;try{String saved=s.load();session=saved==null?null:new JSONObject(saved);}catch(Exception ignored){store.clear();}}
+    synchronized boolean signedIn(){return session!=null&&!session.optString("access_token").isEmpty()&&!userId().isEmpty();}
+    synchronized String userId(){JSONObject user=session==null?null:session.optJSONObject("user");return user==null?"":user.optString("id");}
+    synchronized String email(){JSONObject user=session==null?null:session.optJSONObject("user");return user==null?"":user.optString("email");}
+    static String enc(String s){try{return URLEncoder.encode(s,"UTF-8");}catch(Exception ignored){throw new IllegalArgumentException();}}
+    static String query(String... pairs){StringBuilder b=new StringBuilder("?");for(int i=0;i<pairs.length;i+=2){if(i>0)b.append('&');b.append(enc(pairs[i])).append('=').append(enc(pairs[i+1]));}return b.toString();}
+    static JSONObject json(Object... kv)throws JSONException{JSONObject j=new JSONObject();for(int i=0;i<kv.length;i+=2)j.put((String)kv[i],kv[i+1]==null?JSONObject.NULL:kv[i+1]);return j;}
+    static String uuid(String s){if(s==null||!s.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))throw new IllegalArgumentException("Invalid identifier");return s;}
+    private static byte[] bytes(JSONObject j)throws Exception{return j.toString().getBytes("UTF-8");}
+    private Object parse(Reply r)throws Exception{
+        if(r.status<200||r.status>=300){
+            String m="Prangon request failed ("+r.status+")";
+            try{JSONObject j=new JSONObject(r.body);m=j.optString("message",j.optString("error_description",j.optString("error",m)));}catch(Exception ignored){}
+            if(m.length()>240)m=m.substring(0,240);
+            throw new ApiError(r.status,m);
+        }
+        if(r.body==null||r.body.trim().isEmpty())return new JSONObject();
+        return new JSONTokener(r.body).nextValue();
+    }
+    private Reply raw(String method,String path,byte[] body,String contentType,String bearer,String prefer)throws Exception{
+        if(!path.startsWith("/")||path.startsWith("//"))throw new IllegalArgumentException();
+        Map<String,String> h=new LinkedHashMap<>();h.put("apikey",KEY);h.put("Authorization","Bearer "+(bearer==null?KEY:bearer));
+        h.put("Accept","application/json");if(body!=null)h.put("Content-Type",contentType);if(prefer!=null)h.put("Prefer",prefer);
+        return transport.execute(method,BASE+path,h,body);
+    }
+    private synchronized void installSession(JSONObject j)throws Exception{
+        if(j.optString("access_token").isEmpty()||j.optString("refresh_token").isEmpty()||j.optJSONObject("user")==null)throw new ApiError(401,"Invalid sign-in response");
+        if(!j.has("expires_at"))j.put("expires_at",System.currentTimeMillis()/1000+j.optLong("expires_in",3600));
+        store.save(j.toString());session=j;
+    }
+    synchronized void login(String email,String password)throws Exception{
+        Object value=parse(raw("POST","/auth/v1/token?grant_type=password",bytes(json("email",email,"password",password)),"application/json",null,null));
+        installSession((JSONObject)value);
+    }
+    synchronized void logout(){try{if(signedIn())raw("POST","/auth/v1/logout?scope=local",null,"application/json",session.optString("access_token"),null);}catch(Exception ignored){}finally{session=null;store.clear();}}
+    synchronized void clear(){session=null;store.clear();}
+    private synchronized String accessToken()throws Exception{
+        if(!signedIn())throw new ApiError(401,"Please sign in");
+        if(session.optLong("expires_at")<=System.currentTimeMillis()/1000+60)refresh();
+        return session.getString("access_token");
+    }
+    private synchronized void refresh()throws Exception{
+        if(!signedIn())throw new ApiError(401,"Please sign in");
+        try{Object value=parse(raw("POST","/auth/v1/token?grant_type=refresh_token",bytes(json("refresh_token",session.getString("refresh_token"))),"application/json",null,null));installSession((JSONObject)value);}
+        catch(ApiError ex){if(ex.status==400||ex.status==401){clear();throw new ApiError(401,"Session expired. Sign in again.");}throw ex;}
+    }
+    Object auth(String method,String path,byte[] body,String contentType,String prefer)throws Exception{
+        Reply r=raw(method,path,body,contentType,accessToken(),prefer);
+        if(r.status==401){refresh();r=raw(method,path,body,contentType,accessToken(),prefer);}
+        return parse(r);
+    }
+    JSONArray list(String table,String... pairs)throws Exception{Object o=auth("GET","/rest/v1/"+table+query(pairs),null,"application/json",null);if(!(o instanceof JSONArray))throw new ApiError(500,"Unexpected database response");return (JSONArray)o;}
+    JSONObject insert(String table,JSONObject row)throws Exception{Object o=auth("POST","/rest/v1/"+table,bytes(row),"application/json","return=representation");if(o instanceof JSONArray&&((JSONArray)o).length()>0)return ((JSONArray)o).getJSONObject(0);throw new ApiError(500,"Could not confirm saved record");}
+    void patch(String table,JSONObject values,String... filters)throws Exception{auth("PATCH","/rest/v1/"+table+query(filters),bytes(values),"application/json","return=minimal");}
+    void delete(String table,String... filters)throws Exception{auth("DELETE","/rest/v1/"+table+query(filters),null,"application/json","return=minimal");}
+    static final String POST_SELECT="id,user_id,caption,media_url,media_type,created_at,likes_count,comments_count,visibility,profiles:user_id(username,display_name,avatar_url,is_verified),post_media(id,media_url,media_type,display_order)";
+    JSONObject validateActiveAccount()throws Exception{
+        JSONArray rows=list("profiles","select","id,is_suspended,suspended_until,posting_disabled","id","eq."+uuid(userId()),"limit","1");
+        if(rows.length()!=1)throw new ApiError(403,"This account is not available. Contact Prangon support.");
+        JSONObject profile=rows.getJSONObject(0);
+        if(profile.optBoolean("is_suspended") && activeSuspension(profile)){
+            clear();throw new ApiError(403,"This account is suspended. Contact Prangon support for an appeal.");
+        }
+        return profile;
+    }
+    static boolean activeSuspension(JSONObject profile){
+        if(profile.isNull("suspended_until"))return true;
+        String raw=profile.optString("suspended_until","").trim();
+        if(raw.isEmpty())return true; // indefinite
+        try{
+            // Normalize RFC3339/PostgREST timestamps to the API23-compatible
+            // SimpleDateFormat zone format; preserve offsets, ignore fractions.
+            String normalized=raw.replaceFirst(" ", "T").replaceFirst("\\.[0-9]+(?=Z|[+-]|$)","");
+            if(normalized.endsWith("Z"))normalized=normalized.substring(0,normalized.length()-1)+"+0000";
+            normalized=normalized.replaceFirst("([+-][0-9]{2}):([0-9]{2})$","$1$2");
+            if(normalized.matches(".*[+-][0-9]{2}$"))normalized+="00";
+            java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ",Locale.US);fmt.setLenient(false);
+            Date until=fmt.parse(normalized);
+            return until==null||until.getTime()>System.currentTimeMillis();
+        }catch(Exception invalid){return true;} // fail closed if the timestamp is malformed
+    }
+    void ensureCanPost()throws Exception{
+        if(validateActiveAccount().optBoolean("posting_disabled"))
+            throw new ApiError(403,"Posting is disabled for this account.");
+    }
+    JSONArray feed(String cursor)throws Exception{ArrayList<String> q=new ArrayList<>(Arrays.asList("select",POST_SELECT,"is_reel","eq.false","is_archived","eq.false","circle_id","is.null","visibility","eq.public","order","created_at.desc","limit","20"));if(cursor!=null){q.add("created_at");q.add("lt."+cursor);}return list("posts",q.toArray(new String[0]));}
+    JSONArray profilePosts(String id)throws Exception{return list("posts","select",POST_SELECT,"user_id","eq."+uuid(id),"visibility","eq.public","is_archived","eq.false","circle_id","is.null","order","created_at.desc","limit","30");}
+    JSONObject profile(String id)throws Exception{JSONArray rows=list("profiles","select","id,username,display_name,bio,avatar_url,is_verified,followers_count,following_count","id","eq."+uuid(id),"limit","1");if(rows.length()==0)throw new ApiError(404,"Profile not available");return rows.getJSONObject(0);}
+    JSONArray circles()throws Exception{return list("community_groups","select","id,name,description,privacy,logo_url,members_count,created_by","order","created_at.desc","limit","60");}
+    JSONArray memberships()throws Exception{return list("community_group_members","select","group_id,role","user_id","eq."+uuid(userId()),"limit","200");}
+    JSONArray circlePosts(String circle)throws Exception{
+        JSONArray posts=list("community_group_posts","select","id,group_id,user_id,caption,media_url,media_type,created_at,likes_count,comments_count","group_id","eq."+uuid(circle),"order","created_at.desc","limit","40");
+        Set<String> ids=new LinkedHashSet<>();for(int i=0;i<posts.length();i++){String id=posts.getJSONObject(i).optString("user_id");if(!id.isEmpty())ids.add(uuid(id));}
+        if(!ids.isEmpty()){
+            StringBuilder filter=new StringBuilder("in.(");for(String id:ids){if(filter.length()>4)filter.append(',');filter.append(id);}filter.append(')');
+            JSONArray authors=list("profiles","select","id,username,display_name,avatar_url,is_verified","id",filter.toString(),"limit","40");
+            Map<String,JSONObject> people=new HashMap<>();for(int i=0;i<authors.length();i++){JSONObject a=authors.getJSONObject(i);people.put(a.getString("id"),a);}
+            for(int i=0;i<posts.length();i++){JSONObject post=posts.getJSONObject(i),author=people.get(post.optString("user_id"));if(author!=null)post.put("profiles",author);}
+        }return posts;
+    }
+    void joinCircle(String circle)throws Exception{insert("community_group_members",json("group_id",uuid(circle),"user_id",uuid(userId()),"role","member"));}
+    JSONArray notifications()throws Exception{return list("notifications","select","id,type,title,message,action_url,is_read,created_at,from_user:profiles!notifications_from_user_id_fkey(username,display_name,avatar_url)","user_id","eq."+uuid(userId()),"order","created_at.desc","limit","60");}
+    void markRead(String id)throws Exception{patch("notifications",json("is_read",true),"id","eq."+uuid(id),"user_id","eq."+uuid(userId()));}
+    void markAllRead()throws Exception{patch("notifications",json("is_read",true),"user_id","eq."+uuid(userId()),"is_read","eq.false");}
+    boolean toggleLike(String post)throws Exception{
+        JSONArray reactions=list("post_reactions","select","id,reaction","post_id","eq."+uuid(post),"user_id","eq."+uuid(userId()),"limit","1");
+        if(reactions.length()>0){delete("post_reactions","post_id","eq."+post,"user_id","eq."+userId());return false;}
+        insert("post_reactions",json("post_id",post,"user_id",uuid(userId()),"reaction","like"));return true;
+    }
+    JSONArray comments(String post)throws Exception{return list("comments","select","id,content,created_at,profiles:user_id(username,display_name)","post_id","eq."+uuid(post),"order","created_at.asc","limit","50");}
+    void comment(String post,String text)throws Exception{ensureCanPost();insert("comments",json("post_id",uuid(post),"user_id",uuid(userId()),"content",text));}
+    JSONObject postDetail(String id)throws Exception{JSONArray rows=list("posts","select",POST_SELECT,"id","eq."+uuid(id),"visibility","eq.public","is_archived","eq.false","limit","1");if(rows.length()==0)throw new ApiError(404,"Post unavailable in native preview");return rows.getJSONObject(0);}
+    JSONObject circleDetail(String id)throws Exception{JSONArray rows=list("community_groups","select","id,name,description,privacy,logo_url,members_count,created_by","id","eq."+uuid(id),"limit","1");if(rows.length()==0)throw new ApiError(404,"Circle unavailable");return rows.getJSONObject(0);}
+    JSONObject createPost(String caption,byte[] photo,String mime,String circle)throws Exception{
+        ensureCanPost();
+        if((caption==null||caption.trim().isEmpty())&&photo==null)throw new IllegalArgumentException("Write something or add a photo");
+        if(caption!=null&&caption.length()>5000)throw new IllegalArgumentException("Caption exceeds 5,000 characters");
+        String user=uuid(userId()),post=UUID.randomUUID().toString(),storagePath=null,mediaUrl=null;
+        if(photo!=null){
+            if(photo.length>20*1024*1024||!Arrays.asList("image/jpeg","image/png","image/webp","image/gif").contains(mime))throw new IllegalArgumentException("Choose a supported image under 20 MB");
+            String ext=mime.substring(6).replace("jpeg","jpg");
+            storagePath=circle==null?user+"/"+UUID.randomUUID()+"."+ext:"circles/"+uuid(circle)+"/"+user+"/"+UUID.randomUUID()+"."+ext;
+            auth("POST","/storage/v1/object/post-media/"+storagePath,photo,mime,null);
+            mediaUrl=BASE+"/storage/v1/object/public/post-media/"+storagePath;
+        }
+        boolean inserted=false;
+        try{
+            JSONObject row;
+            if(circle!=null)row=insert("community_group_posts",json("id",post,"group_id",uuid(circle),"user_id",user,"caption",caption,"media_url",mediaUrl,"media_type",photo==null?null:"image"));
+            else row=insert("posts",json("id",post,"user_id",user,"caption",caption,"visibility","public","media_url",mediaUrl,"media_type",photo==null?null:"image","is_reel",false));
+            inserted=true;
+            if(circle==null&&photo!=null)insert("post_media",json("post_id",post,"media_url",mediaUrl,"media_type","image","display_order",0));
+            return row;
+        }catch(Exception ex){
+            if(inserted){try{delete(circle==null?"posts":"community_group_posts","id","eq."+post,"user_id","eq."+user);}catch(Exception rollback){throw new ApiError(500,"Post may be incomplete. Check your profile before retrying.");}}
+            if(storagePath!=null)try{auth("DELETE","/storage/v1/object/post-media",bytes(json("prefixes",new JSONArray().put(storagePath))),"application/json",null);}catch(Exception ignored){}
+            throw ex;
+        }
+    }
+    static final class HttpsTransport implements Transport {
+        public Reply execute(String method,String url,Map<String,String> headers,byte[] body)throws Exception{
+            URL u=new URL(url);if(!"https".equals(u.getProtocol())||!new URL(BASE).getHost().equals(u.getHost()))throw new SecurityException("Unexpected API host");
+            javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)u.openConnection();
+            c.setRequestMethod(method);c.setConnectTimeout(12000);c.setReadTimeout(25000);c.setInstanceFollowRedirects(false);
+            for(Map.Entry<String,String> h:headers.entrySet())c.setRequestProperty(h.getKey(),h.getValue());
+            try{if(body!=null){c.setDoOutput(true);c.setFixedLengthStreamingMode(body.length);try(OutputStream out=c.getOutputStream()){out.write(body);}}
+                int status=c.getResponseCode();InputStream in=status<400?c.getInputStream():c.getErrorStream();ByteArrayOutputStream out=new ByteArrayOutputStream();
+                if(in!=null)try(InputStream stream=in){byte[] b=new byte[8192];int n;while((n=stream.read(b))!=-1){if(out.size()+n>12*1024*1024)throw new IOException("Response too large");out.write(b,0,n);}}
+                return new Reply(status,out.toString("UTF-8"));
+            }finally{c.disconnect();}
+        }
+    }
+}

@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ReportPostDialog } from "@/components/help/ReportPostDialog";
 import { publicAppOrigin } from "@/lib/platform";
 import { MoreVertical, Edit, Trash2, Flag, Share2, Pin, PinOff, Archive, BarChart3, Link2, Download, EyeOff, BellOff, ThumbsDown } from "lucide-react";
 import {
@@ -35,12 +37,7 @@ export const PostMenu = ({ postId, postUserId, isPinned = false, mediaUrl, media
   const feedback = useContentFeedback();
 
 
-  const handleReport = () => {
-    toast({
-      title: "Post reported",
-      description: "Thanks for helping keep our community safe. We'll review this post.",
-    });
-  };
+  const [reportOpen, setReportOpen] = useState(false);
 
   const handleShare = () => {
     if (onShare) {
@@ -188,12 +185,14 @@ export const PostMenu = ({ postId, postUserId, isPinned = false, mediaUrl, media
   };
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button 
           variant="ghost" 
-          size="icon" 
-          className="h-8 w-8 hover:bg-accent transition-colors"
+          size="icon"
+          aria-label="Post options"
+          className="h-11 w-11 hover:bg-accent transition-colors"
         >
           <MoreVertical className="h-4 w-4" />
         </Button>
@@ -267,7 +266,7 @@ export const PostMenu = ({ postId, postUserId, isPinned = false, mediaUrl, media
               Mute user
             </DropdownMenuItem>
             <DropdownMenuItem 
-              onClick={handleReport} 
+              onSelect={() => setReportOpen(true)} 
               className="cursor-pointer text-orange-600 focus:text-orange-600 gap-2"
             >
               <Flag className="h-4 w-4" />
@@ -277,5 +276,7 @@ export const PostMenu = ({ postId, postUserId, isPinned = false, mediaUrl, media
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+    <ReportPostDialog postId={postId} open={reportOpen} onOpenChange={setReportOpen} />
+    </>
   );
 };

@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -26,6 +28,11 @@ export const ProtectedRoute = ({
   const { settings, loading: settingsLoading, refetch: refetchSettings } = useAppSettings();
   const { isAdmin, isModerator, isAdvisor, isSupport, hasAnyRole, loading: rolesLoading } = useRoles();
   const location = useLocation();
+  const restriction=useQuery({
+    queryKey:["account-access",user?.id],
+    queryFn:async()=>{const {data,error}=await supabase.from("profiles").select("is_suspended,suspended_until").eq("id",user!.id).maybeSingle();if(error)throw error;return data;},
+    enabled:!!user?.id,staleTime:15_000,refetchInterval:30_000,retry:1,
+  });
 
   // Show loading while checking auth
   if (authLoading) {
@@ -43,6 +50,10 @@ export const ProtectedRoute = ({
   if (!user) {
     return <Navigate to="/auth" replace state={{ from: location }} />;
   }
+
+  if(restriction.isLoading) return <div className="flex min-h-screen items-center justify-center bg-background"><p className="text-sm text-muted-foreground">Checking account access…</p></div>;
+  if(restriction.isError) return <div className="flex min-h-screen flex-col gap-4 items-center justify-center bg-background"><p className="text-sm text-muted-foreground">Unable to check account access.</p><button className="rounded-lg border px-4 py-2" onClick={()=>restriction.refetch()}>Retry</button></div>;
+  if(restriction.data?.is_suspended&&(!restriction.data.suspended_until||new Date(restriction.data.suspended_until).getTime()>Date.now())) return <Navigate to="/suspended" replace/>;
 
   // Ordinary pages do not need to wait on role lookup; privileged routes and
   // maintenance bypass must still wait for authorization to be known.

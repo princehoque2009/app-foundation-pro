@@ -33,6 +33,7 @@ const SuspendedAccount = () => {
   // Fetch user's suspension info
   const { data: profile, isLoading } = useQuery({
     queryKey: ["suspended-profile", user?.id],
+    refetchInterval: 15000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")

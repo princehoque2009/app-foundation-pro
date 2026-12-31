@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useRoles } from "@/contexts/RolesContext";
-import { AdminLayout } from "@/components/admin/AdminLayout";
+import { AdminLayout, ADMIN_SECTIONS } from "@/components/admin/AdminLayout";
 import { AdminDashboard } from "@/components/admin/AdminDashboard";
 import { AdminUserManagement } from "@/components/admin/AdminUserManagement";
 import { AdminMessengerControl } from "@/components/admin/AdminMessengerControl";
@@ -12,11 +12,16 @@ import { AdminLogsViewer } from "@/components/admin/AdminLogsViewer";
 import { AdminAnnouncements } from "@/components/admin/AdminAnnouncements";
 import { AdvancedRevenuePanel } from "@/components/admin/AdvancedRevenuePanel";
 import { AdvertisementPanel } from "@/components/admin/AdvertisementPanel";
+import { AdminSupport } from "@/components/admin/AdminSupport";
+import { AdminContentOverview } from "@/components/admin/AdminContentOverview";
 import { AdminFeatureControls } from "@/components/admin/AdminFeatureControls";
 
 const Admin = () => {
   const { isAdmin, loading } = useRoles();
-  const [activeSection, setActiveSection] = useState("dashboard");
+  const [params,setParams]=useSearchParams();
+  const activeSection=ADMIN_SECTIONS.some(s=>s.id===params.get("section"))?params.get("section")!:"dashboard";
+  const filter=params.get("filter")||undefined;
+  const setActiveSection=(section:string,filter?:string)=>setParams(section==="dashboard"?{}:{section,...(filter?{filter}:{})});
 
   // Loading state is handled by ProtectedRoute with requireAdmin
   if (loading) {
@@ -33,15 +38,17 @@ const Admin = () => {
   const renderContent = () => {
     switch (activeSection) {
       case "dashboard":
-        return <AdminDashboard />;
+        return <AdminDashboard onNavigate={setActiveSection} />;
       case "users":
-        return <AdminUserManagement />;
+        return <AdminUserManagement initialMember={filter} />;
+      case "content": return <AdminContentOverview onNavigate={setActiveSection}/>;
+      case "support": return <AdminSupport initialFilter={filter}/>;
       case "messenger":
         return <AdminMessengerControl />;
       case "reports":
-        return <AdminReports />;
+        return <AdminReports initialFilter={filter} />;
       case "verification":
-        return <AdminVerifications />;
+        return <AdminVerifications initialFilter={filter} />;
       case "notifications":
         return (
           <div className="space-y-6">
@@ -52,7 +59,7 @@ const Admin = () => {
       case "advertisements":
         return <AdvertisementPanel />;
       case "settings":
-        return <AdminAppSettings />;
+        return <AdminFeatureControls showConfiguration />;
       case "revenue":
         return <AdvancedRevenuePanel />;
       case "logs":
@@ -60,7 +67,7 @@ const Admin = () => {
       case "features":
         return <AdminFeatureControls />;
       default:
-        return <AdminDashboard />;
+        return <AdminDashboard onNavigate={setActiveSection} />;
     }
   };
 

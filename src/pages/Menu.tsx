@@ -169,7 +169,7 @@ const Menu = () => {
     ...legalItems.map(item=>({...item,category:"Legal"})),
     ...MENU_SEARCH_DESTINATIONS,
     ...(!isNativeAndroid && androidDownloadAvailable ? [{
-      id:"android-download", label:"Android app", description:"Download the standalone APK", category:"Settings", keywords:"apk install android download",
+      id:"android-download", label:"Android app", description:"Download the native Android preview", category:"Settings", keywords:"apk install android download",
       onClick:()=>requestAnimationFrame(()=>{
         const link=document.getElementById("android-app-download");
         link?.scrollIntoView({block:"center",behavior:"smooth"});
@@ -318,14 +318,14 @@ const Menu = () => {
               href={androidRelease.url}
               download={androidRelease.filename}
               className="w-full flex items-center gap-3.5 p-3.5 rounded-2xl hover:bg-muted/40 transition-all text-left group"
-              aria-label={`Download Prangon Android app, version ${androidRelease.version}`}
+              aria-label={`Download Prangon native Android preview, version ${androidRelease.version}`}
             >
               <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-primary/10 text-primary">
                 <Download className="h-5 w-5" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-foreground">Download Prangon for Android</p>
-                <p className="text-xs text-muted-foreground">APK preview · v{androidRelease.version} · Android 6+</p>
+                <p className="text-sm font-semibold text-foreground">Download native Android preview</p>
+                <p className="text-xs text-muted-foreground">Native preview · v{androidRelease.version} · Android 6+</p>
               </div>
               <ChevronRight className="h-4 w-4 text-muted-foreground/50 shrink-0" />
             </a>

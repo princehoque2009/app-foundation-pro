@@ -13,12 +13,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
-import { motion } from "framer-motion";
+import { MyReports } from "@/components/help/MyReports";
+import { REPORT_CATEGORIES, useSubmitReport, type ReportCategory } from "@/hooks/useReportReceipts";
+import "@/components/help/UserFeatures.css";
 import {
   ArrowLeft,
   HelpCircle,
   AlertTriangle,
   FileText,
+  ClipboardList,
   MessageSquare,
   Clock,
   CheckCircle,
@@ -28,7 +31,7 @@ import {
 const HelpSupport = () => {
   const navigate = useNavigate();
   const [params,setParams]=useSearchParams();
-  const tab=["support","report","policies"].includes(params.get("tab")??"")?params.get("tab")!:"support";
+  const tab=["support","report","my-reports","policies"].includes(params.get("tab")??"")?params.get("tab")!:"support";
   const { user } = useAuth();
   const queryClient = useQueryClient();
   
@@ -36,7 +39,7 @@ const HelpSupport = () => {
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
   
-  const [reportType, setReportType] = useState("");
+  const [reportType, setReportType] = useState<ReportCategory | "">("");
   const [reportDescription, setReportDescription] = useState("");
 
   // Fetch user's support tickets
@@ -47,21 +50,6 @@ const HelpSupport = () => {
         .from("support_tickets")
         .select("*")
         .eq("user_id", user?.id)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!user?.id,
-  });
-
-  // Fetch user's reports
-  const { data: reports } = useQuery({
-    queryKey: ["user-reports", user?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("reports")
-        .select("*")
-        .eq("reporter_id", user?.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
@@ -98,32 +86,13 @@ const HelpSupport = () => {
     },
   });
 
-  const submitReport = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.from("reports").insert({
-        reporter_id: user?.id,
-        report_type: reportType,
-        description: reportDescription,
-      });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user-reports"] });
-      setReportType("");
-      setReportDescription("");
-      toast({
-        title: "Report submitted",
-        description: "Thank you for helping keep Prangon safe.",
-      });
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
-  });
+  const report = useSubmitReport();
+  const submitReport = () => {
+    if (!reportType || !reportDescription.trim()) return;
+    report.mutate({ category: reportType, description: reportDescription }, {
+      onSuccess: () => { setReportType(""); setReportDescription(""); setParams({tab:"my-reports"}); },
+    });
+  };
 
   const getStatusBadge = (status: string) => {
     const variants: Record<string, { color: string; icon: any }> = {
@@ -146,28 +115,10 @@ const HelpSupport = () => {
 
   return (
     <MainLayout>
-      <div className="min-h-screen bg-background">
-        {/* Header */}
-        <div className="sticky top-0 z-40 bg-background/80 backdrop-blur-xl border-b border-border">
-          <div className="flex items-center justify-between h-14 px-4 max-w-screen-xl mx-auto">
-            <button
-              onClick={() => navigate(-1)}
-              className="p-2 -ml-2 rounded-full hover:bg-muted transition-colors"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <h1 className="font-semibold text-lg">Help & Support</h1>
-            <div className="w-9" />
-          </div>
-        </div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="max-w-screen-xl mx-auto p-4"
-        >
+      <div className="prangon-help-page max-w-2xl mx-auto px-3 sm:px-4 pt-3 pb-6">
+        <h1 className="prangon-feature-title mb-3">Help &amp; Support</h1>
           <Tabs value={tab} onValueChange={tab=>setParams({tab})} className="space-y-6">
-            <TabsList className="grid w-full grid-cols-3">
+            <TabsList className="prangon-help-tabs grid w-full grid-cols-2 sm:grid-cols-4 h-auto">
               <TabsTrigger value="support" className="gap-2">
                 <MessageSquare className="h-4 w-4" />
                 Support
@@ -176,6 +127,7 @@ const HelpSupport = () => {
                 <AlertTriangle className="h-4 w-4" />
                 Report
               </TabsTrigger>
+              <TabsTrigger value="my-reports" className="gap-2"><ClipboardList className="h-4 w-4" />My reports</TabsTrigger>
               <TabsTrigger value="policies" className="gap-2">
                 <FileText className="h-4 w-4" />
                 Policies
@@ -294,18 +246,12 @@ const HelpSupport = () => {
                 <CardContent className="space-y-4">
                   <div>
                     <Label>Report Type</Label>
-                    <Select value={reportType} onValueChange={setReportType}>
+                    <Select value={reportType} onValueChange={value=>setReportType(value as ReportCategory)}>
                       <SelectTrigger>
                         <SelectValue placeholder="What are you reporting?" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="spam">Spam</SelectItem>
-                        <SelectItem value="harassment">Harassment or Bullying</SelectItem>
-                        <SelectItem value="hate_speech">Hate Speech</SelectItem>
-                        <SelectItem value="violence">Violence or Threats</SelectItem>
-                        <SelectItem value="nudity">Nudity or Sexual Content</SelectItem>
-                        <SelectItem value="false_info">False Information</SelectItem>
-                        <SelectItem value="other">Other</SelectItem>
+                        {REPORT_CATEGORIES.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
@@ -316,53 +262,26 @@ const HelpSupport = () => {
                       value={reportDescription}
                       onChange={(e) => setReportDescription(e.target.value)}
                       placeholder="Describe the issue in detail..."
+                      maxLength={5000}
                       rows={4}
                     />
                   </div>
                   
                   <Button
-                    onClick={() => submitReport.mutate()}
-                    disabled={!reportType || !reportDescription || submitReport.isPending}
+                    onClick={submitReport}
+                    disabled={!reportType || !reportDescription.trim() || report.isPending}
                     className="w-full"
                     variant="destructive"
                   >
-                    {submitReport.isPending ? "Submitting..." : "Submit Report"}
+                    {report.isPending ? "Submitting..." : "Submit Report"}
                   </Button>
                 </CardContent>
               </Card>
 
-              {/* Previous Reports */}
-              {reports && reports.length > 0 && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Your Reports</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    {reports.map((report: any) => (
-                      <div
-                        key={report.id}
-                        className="p-4 rounded-lg border bg-muted/30"
-                      >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="flex-1 min-w-0">
-                            <h4 className="font-medium capitalize">
-                              {report.report_type.replace("_", " ")}
-                            </h4>
-                            <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
-                              {report.description}
-                            </p>
-                            <p className="text-xs text-muted-foreground mt-2">
-                              {new Date(report.created_at).toLocaleDateString()}
-                            </p>
-                          </div>
-                          {getStatusBadge(report.status)}
-                        </div>
-                      </div>
-                    ))}
-                  </CardContent>
-                </Card>
-              )}
+              <Button variant="outline" className="w-full min-h-11" onClick={()=>setParams({tab:"my-reports"})}>View my reports</Button>
             </TabsContent>
+
+            <TabsContent value="my-reports"><MyReports onNewReport={()=>setParams({tab:"report"})} /></TabsContent>
 
             {/* Policies Tab */}
             <TabsContent value="policies" className="space-y-4">
@@ -418,7 +337,6 @@ const HelpSupport = () => {
               </Card>
             </TabsContent>
           </Tabs>
-        </motion.div>
       </div>
     </MainLayout>
   );

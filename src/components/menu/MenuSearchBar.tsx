@@ -38,6 +38,7 @@ export const MENU_SEARCH_DESTINATIONS: MenuSearchItem[] = [
   {id:"account-control",label:"Account Control",description:"Sign out and account deletion",path:"/settings?section=account-control",category:"Settings",keywords:"log out logout deactivate"},
   {id:"support-ticket",label:"Contact Support",path:"/help?tab=support",category:"Support",keywords:"help feedback ticket"},
   {id:"report",label:"Report a Problem",path:"/help?tab=report",category:"Support",keywords:"bug issue abuse"},
+  {id:"my-reports",label:"My reports",description:"Track submitted report statuses",path:"/help?tab=my-reports",category:"Support",keywords:"report history submitted moderation receipt"},
   {id:"policies",label:"Help Policies",path:"/help?tab=policies",category:"Support",keywords:"guidelines rules"},
 ];
 

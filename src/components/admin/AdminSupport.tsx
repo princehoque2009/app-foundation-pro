@@ -1,3 +1,4 @@
+import { adminRpc } from "@/lib/adminOperations";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -30,14 +31,14 @@ interface SupportTicket {
   } | null;
 }
 
-export const AdminSupport = () => {
+export const AdminSupport = ({initialFilter}:{initialFilter?:string}) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
   const [adminResponse, setAdminResponse] = useState("");
-  const [filterStatus, setFilterStatus] = useState("all");
+  const [filterStatus, setFilterStatus] = useState(initialFilter==="open"?"active":"all");
 
-  const { data: tickets, isLoading } = useQuery({
+  const { data: tickets, isLoading, isError, refetch } = useQuery({
     queryKey: ["admin-support-tickets", filterStatus],
     queryFn: async () => {
       let query = supabase
@@ -45,7 +46,7 @@ export const AdminSupport = () => {
         .select("*")
         .order("created_at", { ascending: false });
 
-      if (filterStatus !== "all") {
+      if (filterStatus === "active") { query=query.in("status",["open","in_progress"]); } else if (filterStatus !== "all") {
         query = query.eq("status", filterStatus);
       }
 
@@ -70,38 +71,13 @@ export const AdminSupport = () => {
 
   const respondToTicket = useMutation({
     mutationFn: async ({ ticketId, userId, response, status }: { ticketId: string; userId: string; response: string; status: string }) => {
-      const { error } = await supabase
-        .from("support_tickets")
-        .update({ 
-          admin_response: response, 
-          status,
-          updated_at: new Date().toISOString() 
-        })
-        .eq("id", ticketId);
-      
-      if (error) throw error;
+      await adminRpc("admin_respond_to_support",{p_ticket_id:ticketId,p_response:response,p_status:status});
 
-      // Log admin action
-      await supabase.from("admin_logs").insert({
-        admin_id: user?.id,
-        action_type: "support_response",
-        target_type: "support_ticket",
-        target_id: ticketId,
-        details: { response, status },
-      });
-
-      // Notify user
-      await supabase.rpc("create_notification", {
-        p_user_id: userId,
-        p_from_user_id: user?.id,
-        p_type: "support_response",
-        p_title: "Support Response",
-        p_message: "Your support ticket has received a response.",
-        p_action_url: "/help",
-      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-support-tickets"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-operations-snapshot"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-logs"] });
       setSelectedTicket(null);
       setAdminResponse("");
       toast({ title: "Response Sent", description: "The user has been notified." });
@@ -132,6 +108,7 @@ export const AdminSupport = () => {
     }
   };
 
+  if(isError)return <div role="alert" className="admin-panel">Support queue unavailable. <Button onClick={()=>refetch()} variant="outline">Retry</Button></div>;
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -149,7 +126,7 @@ export const AdminSupport = () => {
             <SelectValue placeholder="Filter by status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Tickets</SelectItem>
+            <SelectItem value="all">All Tickets</SelectItem><SelectItem value="active">Open & in progress</SelectItem>
             <SelectItem value="open">Open</SelectItem>
             <SelectItem value="in_progress">In Progress</SelectItem>
             <SelectItem value="resolved">Resolved</SelectItem>
