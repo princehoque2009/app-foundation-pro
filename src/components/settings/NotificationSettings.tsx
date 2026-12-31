@@ -66,6 +66,8 @@ export const NotificationSettings = () => {
   const [pushChecking, setPushChecking] = useState(true);
   const [pushBusy, setPushBusy] = useState(false);
   const [testBusy, setTestBusy] = useState(false);
+  const [repairBusy, setRepairBusy] = useState(false);
+  const [testStatus, setTestStatus] = useState<{ detail: string; ok: boolean } | null>(null);
 
   const refreshState = async () => {
     const state = await getPushSubscriptionState();
@@ -107,17 +109,50 @@ export const NotificationSettings = () => {
     }
   };
 
+  const handleRepair = async () => {
+    setRepairBusy(true);
+    setTestStatus(null);
+    try {
+      const repaired = await subscribeToPush(undefined, true);
+      if (!repaired) throw new Error("Allow notification permission first.");
+      await queryClient.invalidateQueries({ queryKey: ["settings", user?.id] });
+      setTestStatus({ detail: "This device was re-registered using the current push key. Send another test notification.", ok: true });
+      toast({ title: "Device repaired", description: "Send a test notification to check delivery." });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Try again after reopening Prangon.";
+      setTestStatus({ detail, ok: false });
+      toast({ title: "Device repair failed", description: detail, variant: "destructive" });
+    } finally {
+      await refreshState();
+      setRepairBusy(false);
+    }
+  };
+
   const handleTestPush = async () => {
     setTestBusy(true);
+    setTestStatus(null);
     try {
-      const result = await sendTestPush();
-      if (result.sent > 0) toast({ title: "Test push accepted", description: "Check your device notifications." });
-      else if (result.registered === 0) toast({ title: "No registered devices", description: "Enable push on this device to finish registration.", variant: "destructive" });
-      else if (result.eligible === 0) toast({ title: "Push disabled", description: "Enable notifications for this account and device.", variant: "destructive" });
-      else toast({ title: "Delivery failed", description: result.purged ? "The old device subscription expired. Enable notifications again." : "The browser push service did not accept delivery.", variant: "destructive" });
+      const result = await sendTestPush(pushState?.deviceId);
+      const codes = result.failureCodes || {};
+      let detail: string;
+      if (result.sent > 0) detail = "The push provider accepted delivery to this device. Check your system notifications.";
+      else if (result.registered === 0) detail = "This device is not registered on the server. Repair this device or enable notifications again.";
+      else if (result.eligible === 0) detail = "Notifications are disabled for this account or device. Enable push first.";
+      else if (codes.vapid_mismatch) detail = "The push provider rejected this device's old registration key. Tap Repair this device, then test again.";
+      else if (codes.invalid_jwt) detail = "The push provider rejected the server's authentication token. This requires a server-side fix.";
+      else if (codes.provider_auth) detail = "The push provider rejected authentication. Repair this device once, then retry. If it still fails, contact support.";
+      else if (result.purged || codes.expired_subscription) detail = "This device's push subscription expired. Tap Repair this device.";
+      else if (codes.rate_limited) detail = "The push provider is rate limiting requests. Wait a few minutes before retrying.";
+      else if (codes.provider_unavailable) detail = "The push provider is temporarily unavailable. Please try later.";
+      else if (codes.invalid_subscription) detail = "The push provider rejected this device subscription. Repair this device and retry.";
+      else detail = "The browser push service did not accept delivery. Repair this device and try again.";
+      setTestStatus({ detail, ok: result.sent > 0 });
+      toast({ title: result.sent > 0 ? "Test push accepted" : "Test push not delivered", description: detail, ...(result.sent ? {} : { variant: "destructive" as const }) });
       if (!result.sent) await refreshState();
-    } catch {
-      toast({ title: "Push test failed", description: "The notification service could not accept the test.", variant: "destructive" });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "The notification service could not accept the test.";
+      setTestStatus({ detail, ok: false });
+      toast({ title: "Push test failed", description: detail, variant: "destructive" });
     } finally { setTestBusy(false); }
   };
 
@@ -151,7 +186,7 @@ export const NotificationSettings = () => {
             <Label htmlFor="push">Enable push notifications</Label>
             <Switch
               id="push"
-              disabled={(!canEnable && !pushEnabled) || pushChecking || pushBusy}
+              disabled={(!canEnable && !pushEnabled) || pushChecking || pushBusy || repairBusy || testBusy}
               checked={pushEnabled}
               onCheckedChange={handlePushToggle}
             />
@@ -161,9 +196,13 @@ export const NotificationSettings = () => {
               (pushEnabled ? "Device registered. Use the test below to check delivery."
                 : "Turn this on and allow notifications when prompted.")}
           </p>
-          <Button variant="outline" size="sm" className="mt-4" disabled={!pushEnabled || pushBusy || testBusy} onClick={handleTestPush}>
+          <Button variant="outline" size="sm" className="mt-4" disabled={!pushEnabled || !pushState?.deviceId || pushBusy || testBusy || repairBusy || pushChecking} onClick={handleTestPush}>
             {testBusy ? "Sending test…" : "Send test notification"}
           </Button>
+          {canEnable && <Button variant="outline" size="sm" className="mt-4 ml-2" disabled={pushChecking || pushBusy || testBusy || repairBusy} onClick={() => void handleRepair()}>
+            {repairBusy ? "Repairing…" : "Repair this device"}
+          </Button>}
+          {testStatus && <p role="status" className={`mt-3 text-sm ${testStatus.ok ? "text-muted-foreground" : "text-destructive"}`}>{testStatus.detail}</p>}
           {!pushEnabled && !pushChecking && !canEnable && pushState?.supported && <Button variant="ghost" size="sm" className="mt-4" onClick={() => { setPushChecking(true); void refreshState().finally(() => setPushChecking(false)); }}>Check again</Button>}
         </CardContent>
       </Card>

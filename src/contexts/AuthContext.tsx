@@ -1,6 +1,7 @@
 import { clearLocalPushSubscription } from "@/lib/push";
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { User, Session } from "@supabase/supabase-js";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
 interface AuthContextType {
@@ -17,31 +18,40 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const queryClient = useQueryClient();
+  const identity = useRef<string | null | undefined>(undefined);
+
   useEffect(() => {
-    // Set up auth state listener FIRST
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        if (event === "SIGNED_OUT") void clearLocalPushSubscription().catch(console.warn);
-        setSession(session);
-        setUser(session?.user ?? null);
-        setLoading(false);
+    let active = true;
+    let authEventReceived = false;
+    const updateSession = (nextSession: Session | null) => {
+      if (!active) return;
+      const nextId = nextSession?.user?.id ?? null;
+      const previousId = identity.current;
+      if (previousId !== undefined && previousId !== nextId) {
+        // Cancel in-flight account queries and clear cached private data before rendering another user.
+        void queryClient.cancelQueries();
+        queryClient.clear();
+        if (previousId !== null) void clearLocalPushSubscription().catch(console.warn);
       }
-    );
-
-    // THEN check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
+      identity.current = nextId;
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
       setLoading(false);
+    };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      authEventReceived = true;
+      updateSession(nextSession);
     });
-
-    return () => subscription.unsubscribe();
-  }, []);
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!authEventReceived) updateSession(session);
+    }).catch(() => { if (!authEventReceived) updateSession(null); });
+    return () => { active = false; subscription.unsubscribe(); };
+  }, [queryClient]);
 
   const signOut = async () => {
-    await supabase.auth.signOut();
-    setUser(null);
-    setSession(null);
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
   };
 
   return (

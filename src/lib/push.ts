@@ -124,20 +124,32 @@ const browserSubscription = async (setup: PushSetup) => {
 };
 
 /** Must be called from a button/switch user gesture. Never prompt on login. */
-export const subscribeToPush = async (prepared?: PushSetup): Promise<boolean> => {
+export const subscribeToPush = async (prepared?: PushSetup, forceRepair = false): Promise<boolean> => {
   if (!isPushSupported()) throw new Error(pushUnsupportedMessage());
 
   const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
   if (permission !== "granted") return false;
-  const setup = prepared ?? await preparePushSetup();
+  // Repair always fetches the current server key instead of reusing a cached config.
+  if (forceRepair) { configCache = null; configRequest = null; }
+  const setup = forceRepair ? await preparePushSetup() : prepared ?? await preparePushSetup();
   let subscription = await setup.registration.pushManager.getSubscription();
-  if (subscription && !sameKey(subscription, setup.key)) {
+  if (subscription && (forceRepair || !sameKey(subscription, setup.key))) {
     // Rotate stale endpoints created with a different application server key.
-    await subscription.unsubscribe();
+    // Stop delivery to the old endpoint and remove only this account's own row.
+    const oldEndpoint = subscription.endpoint;
+    const removed = await subscription.unsubscribe();
+    if (!removed && await setup.registration.pushManager.getSubscription())
+      throw new Error("The browser could not reset its existing push subscription. Close other Prangon tabs, reopen and retry.");
+    const { data: { user: owner } } = await supabase.auth.getUser();
+    if (owner) await supabase.from("push_subscriptions").delete().eq("user_id", owner.id).eq("endpoint", oldEndpoint);
     subscription = null;
   }
   let created = false;
   if (!subscription) { subscription = await browserSubscription(setup); created = true; }
+  if (!sameKey(subscription, setup.key)) {
+    if (created) await subscription.unsubscribe().catch(() => {});
+    throw new Error("The browser returned a subscription tied to the wrong push key. Clear Prangon's site data and enable notifications again.");
+  }
   const { data: authData, error: authError } = await supabase.auth.getUser();
   const user = authData.user;
   if (authError || !user || user.is_anonymous) {
@@ -149,18 +161,33 @@ export const subscribeToPush = async (prepared?: PushSetup): Promise<boolean> =>
     const p256dh = json.keys?.p256dh || arrayBufferToBase64(device.getKey("p256dh"));
     const auth = json.keys?.auth || arrayBufferToBase64(device.getKey("auth"));
     if (!p256dh || !auth) throw new Error("The browser returned incomplete push credentials.");
+    try {
+      const publicBytes = urlBase64ToUint8Array(p256dh);
+      const authBytes = urlBase64ToUint8Array(auth);
+      if (publicBytes.length !== 65 || authBytes.length !== 16) throw new Error("Invalid credentials");
+      await crypto.subtle.importKey("raw", publicBytes, { name: "ECDH", namedCurve: "P-256" }, false, []);
+    } catch {
+      throw new Error("The browser returned invalid subscription credentials. Repair this device and try again.");
+    }
     return supabase.from("push_subscriptions").upsert(
       { user_id: user.id, endpoint: device.endpoint, p256dh, auth, user_agent: navigator.userAgent },
       { onConflict: "endpoint" }
     ).select("id").single();
   };
-  let result = await persist(subscription);
+  let result;
+  try { result = await persist(subscription); }
+  catch (error) { if (created) await subscription.unsubscribe().catch(() => {}); throw error; }
   if (result.error?.code === "42501" || result.error?.code === "23505") {
     // Different account or stale endpoint; never transfer ownership.
     await subscription.unsubscribe();
     subscription = await browserSubscription(setup);
     created = true;
-    result = await persist(subscription);
+    if (!sameKey(subscription, setup.key)) {
+      await subscription.unsubscribe().catch(() => {});
+      throw new Error("The browser returned a subscription tied to the wrong push key.");
+    }
+    try { result = await persist(subscription); }
+    catch (error) { await subscription.unsubscribe().catch(() => {}); throw error; }
   }
   if (result.error || !result.data?.id) {
     if (created) await subscription.unsubscribe().catch(() => {});
@@ -195,7 +222,7 @@ export const unsubscribeFromPush = async () => {
 
 export type PushSubscriptionState = {
   supported: boolean; subscribed: boolean; permission: NotificationPermission;
-  reason?: string; setup?: PushSetup; needsRepair?: boolean;
+  reason?: string; setup?: PushSetup; needsRepair?: boolean; deviceId?: string;
 };
 export const getPushSubscriptionState = async (): Promise<PushSubscriptionState> => {
   if (!isPushSupported()) return { supported: false, subscribed: false, permission: "denied", reason: pushUnsupportedMessage() };
@@ -209,16 +236,22 @@ export const getPushSubscriptionState = async (): Promise<PushSubscriptionState>
     if (!sameKey(subscription, setup.key)) return { supported: true, subscribed: false, permission, setup, needsRepair: true, reason: "This device's push registration uses an old key. Enable notifications to repair it." };
     const { data: { user } } = await supabase.auth.getUser();
     if (!user || user.is_anonymous) return { supported: true, subscribed: false, permission, setup, reason: "Sign in to your Prangon account first." };
-    const { data, error } = await supabase.from("push_subscriptions").select("id").eq("endpoint", subscription.endpoint).eq("user_id", user.id).maybeSingle();
+    const { data, error } = await supabase.from("push_subscriptions").select("id,p256dh,auth").eq("endpoint", subscription.endpoint).eq("user_id", user.id).maybeSingle();
     if (error) return { supported: true, subscribed: false, permission, setup, needsRepair: true, reason: "Prangon could not verify the device registration. Try enabling notifications again." };
-    return { supported: true, subscribed: !!data && permission === "granted", permission, setup, needsRepair: !data,
-      reason: !data ? "This browser is enrolled but not linked to your Prangon account. Enable notifications to finish setup." : undefined };
+    const localP256dh = arrayBufferToBase64(subscription.getKey("p256dh"));
+    const localAuth = arrayBufferToBase64(subscription.getKey("auth"));
+    const matches = Boolean(data && localP256dh && localAuth && data.p256dh === localP256dh && data.auth === localAuth);
+    return { supported: true, subscribed: matches && permission === "granted", permission, setup, needsRepair: !matches,
+      deviceId: matches ? data?.id : undefined,
+      reason: !matches ? "This browser's subscription is not synced to your Prangon account. Repair or enable notifications to finish setup." : undefined };
   } catch (error) {
     return { supported: true, subscribed: false, permission, reason: error instanceof Error ? error.message : "Couldn’t check notification setup." };
   }
 };
 
-export type PushDeliveryResult = { sent: number; failed: number; registered?: number; eligible?: number; disabled?: number; purged?: number };
+export type PushFailureCode = "vapid_mismatch" | "invalid_jwt" | "provider_auth" | "expired_subscription" |
+  "rate_limited" | "provider_unavailable" | "invalid_subscription" | "delivery_error";
+export type PushDeliveryResult = { sent: number; failed: number; registered?: number; eligible?: number; disabled?: number; purged?: number; failureCodes?: Partial<Record<PushFailureCode, number>> };
 
 export interface SendPushArgs {
   user_ids: string[] | "all";
@@ -241,8 +274,9 @@ export const sendPush = async (args: SendPushArgs) => {
 };
 
 /** Verify delivery to the current account without notifying anyone else. */
-export const sendTestPush = async () => {
-  const { data, error } = await supabase.functions.invoke("send-push-notification", { body: { test: true } });
+export const sendTestPush = async (deviceId?: string) => {
+  if (!deviceId) throw new Error("This device has not been verified. Repair or enable notifications first.");
+  const { data, error } = await supabase.functions.invoke("send-push-notification", { body: { test: true, device_id: deviceId } });
   if (error) throw error;
   return data as PushDeliveryResult;
 };

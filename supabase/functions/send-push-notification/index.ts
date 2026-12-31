@@ -26,6 +26,62 @@ const activityTypes: Record<string, string[]> = {
   story: ["story_reaction"],
 };
 
+// Classify provider responses without ever returning/logging raw bodies,
+// endpoint URLs, authorization headers, or subscription credentials.
+type FailureCode = "vapid_mismatch" | "invalid_jwt" | "provider_auth" | "expired_subscription" |
+  "rate_limited" | "provider_unavailable" | "invalid_subscription" | "delivery_error";
+const classifyFailure = (error: unknown): FailureCode => {
+  const e = error as { statusCode?: number; body?: unknown };
+  const status = e?.statusCode;
+  const body = typeof e?.body === "string" ? e.body.slice(0, 2048).toLowerCase() : "";
+  if (status === 404 || status === 410) return "expired_subscription";
+  if (status === 401 || status === 403) {
+    if (/vapid credentials[^\n]*(do not correspond|do not match|mismatch)|vapid[^\n]*(mismatch|different key)|sender_id_mismatch|mismatchsenderid/.test(body))
+      return "vapid_mismatch";
+    if (/invalid jwt|badjwttoken|jwt[^\n]*(invalid|expired|signature)|invalid[^\n]*jwt/.test(body))
+      return "invalid_jwt";
+    return "provider_auth";
+  }
+  if (status === 429) return "rate_limited";
+  if (status && status >= 500) return "provider_unavailable";
+  if (status === 400) return "invalid_subscription";
+  return "delivery_error";
+};
+const getProvider = (endpoint: string) => {
+  try {
+    const host = new URL(endpoint).hostname;
+    if (host === "fcm.googleapis.com" || host === "android.googleapis.com") return "fcm";
+    if (host === "updates.push.services.mozilla.com" || host.endsWith(".push.services.mozilla.com")) return "mozilla";
+    if (host === "web.push.apple.com" || host.endsWith(".push.apple.com")) return "apple";
+    if (host.endsWith(".notify.windows.com")) return "windows";
+  } catch { /* no raw endpoint output */ }
+  return "other";
+};
+
+// Validate the actual web-push library's signing path in the deployed Deno
+// runtime without sending a push or accessing any account/device.
+const verifyVapidSigning = async (publicKey: string) => {
+  try {
+    const origin = "https://fcm.googleapis.com";
+    const headers = webpush.getVapidHeaders(origin, VAPID_SUBJECT, publicKey, VAPID_PRIVATE_KEY, "aes128gcm");
+    const authorization = headers.Authorization;
+    const match = authorization?.match(/^vapid t=([^,]+),\s*k=(.+)$/i);
+    if (!match || match[2] !== publicKey) return { valid: false, code: "authorization_format" };
+    const parts = match[1].split(".");
+    if (parts.length !== 3) return { valid: false, code: "jwt_format" };
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    const now = Math.floor(Date.now() / 1000);
+    if (header.alg !== "ES256" || claims.aud !== origin || claims.sub !== VAPID_SUBJECT ||
+      typeof claims.exp !== "number" || claims.exp <= now || claims.exp > now + 86400)
+      return { valid: false, code: "jwt_claims" };
+    const key = await crypto.subtle.importKey("raw", Uint8Array.from(Buffer.from(publicKey, "base64url")), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key,
+      Uint8Array.from(Buffer.from(parts[2], "base64url")), new TextEncoder().encode(parts[0] + "." + parts[1]));
+    return { valid, code: valid ? "ok" : "jwt_signature" };
+  } catch { return { valid: false, code: "signing_error" }; }
+};
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const json = (payload: unknown, status = 200) =>
@@ -34,9 +90,10 @@ Deno.serve(async (req) => {
   // Public key discovery does not expose private material or permit delivery.
   if (req.method === "GET") {
     const publicKey = getVapidPublicKey();
-    return publicKey
-      ? json({ publicKey })
-      : json({ error: "Push service is not configured", code: "PUSH_CONFIG_INVALID" }, 503);
+    if (!publicKey) return json({ error: "Push service is not configured", code: "PUSH_CONFIG_INVALID" }, 503);
+    if (new URL(req.url).searchParams.get("diagnostics") === "1")
+      return json({ vapidSigning: await verifyVapidSigning(publicKey) });
+    return json({ publicKey });
   }
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -57,12 +114,14 @@ Deno.serve(async (req) => {
     webpush.setVapidDetails(VAPID_SUBJECT, publicKey, VAPID_PRIVATE_KEY);
     const admin = createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-    type Delivery = { userIds: string[] | "all"; title: string; body: string; url: string; type: string; tag?: string };
+    type Delivery = { userIds: string[] | "all"; title: string; body: string; url: string; type: string; tag?: string; deviceId?: string };
     const deliveries: Delivery[] = [];
 
     if (body.test === true) {
       // Test buttons can only send the signed-in user a fixed test message.
-      deliveries.push({ userIds: [caller], title: "Prangon notifications", body: "Push notifications are working!", url: "/notifications", type: "test" });
+      if (body.device_id !== undefined && (typeof body.device_id !== "string" || !uuid.test(body.device_id)))
+        return json({ error: "Invalid device" }, 400);
+      deliveries.push({ userIds: [caller], title: "Prangon notifications", body: "Push notifications are working!", url: "/notifications", type: "test", deviceId: body.device_id });
     } else if (typeof body.activity === "string" && Object.hasOwn(activityTypes, body.activity)) {
       // For social activity, clients may not choose recipients or message text.
       // Only recent notifications generated by trusted DB triggers can dispatch.
@@ -101,10 +160,12 @@ Deno.serve(async (req) => {
 
     let sent = 0, failed = 0, registered = 0, eligible = 0, disabledCount = 0;
     const stale: string[] = [];
+    const failureCodes: Partial<Record<FailureCode, number>> = {};
     for (const delivery of deliveries) {
       if (delivery.userIds !== "all" && delivery.userIds.length === 0) continue;
       let query = admin.from("push_subscriptions").select("id,endpoint,p256dh,auth,user_id");
       if (delivery.userIds !== "all") query = query.in("user_id", delivery.userIds);
+      if (delivery.deviceId) query = query.eq("id", delivery.deviceId);
       const { data: subs, error: subErr } = await query;
       if (subErr) throw subErr;
       if (!subs?.length) continue;
@@ -126,13 +187,15 @@ Deno.serve(async (req) => {
         } catch (err) {
           failed++;
           const status = (err as { statusCode?: number }).statusCode;
-          if (status === 404 || status === 410) stale.push(sub.id);
-          else console.error("[push] delivery error", status);
+          const code = classifyFailure(err);
+          failureCodes[code] = (failureCodes[code] ?? 0) + 1;
+          if (code === "expired_subscription") stale.push(sub.id);
+          console.error("[push] provider refusal", { provider: getProvider(sub.endpoint), status: status ?? null, code });
         }
       }));
     }
     if (stale.length) await admin.from("push_subscriptions").delete().in("id", stale);
-    return json({ sent, failed, registered, eligible, disabled: disabledCount, purged: stale.length });
+    return json({ sent, failed, registered, eligible, disabled: disabledCount, purged: stale.length, failureCodes });
   } catch (e) {
     console.error("[send-push-notification]", e);
     return json({ error: "Push delivery failed" }, 500);
