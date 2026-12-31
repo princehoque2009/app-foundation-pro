@@ -1,3 +1,4 @@
+import { NativePushEnrollmentNotice } from "@/components/notifications/NativePushEnrollmentNotice";
 import { AndroidAppAnnouncement } from "@/components/announcements/AndroidAppAnnouncement";
 import { Seo } from "@/components/seo/Seo";
 import { NewYearCard } from "@/components/newyear/NewYearCard";
@@ -64,6 +65,7 @@ const Home = () => {
           <h1 className="sr-only">Home feed</h1>
           <div className="prangon-feed-top">
             <AndroidAppAnnouncement />
+            <NativePushEnrollmentNotice />
             <div role="tablist" aria-label="Feed filter" className="prangon-feed-tabs">
               {FEED_TABS.map((tab) => (
                 <button key={tab.id} role="tab" aria-selected={mode === tab.id} onClick={() => setMode(tab.id)} className="prangon-feed-tab">

@@ -21,3 +21,7 @@ API35 synthetic NativeAccessSnapshotTest verifies exact actor and session revisi
 ## RC5 Android document scrolling
 
 The reviewed Android-mode React source fixes the double root scroll-container issue demonstrated with mobile touch swipes. Verify actual bundled React WebView startup and touch scrolling on the owner's device; Chromium touch fixtures and native framework resource tests are complementary and are not physical WebView device evidence.
+
+## Build 14 native enrollment consent
+
+Run NativePushConsentTest with the existing packed SDK35 framework suite to verify explicit permission only, deny handling, late callback refusal, account-bound enrollment, opt-out persistence and recreation retention without silent unregister. Actual Android-origin browser consent fixture exercises Home, Settings and identity changes with fake transport. Physical handset still must confirm the changed prompt and call behavior.

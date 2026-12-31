@@ -121,7 +121,14 @@ final class SupabaseApi {
     private synchronized long epoch(){return authEpoch;}
     private synchronized void requireEpoch(long expected)throws ApiError{if(expected!=authEpoch||!signedIn())throw new ApiError(401,"Sign-in changed. Please try again.");}
     Object auth(String method,String path,byte[] body,String contentType,String prefer)throws Exception{
-        final long expected=epoch();final String token;
+        return authAtEpoch(epoch(),method,path,body,contentType,prefer);
+    }
+    Object authForActor(String actor,long expected,String method,String path,byte[] body,String contentType,String prefer)throws Exception{
+        synchronized(this){requireEpoch(expected);if(!actor.equals(userId())||recoverySession())throw new ApiError(401,"Sign-in changed. Please try again.");}
+        return authAtEpoch(expected,method,path,body,contentType,prefer);
+    }
+    private Object authAtEpoch(long expected,String method,String path,byte[] body,String contentType,String prefer)throws Exception{
+        final String token;
         synchronized(this){requireEpoch(expected);token=accessToken();requireEpoch(expected);}
         Reply r=raw(method,path,body,contentType,token,prefer);
         if(r.status==401){

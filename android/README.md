@@ -1,4 +1,4 @@
-# Prangon Android hybrid RC5
+# Prangon Android hybrid 1.3.0 release candidate
 
 Android app runs the reviewed original React/Vite UI from its packaged synthetic secure HTTPS origin. Native-only session authority and Firebase push are retained, but native call media is excluded; the existing web WebRTC implementation is the only call engine. See [HYBRID-PRIVATE-QA.md](HYBRID-PRIVATE-QA.md) for exact constraints and physical-device release gates.
 
@@ -11,3 +11,5 @@ Hybrid framework and APK validation sources are under `hybrid-qa/`. Legacy nativ
 RC4 retains the RC3 startup recovery and adds a short-lived, in-memory authoritative account access snapshot bound to the authenticated actor and native session revision. The bundled React app consumes it only for a validated active account, for at most 10 seconds, avoiding a duplicate profile request, and revalidates against the backend. Sign-out/account replacement clears the session context. Native code is not a substitute for web/backend permission checks. All current web UI updates are locally bundled; the APK remains private QA pending physical device verification.
 
 RC5 carries forward RC4 account-access and notification changes, and fixes Android-mode scrolling in the bundled React interface by eliminating competing document scroll containers and preserving native touch scroll chaining. Real Chromium touch-event regression fixtures verify the local Android-origin frontend; actual phone confirmation remains required.
+
+The 1.3.0 build 14 private release candidate retains RC5's physically verified scrolling and FCM functionality, adds explicit compact Home notification consent, exact account/epoch-bound permission requests, per-account opt-out, and asynchronous enrollment status verification. Native Activity close/recreation does not itself unregister. Browser idle policy stays unchanged; trusted Android-mode app avoids automatic 30-minute inactivity sign-out so consented background push can remain available. Actual device prompt and calling QA remain release gates.

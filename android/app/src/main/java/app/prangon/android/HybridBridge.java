@@ -108,9 +108,14 @@ final class HybridBridge {
     case "updateUser":api.browserUpdateUser(a);result=sessionResult(false,true);notify=true;break;
     case "recovery/request":api.requestRecovery(require(a,"email",320),null);result=SupabaseApi.json("ok",true);break;
     case "verifyRecovery":throw new IllegalArgumentException("Complete password recovery in your browser, then sign in here.");
-    case "push/status":result=SupabaseApi.json("available",push.available(),"enabled",api.signedIn()&&NativePushController.opted(activity,api.userId())&&NativePushController.permission(activity),"permission",NativePushController.permission(activity),"status",push.status());break;
-    case "push/settings":case "push/enable":if(!api.signedIn()||api.recoverySession())throw new IllegalArgumentException("Please sign in");ui.post(()->{if(epoch==pageEpoch&&current()){if("push/settings".equals(method))push.settings();else push.enable();}});result=SupabaseApi.json("ok",true);break;
-    case "push/disable":push.disable();result=SupabaseApi.json("ok",true);break;
+    case "push/status":{
+      String actor=api.signedIn()&&!api.recoverySession()?api.userId():"";long authEpoch=api.browserAuthEpoch();
+      result=SupabaseApi.json("userId",actor,"available",!actor.isEmpty()&&push.available(),"enabled",!actor.isEmpty()&&NativePushController.opted(activity,actor)&&NativePushController.permission(activity),"permission",push.permissionState(),"optedOut",NativePushController.explicitOptOut(activity,actor),"pending",push.pending(actor,authEpoch),"status",push.status());break;}
+    case "push/settings":case "push/enable":{
+      String actor=api.userId();long authEpoch=api.browserAuthEpoch();if(!api.signedIn()||api.recoverySession()||!actor.equals(require(a,"userId",36)))throw new IllegalArgumentException("Sign-in changed. Please try again.");
+      ui.post(()->{if(epoch==pageEpoch&&current()&&actor.equals(api.userId())&&authEpoch==api.browserAuthEpoch()){if("push/settings".equals(method))push.settings();else push.enableFor(actor,authEpoch);}});result=SupabaseApi.json("ok",true,"userId",actor);break;}
+    case "push/disable":{
+      String actor=api.userId();long authEpoch=api.browserAuthEpoch();if(!api.signedIn()||api.recoverySession()||!actor.equals(require(a,"userId",36)))throw new IllegalArgumentException("Sign-in changed. Please try again.");push.disableExplicit(actor,authEpoch);result=SupabaseApi.json("ok",true,"userId",actor);break;}
     case "ui/theme":boolean dark=a.optBoolean("dark",false);ui.post(()->{if(epoch==pageEpoch&&current())theme(dark);});result=SupabaseApi.json("ok",true);break;
     case "share":String title=optional(a,"title",160),text=optional(a,"text",4096),url=optional(a,"url",4096);Uri link=Uri.parse(url);if(!url.isEmpty()&&(!"https".equals(link.getScheme())||!"prangon.lovable.app".equals(link.getHost())||link.getUserInfo()!=null||link.getPort()!=-1))throw new IllegalArgumentException("Unsupported share URL");ui.post(()->{if(epoch==pageEpoch&&current()){Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT,title).putExtra(Intent.EXTRA_TEXT,text+(url.isEmpty()?"":"\n"+url));activity.startActivity(Intent.createChooser(i,"Share"));}});result=SupabaseApi.json("ok",true);break;
     default:throw new IllegalArgumentException("Unsupported Android action");

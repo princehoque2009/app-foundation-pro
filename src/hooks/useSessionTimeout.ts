@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { isNativeAndroid } from "@/lib/platform";
 import { supabase } from "@/integrations/supabase/client";
 
 const INACTIVITY_TIMEOUT = 30 * 60 * 1000; // 30 minutes
@@ -13,7 +14,10 @@ export const useSessionTimeout = () => {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!user) return;
+    // Background native delivery requires the encrypted device session to
+    // remain signed in. Browser idle policy stays unchanged; native explicit
+    // logout, suspension, auth expiry/revocation and device enforcement remain.
+    if (!user || isNativeAndroid) return;
 
     const resetTimer = () => {
       if (timerRef.current) clearTimeout(timerRef.current);
