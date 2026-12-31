@@ -65,7 +65,7 @@ export const TopHeader = memo(() => {
   }, [conversations]);
 
   return (
-    <header data-liquid-floating="true" className="prangon-header sticky top-0 z-40">
+    <header data-liquid-floating="true" data-floating-bar="top" className="prangon-header prangon-floating-top">
       <div className="prangon-header-inner">
         {/* Left - logo + back - can shrink */}
         <div className="flex min-w-0 flex-1 items-center gap-1">

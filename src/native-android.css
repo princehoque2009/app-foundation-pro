@@ -1,0 +1,13 @@
+/* Native shell applies Android system-bar and IME insets outside the WebView.
+   Keep the web design intact and remove web-browser overscroll affordances. */
+html.prangon-native-android,
+html.prangon-native-android body {
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  min-height: 100%;
+}
+html.prangon-native-android #root { min-height: 100dvh; }
+html.prangon-native-android button,
+html.prangon-native-android a,
+html.prangon-native-android [role="button"] { touch-action: manipulation; }
+html.prangon-native-android .prangon-shell { min-height: 100dvh; }

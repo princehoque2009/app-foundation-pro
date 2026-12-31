@@ -15,6 +15,7 @@ import { ImageViewer } from "@/components/ui/ImageViewer";
 import { SmartFeedAd } from "@/components/ads/SmartFeedAd";
 import { useCircleBookmarks } from "@/hooks/useCircleBookmarks";
 import { formatDistanceToNow } from "date-fns";
+import { circleTone } from "./CircleCard";
 import "./CirclesUI.css";
 interface Props{circle:any;userId?:string;onBack:()=>void;initialPostId?:string}
 const TABS=[{id:"posts",label:"Posts",Icon:MessageCircle},{id:"media",label:"Media",Icon:Images},{id:"members",label:"Members",Icon:Users},{id:"about",label:"About",Icon:Info}] as const;
@@ -51,7 +52,7 @@ export const InsideCirclePage=({circle:initialCircle,userId,onBack,initialPostId
   <section className="pc-hero">
    {circle.banner_url&&!bannerFailed&&<div className="pc-hero-banner"><button aria-label="View circle banner" onClick={()=>setImage(circle.banner_url)}><img src={circle.banner_url} alt="" onError={()=>setBannerFailed(true)}/></button></div>}
    <div className="pc-hero-body">
-    <div className="pc-hero-main"><button className="pc-logo-button" disabled={!circle.logo_url} onClick={()=>setImage(circle.logo_url)} aria-label="View circle logo"><Avatar className="pc-hero-logo"><AvatarImage src={circle.logo_url}/><AvatarFallback>{circle.name?.charAt(0)||"C"}</AvatarFallback></Avatar></button>
+    <div className="pc-hero-main"><button className="pc-logo-button" disabled={!circle.logo_url} onClick={()=>setImage(circle.logo_url)} aria-label="View circle logo"><Avatar className="pc-hero-logo" data-tone={circleTone(circle.category)}><AvatarImage src={circle.logo_url}/><AvatarFallback>{circle.name?.charAt(0)||"C"}</AvatarFallback></Avatar></button>
       <div className="pc-hero-heading"><h1>{circle.name}</h1><div className="pc-hero-meta">{circle.privacy==="private"?<Lock/>:<Globe/>}<span>{circle.privacy==="private"?"Private":"Public"} · {circle.category||"General"}</span></div></div></div>
     {circle.description&&<p className="pc-hero-description">{circle.description}</p>}
     <div className="pc-hero-actions">{isAdmin&&<><button className="pc-secondary" onClick={()=>setShowAdmin(true)}><Settings/> Manage</button><button className="pc-primary" onClick={()=>setShowInvite(true)}><UserPlus/> Invite</button></>}{!isMember&&!membersLoading&&circle.privacy==="public"&&<button className="pc-primary" disabled={joining} onClick={()=>void join()}><UserPlus/> Join circle</button>}{!isMember&&circle.privacy==="private"&&<span className="pc-private-note"><Lock/> Invitation required</span>}</div>

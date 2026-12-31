@@ -1,3 +1,4 @@
+import { publicAppOrigin } from "@/lib/platform";
 import { MoreVertical, Edit, Trash2, Flag, Share2, Pin, PinOff, Archive, BarChart3, Link2, Download, EyeOff, BellOff, ThumbsDown } from "lucide-react";
 import {
   DropdownMenu,
@@ -45,7 +46,7 @@ export const PostMenu = ({ postId, postUserId, isPinned = false, mediaUrl, media
     if (onShare) {
       onShare();
     } else {
-      const postUrl = `${window.location.origin}/post/${postId}`;
+      const postUrl = `${publicAppOrigin()}/post/${postId}`;
       navigator.clipboard.writeText(postUrl);
       toast({
         title: "Link copied!",
@@ -55,7 +56,7 @@ export const PostMenu = ({ postId, postUserId, isPinned = false, mediaUrl, media
   };
 
   const handleCopyLink = () => {
-    const postUrl = `${window.location.origin}/post/${postId}`;
+    const postUrl = `${publicAppOrigin()}/post/${postId}`;
     navigator.clipboard.writeText(postUrl);
     toast({
       title: "Link copied!",

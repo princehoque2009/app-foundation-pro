@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
 import { ExternalLink, Sparkles } from "lucide-react";
@@ -8,6 +8,31 @@ import { cn } from "@/lib/utils";
 interface SmartFeedAdProps {
   className?: string;
   placement?: "home_feed" | "circles" | "stories" | "explore" | "profile";
+}
+
+// A long timeline contains several ad slots. They share the same data and
+// realtime update stream; duplicate channels with a fixed topic can crash
+// Supabase when the second slot mounts. Ref-count the one shared listener.
+let sharedAdChannel: ReturnType<typeof supabase.channel> | null = null;
+let channelGeneration = 0;
+const adClients = new Map<QueryClient, number>();
+function subscribeAdUpdates(client: QueryClient) {
+  adClients.set(client, (adClients.get(client) || 0) + 1);
+  if (!sharedAdChannel) {
+    sharedAdChannel = supabase.channel("advertisements-realtime-" + (++channelGeneration))
+      .on("postgres_changes", { event: "*", schema: "public", table: "advertisements" }, () => {
+        adClients.forEach((_count, current) => current.invalidateQueries({ queryKey: ["active-feed-ad"] }));
+      }).subscribe();
+  }
+  return () => {
+    const remaining = (adClients.get(client) || 1) - 1;
+    if (remaining > 0) adClients.set(client, remaining); else adClients.delete(client);
+    if (!adClients.size && sharedAdChannel) {
+      const channel = sharedAdChannel;
+      sharedAdChannel = null;
+      void supabase.removeChannel(channel);
+    }
+  };
 }
 
 export const SmartFeedAd = ({ className, placement = "home_feed" }: SmartFeedAdProps) => {
@@ -42,24 +67,8 @@ export const SmartFeedAd = ({ className, placement = "home_feed" }: SmartFeedAdP
     staleTime: 30 * 1000, // 30 seconds for real-time feel
   });
 
-  // Real-time subscription for ad updates
-  useEffect(() => {
-    const channel = supabase
-      .channel("advertisements-realtime")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "advertisements" },
-        () => {
-          // Invalidate all ad queries to refresh instantly
-          queryClient.invalidateQueries({ queryKey: ["active-feed-ad"] });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [queryClient]);
+  // One shared real-time subscription, regardless of the number of ad slots.
+  useEffect(() => subscribeAdUpdates(queryClient), [queryClient]);
 
   // Track impression
   const impressionMutation = useMutation({

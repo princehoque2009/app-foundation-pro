@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { MyFriends } from "@/components/friends/MyFriends";
 import { FriendSuggestions } from "@/components/friends/FriendSuggestions";
@@ -18,7 +18,9 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 const Friends = () => {
-  const [tab, setTab] = useState<TabId>(() => new URLSearchParams(window.location.search).get("tab") === "close-friends" ? "close-friends" : "followers");
+  const [params, setParams] = useSearchParams();
+  const tab: TabId = TABS.find(item=>item.id===params.get("tab"))?.id ?? "followers";
+  const setTab=(id:TabId)=>setParams({tab:id});
 
   return (
     <MainLayout>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
@@ -68,6 +68,25 @@ const Messages = () => {
   const [noteTarget, setNoteTarget] = useState<{ friend: Profile; note: UserNote } | null>(null);
   const [chatDraft, setChatDraft] = useState<string | undefined>(undefined);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const messengerHeaderRef = useRef<HTMLElement>(null);
+  const messengerPanelRef = useRef<HTMLDivElement>(null);
+
+  // The header overlays the conversation scroll area, but its initial space is
+  // always reserved. Measuring real height also handles device safe areas and
+  // text scaling without shifting when the bars temporarily hide.
+  useLayoutEffect(() => {
+    const header = messengerHeaderRef.current;
+    const panel = messengerPanelRef.current;
+    if (!header || !panel) return;
+    const measure = () => {
+      const height = header.offsetHeight;
+      if (height > 0) panel.style.setProperty("--prangon-messenger-header-height", height + "px");
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [tab, selectedFriend]);
 
   useSelfPresence();
 
@@ -312,8 +331,8 @@ const Messages = () => {
 
   const renderChatsScreen = () => (
     <>
-      {/* Header - fixed like IG, not sticky scrolling away */}
-      <header className="shrink-0 z-20 bg-background/95 backdrop-blur-md border-b border-border/60">
+      {/* Floating list actions stay available at every depth when idle. */}
+      <header ref={messengerHeaderRef} data-floating-bar="top" className="prangon-messenger-floating-top shrink-0 z-20 bg-background/95 backdrop-blur-md border-b border-border/60">
         <div className="flex items-center gap-3 px-4 pt-5 pb-3">
           <button
             onClick={() => navigate("/")}
@@ -374,7 +393,10 @@ const Messages = () => {
         </div>
       </header>
 
-      {/* Notes bar - fixed */}
+      <ScrollArea className="flex-1 min-h-0">
+      <div className="prangon-messenger-header-spacer" aria-hidden="true" />
+
+      {/* Notes and filters scroll naturally behind the floating header. */}
       <div className="shrink-0 border-b border-border/20">
         <NotesBar
           self={selfProfile}
@@ -413,8 +435,7 @@ const Messages = () => {
         )}
       </div>
 
-      {/* Scrollable list only - like Instagram */}
-      <ScrollArea className="flex-1 min-h-0">
+      {/* Conversation rows */}
         <div className={cn("px-3 pb-32 space-y-1", selectedFriend && "md:pb-4")}>
           {friendsLoading ? (
             Array.from({ length: 6 }).map((_, i) => (
@@ -544,8 +565,9 @@ const Messages = () => {
         <div className="flex flex-1 min-h-0 overflow-hidden w-full">
           {/* Left column - like IG: fixed width, full height, independent scroll */}
           <div
+            ref={messengerPanelRef}
             className={cn(
-              "w-full md:w-[360px] lg:w-[380px] xl:w-[400px] border-r bg-background flex flex-col overflow-hidden h-full md:h-screen shrink-0",
+              "prangon-messenger-list-panel w-full md:w-[360px] lg:w-[380px] xl:w-[400px] border-r bg-background flex flex-col overflow-hidden h-full md:h-screen shrink-0",
               selectedFriend ? "hidden md:flex" : "flex"
             )}
           >

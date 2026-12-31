@@ -1,3 +1,4 @@
+import { isNativeAndroid } from "@/lib/platform";
 import { supabase } from "@/integrations/supabase/client";
 
 const urlBase64ToUint8Array = (base64String: string): Uint8Array<ArrayBuffer> => {
@@ -18,11 +19,12 @@ const isIosWithoutInstallation = () => {
   return ios && !(window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone);
 };
 
-export const isPushSupported = () => typeof window !== "undefined" &&
+export const isPushSupported = () => !isNativeAndroid && typeof window !== "undefined" &&
   window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window &&
   !isIosWithoutInstallation();
 
 export const pushUnsupportedMessage = () => {
+  if (isNativeAndroid) return "In-app alerts and calls work while Prangon is running. Native push notifications while the Android app is closed are not enabled yet.";
   if (typeof navigator === "undefined") return "Push is unavailable in this browser.";
   if (isIosWithoutInstallation())
     return "On iPhone or iPad, open Prangon in Safari, tap Share → Add to Home Screen, then open the installed app.";

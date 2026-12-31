@@ -1,3 +1,4 @@
+import { publicAppOrigin } from "@/lib/platform";
 import { useState } from "react";
 import { MoreVertical, LogOut, Flag, Share2, BellOff, Trash2, Edit, Users, Pin, Megaphone, Image } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -62,7 +63,7 @@ export const CircleOptionsMenu = ({ circle, userId, isAdmin, isMember, onOpenAdm
   };
 
   const handleShare = async () => {
-    const url = `${window.location.origin}/circles?circle=${encodeURIComponent(circle.id)}`;
+    const url = `${publicAppOrigin()}/circles?circle=${encodeURIComponent(circle.id)}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: circle.name, text: circle.description || `Join ${circle.name} on Prangon!`, url });

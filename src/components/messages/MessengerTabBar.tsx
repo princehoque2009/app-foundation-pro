@@ -25,7 +25,7 @@ export const MessengerTabBar = memo(({ active, onChange, unreadCount = 0 }: Mess
   const reduced = usePrefersReducedMotion();
   const spring = reduced ? { duration: 0 } : SPRING;
   return (
-    <nav aria-label="Messenger navigation" data-testid="messenger-bottom-navigation" className="prangon-bottom-nav messenger-bottom-nav safe-area-bottom">
+    <nav aria-label="Messenger navigation" data-testid="messenger-bottom-navigation" data-floating-bar="bottom" className="prangon-bottom-nav messenger-bottom-nav safe-area-bottom">
       <div className="pbn-glass">
         {TABS.map(({ key, label, icon: Icon }) => {
           const isActive = active === key;

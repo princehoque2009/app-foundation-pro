@@ -1,3 +1,4 @@
+import { getProfileTheme } from "@/lib/profileThemes";
 import { useState, useRef, useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -100,7 +101,7 @@ export const CoverPhotoUploader = ({ userId, currentCoverUrl, isOwner, onImageCl
             </motion.div>
           ) : (
             <div className="absolute inset-0 profile-cosmetic-cover flex items-center justify-center">
-              {isGifHidden ? <span className="text-[11px] text-muted-foreground bg-background/80 px-3 py-1 rounded-full">GIF hidden on {theme} • Switch to Nitro to show</span> : null}
+              {isGifHidden ? <span className="text-[11px] text-muted-foreground bg-background/80 px-3 py-1 rounded-full">GIF hidden on {getProfileTheme(theme).label} • Switch to Nitro to show</span> : null}
             </div>
           )}
         </AnimatePresence>

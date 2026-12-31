@@ -1,3 +1,4 @@
+import { publicAppOrigin } from "@/lib/platform";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect, useRef } from "react";
@@ -132,7 +133,7 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
   const handleEdit = () => setShowEditDialog(true);
 
   const handleShare = async () => {
-    const postUrl = `${window.location.origin}/post/${id}`;
+    const postUrl = `${publicAppOrigin()}/post/${id}`;
     if (navigator.share) {
       try { await navigator.share({ title: 'Check out this post on Prangon', text: content, url: postUrl }); } catch {}
     } else {

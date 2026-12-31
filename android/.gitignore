@@ -1,11 +1,6 @@
-.gradle/
-build/
-app/build/
-local.properties
-*.jks
-*.keystore
-keystore.properties
+.build/
 release/
-
-.manual-build/
-__pycache__/
+*.jks
+*.p12
+*.keystore
+local.properties

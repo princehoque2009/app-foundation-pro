@@ -1,3 +1,4 @@
+import { publicAppOrigin } from "@/lib/platform";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Heart, MessageCircle, Share2, Bookmark, Star } from "lucide-react";
 import { useToggleLike, usePostLikes } from "@/hooks/usePostInteractions";
@@ -75,7 +76,7 @@ export const ReelCard = memo(({ id, authorId, author, caption, visibility, video
 
   const handleLike = () => { if (!toggleLike.isPending) toggleLike.mutate(isLiked); };
   const handleShare = async () => {
-    const url = `${window.location.origin}/post/${id}`;
+    const url = `${publicAppOrigin()}/post/${id}`;
     try {
       if (navigator.share) await navigator.share({ title: "Prangon reel", url });
       else {

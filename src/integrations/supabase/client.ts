@@ -2,6 +2,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 import { brokeredPreviewStorage } from './previewAuthStorage';
+import { isNativeAndroid, publicAppOrigin } from '@/lib/platform';
 
 const SUPABASE_URL = "https://tlknidtjixekowxmhacw.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRsa25pZHRqaXhla293eG1oYWN3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTk2NzY0MzgsImV4cCI6MjA3NTI1MjQzOH0.-Mde5RouwtHYkWsvr98xaFclLbPITaUB27okbxd02NM";
@@ -14,5 +15,17 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     storage: brokeredPreviewStorage(),
     persistSession: true,
     autoRefreshToken: true,
+    ...(isNativeAndroid ? { flowType: "pkce" as const, detectSessionInUrl: true } : {}),
   }
 });
+/** Native password recovery is deliberately completed in the normal browser
+ * while the app-specific redirect is not configured. An implicit recovery
+ * request needs no PKCE verifier from the Android WebView in that browser. */
+export const sendRecoveryEmail = (email: string, path = "/auth?reset=true") => {
+  const recoveryClient = isNativeAndroid
+    ? createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+        auth: { flowType: "implicit", persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      })
+    : supabase;
+  return recoveryClient.auth.resetPasswordForEmail(email, { redirectTo: `${publicAppOrigin()}${path}` });
+};

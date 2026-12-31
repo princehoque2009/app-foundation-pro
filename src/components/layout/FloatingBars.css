@@ -1,0 +1,71 @@
+/* The app header reserves its ordinary height in document flow but the actual
+   glass surface is viewport-fixed. Hiding either bar never changes padding,
+   scroll height or the position of the content under a user's finger. */
+.prangon-shell {
+  --prangon-floating-top-height: calc(max(10px, env(safe-area-inset-top, 0px)) + 68px);
+}
+.prangon-floating-header-spacer {
+  height: var(--prangon-floating-top-height);
+  width: 100%;
+  pointer-events: none;
+}
+.prangon-header.prangon-floating-top {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 45;
+  pointer-events: none;
+}
+.prangon-floating-top .prangon-header-inner { pointer-events: auto; }
+/* Local search/filter/settings headers should not compete with the app bar. */
+.prangon-shell[data-app-header="true"] .prangon-main .sticky.top-14,
+.prangon-shell[data-app-header="true"] .prangon-main .sticky.top-0.z-40 {
+  top: var(--prangon-floating-top-height);
+}
+
+/* Messenger's list header remains within the left panel on desktop; the list
+   itself scrolls behind it after an ordinary measured initial spacer. */
+.prangon-messenger-list-panel { position: relative; }
+.prangon-messenger-floating-top {
+  position: absolute;
+  inset: 0 0 auto;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.prangon-messenger-header-spacer {
+  height: var(--prangon-messenger-header-height, 120px);
+  pointer-events: none;
+}
+
+.prangon-shell [data-floating-bar] {
+  opacity: 1;
+  transition: transform 180ms cubic-bezier(.22,1,.36,1), opacity 140ms ease;
+}
+.prangon-shell[data-bars-scrolling="true"] [data-floating-bar="top"] {
+  transform: translate3d(0, calc(-100% - 12px), 0);
+  opacity: 0;
+  pointer-events: none;
+}
+.prangon-shell[data-bars-scrolling="true"] [data-floating-bar="bottom"] {
+  transform: translate3d(0, calc(100% + 12px), 0);
+  opacity: 0;
+  pointer-events: none;
+}
+.prangon-shell[data-bars-scrolling="true"] [data-floating-bar="top"] .prangon-header-inner,
+.prangon-shell[data-bars-scrolling="true"] [data-floating-bar="bottom"] .pbn-glass {
+  pointer-events: none;
+}
+
+/* Keyboard users can always reach the actual controls; focusing one reveals
+   the surface without taking it out of the accessibility tree. */
+.prangon-shell[data-bars-scrolling="true"] [data-floating-bar]:has(:focus-visible) {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.prangon-shell[data-bars-scrolling="true"] [data-floating-bar]:has(:focus-visible) .prangon-header-inner,
+.prangon-shell[data-bars-scrolling="true"] [data-floating-bar]:has(:focus-visible) .pbn-glass {
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .prangon-shell [data-floating-bar] { transition: none; }
+  .prangon-shell[data-bars-scrolling="true"] [data-floating-bar] { transform: none; }
+}

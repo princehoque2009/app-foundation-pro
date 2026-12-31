@@ -1,3 +1,4 @@
+import { publicAppOrigin } from "@/lib/platform";
 import { useState, useEffect } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { MoreVertical, Heart, MessageCircle, Share2, Trash2, Pin, Flag, Copy, Eye, EyeOff, UserMinus, Link2, Bookmark } from "lucide-react";
@@ -137,7 +138,7 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
   };
 
   const handleCopyLink = async () => {
-    const url = `${window.location.origin}/circles?circle=${encodeURIComponent(circle.id)}&post=${encodeURIComponent(post.id)}`;
+    const url = `${publicAppOrigin()}/circles?circle=${encodeURIComponent(circle.id)}&post=${encodeURIComponent(post.id)}`;
     try{await navigator.clipboard.writeText(url);toast({title:"Link copied!"})}catch{toast({title:"Couldn't copy link",variant:"destructive"})}
   };
 

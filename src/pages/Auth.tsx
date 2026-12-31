@@ -1,3 +1,4 @@
+import { verificationRedirectUrl } from "@/lib/platform";
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -209,7 +210,7 @@ const Auth = () => {
     try {
       dateOfBirthSchema.parse(dateOfBirth);
       
-      const redirectUrl = `${window.location.origin}/`;
+      const redirectUrl = verificationRedirectUrl();
       
       const { error } = await supabase.auth.signUp({
         email,

@@ -63,8 +63,27 @@ const Settings = () => {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const [activeSection, setActiveSection] = useState<SettingsSection>(() => searchParams.get("section") === "notifications" ? "notifications" : "main");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sectionIds: SettingsSection[] = ["main","account","privacy","security","notifications","appearance","data","safety","help","account-control","verification","terms"];
+  const requestedSection=searchParams.get("section") as SettingsSection;
+  const activeSection:SettingsSection=sectionIds.includes(requestedSection)?requestedSection:"main";
+  const setActiveSection=(section:SettingsSection)=>setSearchParams(section==="main"?{}:{section});
+  const focusTarget=searchParams.get("focus");
+  // Wait until the animated section is mounted, then land on the specific card.
+  useEffect(()=>{
+    if(activeSection!=="appearance"||!["theme","language","sound"].includes(focusTarget??"")){
+      window.scrollTo({top:0,behavior:"instant"});
+      return;
+    }
+    let frame=0, attempts=0;
+    const locate=()=>{
+      const node=document.getElementById(`settings-${focusTarget}`);
+      if(node){node.scrollIntoView({block:"start",behavior:"instant"});node.focus({preventScroll:true});return;}
+      if(attempts++<90)frame=requestAnimationFrame(locate);
+    };
+    frame=requestAnimationFrame(locate);
+    return ()=>cancelAnimationFrame(frame);
+  },[activeSection,focusTarget]);
   const [autoDownload, setAutoDownload] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [vibrationEnabled, setVibrationEnabled] = useState(true);
@@ -137,7 +156,7 @@ const Settings = () => {
     <div className="sticky top-0 z-40 bg-background/80 backdrop-blur-xl border-b border-border">
       <div className="flex items-center h-14 px-4 max-w-screen-xl mx-auto gap-3">
         <button
-          onClick={() => setActiveSection("main")}
+          onClick={() => setActiveSection("main")} aria-label="Back to settings"
           className="p-2 -ml-2 rounded-full hover:bg-muted/60 transition-colors"
         >
           <ArrowLeft className="h-5 w-5 text-foreground" />
@@ -198,7 +217,7 @@ const Settings = () => {
   const renderAppearance = () => (
     <div className="max-w-screen-md mx-auto px-4 py-4 space-y-6">
       {/* Theme */}
-      <Card>
+      <Card id="settings-theme" tabIndex={-1} className="scroll-mt-32">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Palette className="h-5 w-5 text-foreground" />
@@ -230,7 +249,7 @@ const Settings = () => {
       </Card>
 
       {/* Language */}
-      <Card>
+      <Card id="settings-language" tabIndex={-1} className="scroll-mt-32">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Languages className="h-5 w-5 text-foreground" />
@@ -263,7 +282,7 @@ const Settings = () => {
       </Card>
 
       {/* Sound & Vibration */}
-      <Card>
+      <Card id="settings-sound" tabIndex={-1} className="scroll-mt-32">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Volume2 className="h-5 w-5 text-foreground" />
@@ -366,7 +385,7 @@ const Settings = () => {
       {[
         { icon: Ban, label: "Blocked Users", desc: "Manage your blocked users list", action: () => navigate("/friends") },
         { icon: MessageSquareOff, label: "Muted Users", desc: "Users you've muted won't know", action: () => {} },
-        { icon: Flag, label: "Report a Problem", desc: "Report bugs, issues, or violations", action: () => navigate("/help-support") },
+        { icon: Flag, label: "Report a Problem", desc: "Report bugs, issues, or violations", action: () => navigate("/help?tab=report") },
       ].map((item, i) => (
         <Card key={i} className="cursor-pointer hover:bg-muted/30 transition-colors" onClick={item.action}>
           <CardContent className="flex items-center gap-3.5 p-4">
@@ -387,7 +406,7 @@ const Settings = () => {
   const renderHelp = () => (
     <div className="max-w-screen-md mx-auto px-4 py-4 space-y-4">
       {[
-        { icon: HeadphonesIcon, label: "Contact Support", desc: "Get help from our team", action: () => navigate("/help-support") },
+        { icon: HeadphonesIcon, label: "Contact Support", desc: "Get help from our team", action: () => navigate("/help?tab=support") },
         { icon: BookOpen, label: "Community Guidelines", desc: "Our community standards", action: () => navigate("/community-standards") },
         { icon: Info, label: "About Prangon", desc: "Version and app info", action: () => navigate("/about") },
       ].map((item, i) => (

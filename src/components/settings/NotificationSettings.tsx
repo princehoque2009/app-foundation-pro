@@ -1,3 +1,4 @@
+import { isNativeAndroid } from "@/lib/platform";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -172,8 +173,12 @@ export const NotificationSettings = () => {
 
   return (
     <div className="space-y-6">
-      {/* Main toggles */}
-      <Card>
+      {/* Native Android uses its own secure local UI, not Chrome Web Push. */}
+      {isNativeAndroid ? <Card>
+        <CardHeader><CardTitle className="text-base">Android notifications</CardTitle>
+          <CardDescription>Messages, calls and activity appear in your inbox and update while Prangon is running. Background push when the Android app is fully closed requires native notification setup and is not available in this version.</CardDescription>
+        </CardHeader>
+      </Card> : <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Bell className="h-5 w-5 text-foreground" />
@@ -207,7 +212,7 @@ export const NotificationSettings = () => {
           {testStatus && <p role="status" className={`mt-3 text-sm ${testStatus.ok ? "text-muted-foreground" : "text-destructive"}`}>{testStatus.detail}</p>}
           {!pushEnabled && !pushChecking && !canEnable && pushState?.supported && <Button variant="ghost" size="sm" className="mt-4" onClick={() => { setPushChecking(true); void refreshState().finally(() => setPushChecking(false)); }}>Check again</Button>}
         </CardContent>
-      </Card>
+      </Card>}
 
 
       <Card>

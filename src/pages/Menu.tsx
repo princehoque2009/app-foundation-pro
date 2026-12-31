@@ -1,3 +1,4 @@
+import { publicAppOrigin, isNativeAndroid } from "@/lib/platform";
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -43,7 +44,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { useRoles } from "@/contexts/RolesContext";
-import { MenuSearchBar } from "@/components/menu/MenuSearchBar";
+import { MenuSearchBar, MENU_SEARCH_DESTINATIONS, type MenuSearchItem } from "@/components/menu/MenuSearchBar";
 import { cn } from "@/lib/utils";
 import { androidRelease, isAndroidReleaseAvailable } from "@/lib/androidRelease";
 import { ArchivedPostsModal } from "@/components/ArchivedPostsModal";
@@ -60,13 +61,14 @@ interface MenuItem {
 const mainMenuItems: MenuItem[] = [
   { id: "messages", icon: MessageCircle, label: "Messages", description: "Your conversations", path: "/messages" },
   { id: "notifications", icon: Bell, label: "Notifications", description: "Manage your alerts", path: "/notifications" },
-  { id: "followers", icon: Heart, label: "Followers", description: "People following you", path: "/friends" },
-  { id: "close-friends", icon: Star, label: "Close Friends", description: "Manage your private list", path: "/friends?tab=close-friends" },
+  { id: "followers", icon: Heart, label: "Followers", description: "People following you", path: "/friends?tab=followers" },
   { id: "groups", icon: Users, label: "Groups", description: "Your group chats", path: "/groups" },
   { id: "reels", icon: Film, label: "Reels", description: "Watch short videos", path: "/reels" },
   { id: "live", icon: Radio, label: "Live", description: "Go live or watch", path: "/live" },
   { id: "lab", icon: FlaskConical, label: "Lab", description: "Pages & communities", path: "/lab" },
 ];
+
+const closeFriendsItem: MenuItem = { id: "close-friends", icon: Star, label: "Close Friends", description: "Manage your private list", path: "/friends?tab=close-friends" };
 
 const quickAccessItems: MenuItem[] = [
   { id: "activity", icon: History, label: "Activity Log", description: "Your recent activity", path: "/activity-log" },
@@ -95,6 +97,7 @@ const Menu = () => {
   const { data: androidDownloadAvailable } = useQuery({
     queryKey: ["android-release", androidRelease.sha256],
     queryFn: isAndroidReleaseAvailable,
+    enabled: !isNativeAndroid,
     staleTime: 5 * 60 * 1000,
     retry: false,
   });
@@ -121,7 +124,7 @@ const Menu = () => {
   };
 
   const handleShareProfile = async () => {
-    const profileUrl = `${window.location.origin}/profile/${user?.id}`;
+    const profileUrl = `${publicAppOrigin()}/profile/${user?.id}`;
     if (navigator.share) {
       try {
         await navigator.share({
@@ -137,7 +140,7 @@ const Menu = () => {
   };
 
   const handleCopyLink = async () => {
-    const profileUrl = `${window.location.origin}/profile/${user?.id}`;
+    const profileUrl = `${publicAppOrigin()}/profile/${user?.id}`;
     await navigator.clipboard.writeText(profileUrl);
     toast({ title: "Link copied!", description: "Profile link copied to clipboard." });
   };
@@ -157,6 +160,23 @@ const Menu = () => {
     path: "#",
     onClick: () => setArchiveModalOpen(true),
   };
+
+  const searchItems: MenuSearchItem[] = [
+    ...[closeFriendsItem, ...mainMenuItems].map(item=>({...item,category:"Menu",keywords:item.id==="followers"?"friends people connections following":undefined})),
+    ...[...quickAccessItems,archiveMenuItem].map(item=>({...item,category:"Quick Access"})),
+    ...roleItems.map(item=>({...item,category:"Panels"})),
+    ...settingsItems.map(item=>({...item,category:"Settings"})),
+    ...legalItems.map(item=>({...item,category:"Legal"})),
+    ...MENU_SEARCH_DESTINATIONS,
+    ...(!isNativeAndroid && androidDownloadAvailable ? [{
+      id:"android-download", label:"Android app", description:"Download the standalone APK", category:"Settings", keywords:"apk install android download",
+      onClick:()=>requestAnimationFrame(()=>{
+        const link=document.getElementById("android-app-download");
+        link?.scrollIntoView({block:"center",behavior:"smooth"});
+        link?.focus({preventScroll:true});
+      }),
+    }] : []),
+  ];
 
   const renderMenuRow = (item: MenuItem, index: number, delay: number = 0) => (
     <motion.button
@@ -202,8 +222,8 @@ const Menu = () => {
 
       <div className="max-w-screen-md mx-auto px-4 py-4 space-y-1">
         {/* Search */}
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <MenuSearchBar />
+        <motion.div className="relative z-50" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+          <MenuSearchBar items={searchItems} />
         </motion.div>
 
         {/* Profile Card */}
@@ -241,7 +261,7 @@ const Menu = () => {
           {[
             { icon: Share2, label: "Share", action: handleShareProfile },
             { icon: Link2, label: "Copy Link", action: handleCopyLink },
-            { icon: MessageSquare, label: "Feedback", action: () => navigate("/help") },
+            { icon: MessageSquare, label: "Feedback", action: () => navigate("/help?tab=support") },
             { icon: Info, label: "About", action: () => navigate("/about") },
           ].map((item) => (
             <button
@@ -256,6 +276,14 @@ const Menu = () => {
             </button>
           ))}
         </motion.div>
+
+        {/* Private audience shortcut — visible even without searching. */}
+        <button type="button" onClick={()=>navigate(closeFriendsItem.path)}
+          className="w-full flex items-center gap-3.5 p-3.5 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 hover:bg-emerald-500/10 transition-colors text-left">
+          <span className="w-10 h-10 rounded-xl flex items-center justify-center bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0"><Star className="h-5 w-5 fill-current"/></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-foreground">{closeFriendsItem.label}</span><span className="block text-xs text-muted-foreground">Choose who sees your Close Friends posts, reels, stories and notes</span></span>
+          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0"/>
+        </button>
 
         {/* Main Menu */}
         {renderSectionLabel("Features")}
@@ -284,8 +312,9 @@ const Menu = () => {
         {renderSectionLabel("Settings")}
         <div className="prangon-menu-group space-y-0.5">
           {settingsItems.map((item, i) => renderMenuRow(item, i, 0.5))}
-          {androidDownloadAvailable && (
+          {!isNativeAndroid && androidDownloadAvailable && (
             <a
+              id="android-app-download"
               href={androidRelease.url}
               download={androidRelease.filename}
               className="w-full flex items-center gap-3.5 p-3.5 rounded-2xl hover:bg-muted/40 transition-all text-left group"
@@ -296,7 +325,7 @@ const Menu = () => {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-foreground">Download Prangon for Android</p>
-                <p className="text-xs text-muted-foreground">APK · v{androidRelease.version} · Android 6+</p>
+                <p className="text-xs text-muted-foreground">APK preview · v{androidRelease.version} · Android 6+</p>
               </div>
               <ChevronRight className="h-4 w-4 text-muted-foreground/50 shrink-0" />
             </a>

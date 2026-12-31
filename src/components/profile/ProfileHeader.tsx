@@ -1,3 +1,4 @@
+import { publicAppOrigin } from "@/lib/platform";
 import { useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,7 @@ export const ProfileHeader = ({
   };
 
   const handleShare = async () => {
-    const profileUrl = `${window.location.origin}/profile/${userId}`;
+    const profileUrl = `${publicAppOrigin()}/profile/${userId}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: `@${profile?.username} on Prangon`, url: profileUrl });
@@ -127,7 +128,7 @@ export const ProfileHeader = ({
               <UserRolesDisplay userId={userId} size="sm" />
             </div>
             <div className="mt-1 text-sm text-muted-foreground">@{profile?.username || "member"}</div>
-            {isOwner&&theme!=="default"&&<span className="inline-flex mt-2 px-2.5 py-1 rounded-full border border-border/60 profile-cosmetic-name text-xs font-medium">{appearance.label} theme</span>}
+            {theme!=="default"&&<span className="profile-theme-signature inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-full border profile-cosmetic-name text-xs font-medium"><span aria-hidden="true" className="profile-theme-mark" />{appearance.label}</span>}
             {profile?.bio && <p className="text-sm text-foreground/85 leading-relaxed pt-3 max-w-md mx-auto whitespace-pre-wrap">{profile.bio}</p>}
             {profile?.social_links && typeof profile.social_links === 'object' && Object.keys(profile.social_links as any).length > 0 && <div className="pt-3 flex justify-center"><SocialLinksInline links={profile.social_links} /></div>}
             {profile?.country && <div className="mt-2 text-[11px] uppercase tracking-widest text-muted-foreground">{profile.country}</div>}

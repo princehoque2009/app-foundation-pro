@@ -1,3 +1,4 @@
+import { isNativeAndroid } from "@/lib/platform";
 import { PushEnrollmentNotice } from "@/components/notifications/PushEnrollmentNotice";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
@@ -148,7 +149,7 @@ const App = () => {
               <AppSettingsProvider>
                 <RolesProvider>
                   <CallProvider>
-                  {!showSplash && !showOnboarding && <PushEnrollmentNotice />}
+                  {!isNativeAndroid && !showSplash && !showOnboarding && <PushEnrollmentNotice />}
                   <Suspense fallback={<RouteLoading />}>
                     <Routes>
                     <Route path="/auth" element={<Auth />} />

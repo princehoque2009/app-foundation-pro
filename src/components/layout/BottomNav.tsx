@@ -78,6 +78,7 @@ export const BottomNav = memo(({ dimmed = false }: BottomNavProps) => {
     <nav
       aria-label="Primary navigation"
       data-testid="bottom-navigation"
+      data-floating-bar="bottom"
       className="prangon-bottom-nav safe-area-bottom"
     >
       <motion.div

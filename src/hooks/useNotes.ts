@@ -127,23 +127,24 @@ export const useDeleteNote = () => {
 
 /** Reactions on a single note. */
 export const useNoteReactions = (noteId?: string) => {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (!noteId) return;
+    if (!noteId || !user?.id) return;
     const channel = supabase
-      .channel(`note-reactions-${noteId}`)
+      .channel(`note-reactions-${noteId}-${crypto.randomUUID()}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "note_reactions" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["note-reactions", noteId] });
+        queryClient.invalidateQueries({ queryKey: ["note-reactions", user.id, noteId] });
       })
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [noteId, queryClient]);
+  }, [noteId, user?.id, queryClient]);
 
   return useQuery({
-    queryKey: ["note-reactions", noteId],
+    queryKey: ["note-reactions", user?.id, noteId],
     queryFn: async (): Promise<NoteReaction[]> => {
       if (!noteId) return [];
       const { data, error } = await supabase
@@ -153,8 +154,9 @@ export const useNoteReactions = (noteId?: string) => {
       if (error) throw error;
       return (data as any[] as NoteReaction[]) || [];
     },
-    enabled: !!noteId,
-    staleTime: 10_000,
+    enabled: !!noteId && !!user?.id,
+    staleTime: 5_000,
+    refetchInterval: 15_000,
   });
 };
 
@@ -172,14 +174,24 @@ export const useReactToNote = () => {
           .eq("note_id", noteId)
           .eq("user_id", user.id);
         if (error) throw error;
-        return;
+        return { reaction: null, actorId: user.id };
       }
-      const { error } = await supabase
-        .from("note_reactions" as any)
-        .upsert({ note_id: noteId, user_id: user.id, emoji }, { onConflict: "note_id,user_id" });
+      const { data, error } = await supabase
+        .from("note_reactions")
+        .upsert({ note_id: noteId, user_id: user.id, emoji }, { onConflict: "note_id,user_id" })
+        .select("id,note_id,user_id,emoji")
+        .single();
       if (error) throw error;
+      return { reaction: data as NoteReaction, actorId: user.id };
     },
-    onSuccess: (_d, v) => queryClient.invalidateQueries({ queryKey: ["note-reactions", v.noteId] }),
+    onSuccess: ({ reaction, actorId }, v) => {
+      const key = ["note-reactions", actorId, v.noteId];
+      queryClient.setQueryData<NoteReaction[]>(key, (old) => [
+        ...(old || []).filter(r => r.user_id !== actorId),
+        ...(reaction ? [reaction] : []),
+      ]);
+      return queryClient.invalidateQueries({ queryKey: key });
+    },
   });
 };
 

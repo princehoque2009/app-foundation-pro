@@ -213,7 +213,7 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
               <div>
                 <Label className="flex items-center gap-2">
                   Banner {profileTheme === 'nitro' && <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-black text-white">GIF allowed</span>}
-                  {isGifHiddenOnTheme && <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-200">GIF hidden on {profileTheme}</span>}
+                  {isGifHiddenOnTheme && <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-200">GIF hidden on {appearance.label}</span>}
                 </Label>
                 <p className="text-[11px] text-muted-foreground mb-2">
                   {profileTheme === 'nitro' ? "Nitro: GIF supported • Will show only on Nitro theme" : isGifHiddenOnTheme ? "Current banner is GIF — hidden on this theme, switch to Nitro to show it again. No sacrifice." : "Recommended: 1500×500px • GIF only on Nitro"}
@@ -255,12 +255,12 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
                 </div>
                 <section className="rounded-2xl border border-border p-3.5 space-y-3" aria-label="Profile themes">
                   <div className="flex items-start justify-between gap-2">
-                    <div><h3 className="font-semibold text-sm">Profile themes</h3><p className="text-xs text-muted-foreground mt-0.5">Preview a look, then save to apply it everywhere.</p></div>
+                    <div><h3 className="font-semibold text-sm">Profile themes</h3><p className="text-xs text-muted-foreground mt-0.5">Prangon Originals · Pick a signature look and save.</p></div>
                     <Button type="button" variant="ghost" size="sm" onClick={()=>setProfileTheme("default")} disabled={profileTheme==="default"} className="shrink-0 h-9 px-2 text-xs gap-1"><RotateCcw className="h-3.5 w-3.5"/>Reset to default</Button>
                   </div>
 
-                  <div data-profile-theme={profileTheme} style={themeVars(appearance)} className="rounded-xl overflow-hidden border profile-cosmetic-banner bg-card">
-                    <div className="h-[78px] relative profile-cosmetic-cover">
+                  <div data-profile-theme={profileTheme} style={themeVars(appearance)} className="rounded-xl overflow-hidden border profile-cosmetic-banner profile-theme-preview bg-card">
+                    <div className="h-[108px] relative profile-cosmetic-cover">
                       {currentBannerUrl&&!isGifHiddenOnTheme&&<img src={currentBannerUrl} alt="" className="absolute inset-0 w-full h-full object-cover"/>}
                       <span className="absolute top-2 right-2 bg-background/80 px-2 py-1 text-[10px] font-semibold rounded-full text-foreground">Live preview</span>
                     </div>
@@ -270,27 +270,33 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
                       </div>
                       <div className="min-w-0 flex-1 pt-6">
                         <div className="flex items-center gap-1 min-w-0"><span className="profile-cosmetic-name font-semibold text-sm truncate">{displayName||"Your name"}</span>{isVerified&&<VerifiedBadge size="sm" theme={profileTheme}/>}</div>
-                        <span className="text-xs text-muted-foreground">{appearance.label}</span>
+                        <span className="text-xs text-muted-foreground">{appearance.label} · {appearance.description}</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2.5">
                     {PROFILE_THEMES.map(t=>{
                       const locked=t.verifiedOnly&&!isVerified;
                       const selected=profileTheme===t.id;
                       return(
                         <button key={t.id} type="button" aria-pressed={selected} aria-label={locked?`${t.label} theme (verified users only)`:`${t.label} theme`} onClick={()=>handleThemeSelect(t.id)} disabled={locked}
                           className={`rounded-xl border text-left p-2.5 min-w-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${selected?"border-primary ring-1 ring-primary bg-primary/5":"border-border hover:border-primary/40"} ${locked?"opacity-65 cursor-not-allowed":""}`}>
-                          <div className="flex rounded-lg overflow-hidden h-7 mb-2 border border-border/40">{t.swatch.map((color,index)=><span key={index} className="flex-1" style={{backgroundColor:color}}/>)}</div>
-                          <div className="flex items-center gap-1"><span className="text-xs font-semibold truncate">{t.label}</span>{locked?<Lock className="h-3 w-3 ml-auto shrink-0"/>:selected?<Check className="text-primary ml-auto shrink-0 h-4 w-4"/>:null}</div>
+                          <div data-profile-theme={t.id} style={themeVars(t)} aria-hidden="true" className="theme-catalog-card rounded-lg overflow-hidden mb-2 border border-border/50 bg-card">
+                            <div className="profile-cosmetic-cover h-[54px] relative" />
+                            <div className="flex items-center gap-1.5 px-2 pb-1.5 -mt-3 relative">
+                              <div className={`profile-cosmetic-ring h-7 w-7 rounded-full bg-background p-0.5 shrink-0 ${t.id==="nitro"?"nitro-avatar-ring":""}`}><div className="rounded-full h-full w-full bg-muted flex items-center justify-center"><UserCircle className="h-4 w-4 text-muted-foreground" /></div></div>
+                              <div className="mt-3 min-w-0 flex-1 space-y-1"><div className="theme-catalog-line rounded-full h-[3px] w-[76%]" /><div className="rounded-full bg-muted-foreground/25 h-[3px] w-[46%]" /></div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1"><span className="text-xs font-semibold break-words min-w-0">{t.label}</span>{locked?<Lock className="h-3 w-3 ml-auto shrink-0"/>:selected?<Check className="text-primary ml-auto shrink-0 h-4 w-4"/>:null}</div>
                           <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">{locked?"Verified users only":t.description}</p>
                         </button>
                       );
                     })}
                   </div>
                   <div className="rounded-xl bg-muted/65 p-2.5 text-[11px] text-muted-foreground">
-                    Nitro and the new color themes are free for everyone. Changing or removing a theme does not change verification, roles or account perks.
+                    Nitro and Prangon Originals are free. Gold and Platinum remain verified-only. Themes are cosmetic.
                   </div>
                 </section>
                 <SocialLinksEditor value={socialLinks} onChange={setSocialLinks} />

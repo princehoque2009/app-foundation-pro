@@ -39,3 +39,17 @@
 .reels-author[data-profile-theme]:not([data-profile-theme="default"]) .profile-cosmetic-ring {
   box-shadow: 0 0 0 2px var(--cosmetic-accent-dark) !important;
 }
+
+/* Prangon Originals: four authored textures, shared between the catalog,
+   edit preview and the profile. Ring treatments remain visible with user covers. */
+.profile-theme-signature {
+  border-color: color-mix(in srgb,var(--cosmetic-accent) 35%,hsl(var(--border)));
+  background: color-mix(in srgb,var(--cosmetic-accent) 8%,hsl(var(--background)));
+}
+.profile-theme-mark { width: 13px; height: 13px; border-radius:50%; background:var(--cosmetic-cover); border:1px solid var(--cosmetic-accent); }
+.theme-catalog-line { background:var(--cosmetic-accent); }
+[data-profile-theme="ocean"]:not([data-profile-theme="default"]) .profile-cosmetic-ring:not(.nitro-avatar-ring) { box-shadow:0 0 0 2px #79c8c5,0 0 0 4px hsl(var(--background)),0 0 0 5px #287d9d; }
+[data-profile-theme="rosewood"]:not([data-profile-theme="default"]) .profile-cosmetic-ring:not(.nitro-avatar-ring) { box-shadow:0 0 0 2px #d97470,0 0 0 4px hsl(var(--background)),0 0 0 5px #e9b67d; }
+[data-profile-theme="forest"]:not([data-profile-theme="default"]) .profile-cosmetic-ring:not(.nitro-avatar-ring) { box-shadow:0 0 0 2px #63975f,0 0 0 4px hsl(var(--background)),0 0 0 5px #abc67b; }
+[data-profile-theme="aurora"]:not([data-profile-theme="default"]) .profile-cosmetic-ring:not(.nitro-avatar-ring) { box-shadow:0 0 0 2px #a38ad7,0 0 0 4px hsl(var(--background)),0 0 0 5px #dcb7ed; }
+.theme-catalog-card[data-profile-theme]:not([data-profile-theme="default"]) .profile-cosmetic-ring:not(.nitro-avatar-ring) { box-shadow:0 0 0 1.5px var(--cosmetic-accent),0 0 0 3px hsl(var(--background)); }

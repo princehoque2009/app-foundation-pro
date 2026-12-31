@@ -1,3 +1,4 @@
+import { authRedirectUrl, isNativeAndroid, nativeGoogleOAuthEnabled } from "@/lib/platform";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,10 +16,11 @@ export const GoogleAuthButton = ({ mode = "login", className }: GoogleAuthButton
   const handleGoogleAuth = async () => {
     setIsLoading(true);
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/`,
+          redirectTo: authRedirectUrl(),
+          skipBrowserRedirect: isNativeAndroid,
           queryParams: {
             access_type: "offline",
             prompt: "consent",
@@ -29,6 +31,11 @@ export const GoogleAuthButton = ({ mode = "login", className }: GoogleAuthButton
       if (error) {
         console.error("Google auth error:", error);
         toast.error(error.message || "Failed to sign in with Google");
+      } else if (isNativeAndroid && data.url) {
+        // Android intercepts this HTTPS navigation and opens the system
+        // browser; Google credentials are never entered in the WebView.
+        toast.info("Continue in your browser. Google sign-in returns to the app only after its callback is enabled. Email and password sign-in works directly here.");
+        window.location.assign(data.url);
       }
     } catch (error) {
       console.error("Google auth error:", error);
@@ -39,12 +46,13 @@ export const GoogleAuthButton = ({ mode = "login", className }: GoogleAuthButton
   };
 
   return (
+    <>
     <Button
       type="button"
       variant="outline"
       className={`w-full relative ${className}`}
       onClick={handleGoogleAuth}
-      disabled={isLoading}
+      disabled={isLoading || !nativeGoogleOAuthEnabled}
     >
       {isLoading ? (
         <Loader2 className="h-5 w-5 animate-spin" />
@@ -72,5 +80,7 @@ export const GoogleAuthButton = ({ mode = "login", className }: GoogleAuthButton
         </>
       )}
     </Button>
+    {isNativeAndroid && !nativeGoogleOAuthEnabled && <p className="text-xs text-muted-foreground mt-1.5 text-center">Google sign-in for Android is awaiting app callback setup. Use your existing email and password, or reset your password if needed.</p>}
+    </>
   );
 };

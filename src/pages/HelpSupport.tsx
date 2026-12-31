@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,6 +27,8 @@ import {
 
 const HelpSupport = () => {
   const navigate = useNavigate();
+  const [params,setParams]=useSearchParams();
+  const tab=["support","report","policies"].includes(params.get("tab")??"")?params.get("tab")!:"support";
   const { user } = useAuth();
   const queryClient = useQueryClient();
   
@@ -164,7 +166,7 @@ const HelpSupport = () => {
           animate={{ opacity: 1, y: 0 }}
           className="max-w-screen-xl mx-auto p-4"
         >
-          <Tabs defaultValue="support" className="space-y-6">
+          <Tabs value={tab} onValueChange={tab=>setParams({tab})} className="space-y-6">
             <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="support" className="gap-2">
                 <MessageSquare className="h-4 w-4" />

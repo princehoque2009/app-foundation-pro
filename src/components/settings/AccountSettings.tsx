@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, sendRecoveryEmail } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Mail, Key, Calendar, Phone, Shield, Eye, EyeOff, AlertCircle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -50,9 +50,7 @@ export const AccountSettings = () => {
       return;
     }
 
-    const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
-      redirectTo: `${window.location.origin}/auth`,
-    });
+    const { error } = await sendRecoveryEmail(user.email, "/auth");
 
     if (error) {
       toast({

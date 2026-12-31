@@ -1,3 +1,4 @@
+import { publicAppOrigin } from "@/lib/platform";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -81,7 +82,7 @@ export const SharePostDialog = ({
     setSending(true);
     
     // Create a shareable post message
-    const postUrl = `${window.location.origin}/post/${postId}`;
+    const postUrl = `${publicAppOrigin()}/post/${postId}`;
     const shareMessage = `📌 Shared a post${postAuthor ? ` from @${postAuthor}` : ""}\n\n${postContent ? `"${postContent.substring(0, 100)}${postContent.length > 100 ? "..." : ""}"` : ""}\n\n🔗 ${postUrl}`;
 
     try {

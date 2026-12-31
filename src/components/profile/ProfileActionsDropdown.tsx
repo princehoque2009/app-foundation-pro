@@ -1,3 +1,4 @@
+import { publicAppOrigin } from "@/lib/platform";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,7 @@ export const ProfileActionsDropdown = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
-  const profileUrl = `${window.location.origin}/profile/${userId}`;
+  const profileUrl = `${publicAppOrigin()}/profile/${userId}`;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(profileUrl);
