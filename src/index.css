@@ -228,33 +228,9 @@
     display: none;
   }
 
-  /* 120Hz / high refresh rate optimizations */
-  html {
-    scroll-behavior: smooth;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  /* GPU-accelerate all animated/transitioning elements */
-  .animate-slide-up,
-  .animate-like,
-  .shimmer,
-  [class*="animate-"],
-  [class*="transition-"] {
-    will-change: transform, opacity;
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
-    transform: translateZ(0);
-  }
-
-  /* Ensure smooth scrolling containers use compositor */
-  .overflow-y-auto,
-  .overflow-y-scroll,
-  .overflow-x-auto,
-  .overflow-x-scroll {
-    will-change: scroll-position;
-    -webkit-overflow-scrolling: touch;
-  }
-
+  /* Let the browser schedule compositing; promoting every transition and
+     scrolling element to a GPU layer increased memory and scrolling jank. */
+  html { scroll-behavior: auto; }
   /* Hide scrollbar but keep functionality */
   .scrollbar-hide {
     -ms-overflow-style: none;
@@ -1152,13 +1128,6 @@
   background-image: 
     radial-gradient(at 15% 15%, hsl(var(--primary) / 0.06) 0px, transparent 50%),
     radial-gradient(at 85% 85%, hsl(25, 100%, 65% / 0.04) 0px, transparent 50%);
-}
-
-/* Motion preferences - keep animations but make them snappier */
-@media (prefers-reduced-motion: no-preference) {
-  * {
-    scroll-behavior: smooth;
-  }
 }
 
 /* ============================================================

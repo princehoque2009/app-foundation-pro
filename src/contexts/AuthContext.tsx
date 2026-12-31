@@ -1,5 +1,5 @@
 import { clearLocalPushSubscription } from "@/lib/push";
-import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useCallback, ReactNode } from "react";
 import { User, Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -49,10 +49,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => { active = false; subscription.unsubscribe(); };
   }, [queryClient]);
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
-  };
+  }, []);
 
   return (
     <AuthContext.Provider value={{ user, session, loading, signOut }}>

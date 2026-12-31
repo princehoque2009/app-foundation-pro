@@ -3,7 +3,6 @@ import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
 import { useRoles } from "@/contexts/RolesContext";
-import { useDeviceEnforcement } from "@/hooks/useDeviceEnforcement";
 import Maintenance from "@/pages/Maintenance";
 
 interface ProtectedRouteProps {
@@ -28,9 +27,6 @@ export const ProtectedRoute = ({
   const { isAdmin, isModerator, isAdvisor, isSupport, hasAnyRole, loading: rolesLoading } = useRoles();
   const location = useLocation();
 
-  // Device enforcement — registers device on mount + periodic check
-  useDeviceEnforcement();
-
   // Show loading while checking auth
   if (authLoading) {
     return (
@@ -48,8 +44,10 @@ export const ProtectedRoute = ({
     return <Navigate to="/auth" replace state={{ from: location }} />;
   }
 
-  // Show loading while checking settings and roles (only if user is logged in)
-  if (settingsLoading || rolesLoading) {
+  // Ordinary pages do not need to wait on role lookup; privileged routes and
+  // maintenance bypass must still wait for authorization to be known.
+  const needsRoles = settings.maintenance_mode || requireAdmin || requireModerator || requireAdvisor || requireSupport || Boolean(requireAnyRole?.length);
+  if (settingsLoading || (needsRoles && rolesLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">

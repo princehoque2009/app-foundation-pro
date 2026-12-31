@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -7,13 +7,15 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
-import { Bell, BellOff, UserX, Flag, Trash2, Image as ImageIcon, Film, Link as LinkIcon, ExternalLink, Palette, Pin, Lock, Timer } from "lucide-react";
+import { Bell, BellOff, UserX, Flag, Trash2, Image as ImageIcon, Film, Link as LinkIcon, ExternalLink, Palette, Pin, Lock, Timer, FileText, Headphones, Star, ArrowUpRight, Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { useMessengerSettings } from "@/hooks/useMessengerSettings";
 import { formatLastSeen, isUserOnline, type PresenceStatus } from "@/hooks/usePresence";
 import { DISAPPEAR_OPTIONS } from "@/hooks/useDisappearingMode";
+import type { ChatMessage } from "@/hooks/useChat";
+import { attachmentLabel, chatUrls, safeChatUrl } from "@/lib/chatLibrary";
 
 interface Profile {
   id: string;
@@ -37,69 +39,61 @@ interface Props {
   onJumpToPinned?: () => void;
   disappearingSeconds?: number;
   onChangeDisappearing?: (s: number) => void;
+  messages: ChatMessage[];
+  starredIds: Set<string>;
+  onJumpToMessage: (id:string)=>void;
+  onOpenMedia: (id:string)=>void;
+  onToggleStar: (id:string)=>void;
+  hasOlder?: boolean;
+  olderLoading?: boolean;
+  onLoadOlder?: ()=>void;
 }
 
-interface MediaMsg {
-  id: string;
-  media_url: string;
-  media_type: string;
-  content: string | null;
-  created_at: string;
-}
+const dateLabel=(iso:string)=>new Date(iso).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
+const EmptyShared=({label}:{label:string})=><p className="text-xs text-muted-foreground py-7 text-center">{label}</p>;
 
-const URL_RE = /(https?:\/\/[^\s]+)/gi;
-
-export const ChatInfoPanel = ({ open, onOpenChange, friend, conversationId, status, onCleared, onCustomize, pinnedPreview, onUnpin, onJumpToPinned, disappearingSeconds = 0, onChangeDisappearing }: Props) => {
+export const ChatInfoPanel = ({ open, onOpenChange, friend, conversationId, status, onCleared, onCustomize, pinnedPreview, onUnpin, onJumpToPinned, disappearingSeconds = 0, onChangeDisappearing,
+  messages, starredIds, onJumpToMessage, onOpenMedia, onToggleStar, hasOlder,olderLoading,onLoadOlder }: Props) => {
   const { user } = useAuth();
   const { isChatMuted, muteChat, unmuteChat } = useMessengerSettings();
-  const [media, setMedia] = useState<MediaMsg[]>([]);
-  const [links, setLinks] = useState<{ id: string; url: string; created_at: string }[]>([]);
   const [blocked, setBlocked] = useState(false);
   const [bio, setBio] = useState<string | undefined>(friend.bio);
   const muted = conversationId ? isChatMuted(conversationId) : false;
-
-  // Fetch bio + shared media + blocked state
+  const library=useMemo(()=>{
+    const visible=[...messages].reverse().filter(m=>!m.is_deleted&&m.message_type!=="call_log"&&!m.id.startsWith("temp-"));
+    return {
+      photos:visible.filter(m=>safeChatUrl(m.media_url)&&(m.media_type==="image"||m.media_type==="video")),
+      files:visible.filter(m=>safeChatUrl(m.media_url)&&m.media_type==="file"),
+      voice:visible.filter(m=>safeChatUrl(m.media_url)&&m.media_type==="audio"),
+      starred:visible.filter(m=>starredIds.has(m.id)),
+      links:visible.flatMap(m=>chatUrls(m.content).map(url=>({id:m.id,url,date:m.created_at}))),
+    };
+  },[messages,starredIds]);
+  const jump=(id:string)=>{onOpenChange(false);onJumpToMessage(id);};
+  const openMedia=(id:string)=>{onOpenChange(false);onOpenMedia(id);};
+  const JumpButton=({id}:{id:string})=>(
+    <Button variant="ghost" size="icon" className="h-10 w-10 shrink-0" aria-label="Go to original message" onClick={()=>jump(id)}>
+      <ArrowUpRight className="h-4 w-4" />
+    </Button>
+  );
+  // Only fetch profile metadata and our own block state; message contents
+  // come from the chat's existing decrypted and locally filtered history.
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     (async () => {
-      const [{ data: prof }, { data: msgs }, { data: blocks }] = await Promise.all([
+      const [{ data: prof }, { data: blocks }] = await Promise.all([
         supabase.from("profiles").select("bio").eq("id", friend.id).maybeSingle(),
-        conversationId
-          ? supabase
-              .from("messages" as any)
-              .select("id, media_url, media_type, content, created_at")
-              .eq("conversation_id", conversationId)
-              .order("created_at", { ascending: false })
-              .limit(200)
-          : Promise.resolve({ data: [] }),
         user?.id
-          ? supabase
-              .from("blocked_users")
-              .select("id")
-              .eq("user_id", user.id)
-              .eq("blocked_user_id", friend.id)
-              .maybeSingle()
+          ? supabase.from("blocked_users").select("id").eq("user_id", user.id).eq("blocked_user_id", friend.id).maybeSingle()
           : Promise.resolve({ data: null }),
       ]);
-      if (cancelled) return;
-      if (prof?.bio) setBio(prof.bio);
-      const all = ((msgs as any[]) || []) as MediaMsg[];
-      setMedia(all.filter((m) => m.media_url && (m.media_type === "image" || m.media_type === "video")));
-      const linkRows: { id: string; url: string; created_at: string }[] = [];
-      all.forEach((m) => {
-        if (m.content) {
-          const found = m.content.match(URL_RE);
-          found?.forEach((u) => linkRows.push({ id: `${m.id}-${u}`, url: u, created_at: m.created_at }));
-        }
-      });
-      setLinks(linkRows.slice(0, 100));
+      if(cancelled)return;
+      setBio(prof?.bio||undefined);
       setBlocked(!!blocks);
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, friend.id, conversationId, user?.id]);
+    return()=>{cancelled=true;};
+  },[open,friend.id,user?.id]);
 
   const toggleMute = () => {
     if (!conversationId) return;
@@ -195,9 +189,9 @@ export const ChatInfoPanel = ({ open, onOpenChange, friend, conversationId, stat
                 <Lock className="h-4 w-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold">End-to-end encrypted</p>
+                <p className="text-sm font-semibold">Message encryption</p>
                 <p className="text-xs text-muted-foreground">
-                  Messages are encrypted on your device. Only you and {friend.display_name || friend.username} can read them.
+                  Text messages use client-side encryption. Search and the shared library use messages already loaded on your device.
                 </p>
               </div>
             </div>
@@ -302,60 +296,79 @@ export const ChatInfoPanel = ({ open, onOpenChange, friend, conversationId, stat
             </button>
           </div>
 
-          <div className="px-5 pt-4 pb-8">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Shared</h4>
+          <div className="px-5 pt-5 pb-10">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h4 className="text-sm font-semibold">Shared library</h4>
+              <span className="text-xs text-muted-foreground">Loaded chat history</span>
+            </div>
             <Tabs defaultValue="media">
-              <TabsList className="grid grid-cols-3 w-full">
-                <TabsTrigger value="media"><ImageIcon className="h-4 w-4 mr-1" />Media</TabsTrigger>
-                <TabsTrigger value="videos"><Film className="h-4 w-4 mr-1" />Videos</TabsTrigger>
-                <TabsTrigger value="links"><LinkIcon className="h-4 w-4 mr-1" />Links</TabsTrigger>
+              <TabsList className="flex justify-start h-auto overflow-x-auto no-scrollbar max-w-full w-full rounded-xl bg-muted/45 p-1 gap-1">
+                <TabsTrigger value="media" className="text-xs shrink-0 px-2.5 h-9 data-[state=active]:bg-background"><ImageIcon className="h-3.5 w-3.5 mr-1" />Media {library.photos.length?library.photos.length:""}</TabsTrigger>
+                <TabsTrigger value="links" className="text-xs shrink-0 px-2.5 h-9 data-[state=active]:bg-background"><LinkIcon className="h-3.5 w-3.5 mr-1" />Links {library.links.length?library.links.length:""}</TabsTrigger>
+                <TabsTrigger value="files" className="text-xs shrink-0 px-2.5 h-9 data-[state=active]:bg-background"><FileText className="h-3.5 w-3.5 mr-1" />Files {library.files.length?library.files.length:""}</TabsTrigger>
+                <TabsTrigger value="voice" className="text-xs shrink-0 px-2.5 h-9 data-[state=active]:bg-background"><Headphones className="h-3.5 w-3.5 mr-1" />Voice {library.voice.length?library.voice.length:""}</TabsTrigger>
+                <TabsTrigger value="starred" className="text-xs shrink-0 px-2.5 h-9 data-[state=active]:bg-background"><Star className="h-3.5 w-3.5 mr-1" />Starred {library.starred.length?library.starred.length:""}</TabsTrigger>
               </TabsList>
-
               <TabsContent value="media" className="mt-3">
-                {media.filter((m) => m.media_type === "image").length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-6 text-center">No shared photos yet.</p>
-                ) : (
-                  <div className="grid grid-cols-3 gap-1">
-                    {media.filter((m) => m.media_type === "image").map((m) => (
-                      <a key={m.id} href={m.media_url} target="_blank" rel="noreferrer" className="aspect-square overflow-hidden rounded-md">
-                        <img src={m.media_url} alt="" className="w-full h-full object-cover" />
-                      </a>
+                {!library.photos.length?<EmptyShared label="No shared photos or videos in loaded messages."/>:(
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {library.photos.map(m=>(
+                      <button key={m.id} onClick={()=>openMedia(m.id)} aria-label={m.media_type==="video"?"Open shared video":"Open shared photo"} className="relative aspect-square overflow-hidden rounded-lg bg-muted/60 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-primary">
+                        {m.media_type==="image"?<img src={safeChatUrl(m.media_url)!} alt="" loading="lazy" className="w-full h-full object-cover"/>:
+                          <><video src={safeChatUrl(m.media_url)!} preload="metadata" muted playsInline className="w-full h-full object-cover"/><Film className="absolute bottom-1.5 right-1.5 h-5 w-5 text-white bg-black/60 p-1 rounded"/></>}
+                      </button>
                     ))}
                   </div>
                 )}
               </TabsContent>
-
-              <TabsContent value="videos" className="mt-3">
-                {media.filter((m) => m.media_type === "video").length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-6 text-center">No shared videos yet.</p>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    {media.filter((m) => m.media_type === "video").map((m) => (
-                      <video key={m.id} src={m.media_url} controls className="w-full rounded-md" />
-                    ))}
-                  </div>
-                )}
-              </TabsContent>
-
               <TabsContent value="links" className="mt-3 space-y-1">
-                {links.length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-6 text-center">No shared links yet.</p>
-                ) : (
-                  links.map((l) => (
-                    <a
-                      key={l.id}
-                      href={l.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 py-2 px-2 rounded-md hover:bg-muted text-sm truncate"
-                    >
-                      <ExternalLink className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{l.url}</span>
+                {!library.links.length?<EmptyShared label="No shared links in loaded messages."/>:library.links.map(l=>(
+                  <div key={`${l.id}:${l.url}`} className="flex items-center rounded-lg border border-border/60 hover:bg-muted/40">
+                    <a href={l.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 flex items-center gap-2 p-2.5">
+                      <span className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center shrink-0"><LinkIcon className="h-4 w-4"/></span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium truncate">{new URL(l.url).hostname}</span>
+                        <span className="block text-[11px] text-muted-foreground truncate">{l.url}</span>
+                        <span className="block text-[10px] text-muted-foreground">{dateLabel(l.date)}</span>
+                      </span>
                     </a>
-                  ))
-                )}
+                    <JumpButton id={l.id}/>
+                  </div>
+                ))}
+              </TabsContent>
+              <TabsContent value="files" className="mt-3 space-y-1">
+                {!library.files.length?<EmptyShared label="No file attachments in loaded messages."/>:library.files.map(m=>(
+                  <div key={m.id} className="flex items-center border border-border/60 rounded-lg">
+                    <a href={safeChatUrl(m.media_url)!} target="_blank" rel="noopener noreferrer" className="min-w-0 flex flex-1 items-center gap-2 p-2.5 hover:bg-muted/40 rounded-lg">
+                      <span className="h-9 w-9 rounded-lg bg-muted shrink-0 flex items-center justify-center"><FileText className="h-4 w-4"/></span>
+                      <span className="flex-1 min-w-0"><span className="block truncate text-sm font-semibold">{attachmentLabel(m.media_url)}</span><span className="block text-xs text-muted-foreground">{dateLabel(m.created_at)}</span></span>
+                      <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground"/>
+                    </a>
+                    <JumpButton id={m.id}/>
+                  </div>
+                ))}
+              </TabsContent>
+              <TabsContent value="voice" className="mt-3 space-y-2">
+                {!library.voice.length?<EmptyShared label="No voice messages in loaded history."/>:library.voice.map(m=>(
+                  <div key={m.id} className="rounded-lg border border-border/60 p-2">
+                    <div className="flex items-center gap-2"><Headphones className="h-4 w-4 text-muted-foreground"/><span className="text-xs flex-1 text-muted-foreground">{dateLabel(m.created_at)}</span><JumpButton id={m.id}/></div>
+                    <audio controls preload="none" src={safeChatUrl(m.media_url)!} className="w-full max-w-full h-10" aria-label="Play shared voice message"/>
+                  </div>
+                ))}
+              </TabsContent>
+              <TabsContent value="starred" className="mt-3 space-y-1">
+                {!library.starred.length?<EmptyShared label="Star a message to find it quickly here."/>:library.starred.map(m=>(
+                  <div key={m.id} className="rounded-lg border border-border/60 flex items-center">
+                    <button className="flex-1 min-w-0 p-3 text-left hover:bg-muted/40 rounded-lg" onClick={()=>jump(m.id)}>
+                      <p className="text-xs text-primary font-medium">{m.sender_id===user?.id?"You":friend.display_name||friend.username} · {dateLabel(m.created_at)}</p>
+                      <p className="text-sm truncate mt-1">{m.content||(m.media_type==='file'?attachmentLabel(m.media_url):m.media_type?`Shared ${m.media_type}`:"Message")}</p>
+                    </button>
+                    <Button variant="ghost" size="icon" onClick={()=>onToggleStar(m.id)} className="h-10 w-10 shrink-0" aria-label="Remove star"><Star className="h-4 w-4 fill-primary text-primary"/></Button>
+                  </div>
+                ))}
               </TabsContent>
             </Tabs>
+            {hasOlder&&onLoadOlder&&<Button variant="outline" size="sm" className="w-full mt-5" onClick={onLoadOlder} disabled={olderLoading}>{olderLoading?<Loader2 className="h-4 w-4 animate-spin mr-2"/>:null}Load older messages</Button>}
           </div>
         </ScrollArea>
       </SheetContent>

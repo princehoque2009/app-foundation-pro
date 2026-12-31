@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -39,11 +39,15 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
   const handleMediaSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if(!/^(image|video)\//.test(file.type)||file.size>50*1024*1024){toast({title:"Choose an image or video up to 50 MB",variant:"destructive"});e.target.value="";return}
       setMediaFile(file);
       setMediaPreview(URL.createObjectURL(file));
+      e.target.value="";
       if (!expanded) setExpanded(true);
     }
   };
+
+  useEffect(()=>()=>{if(mediaPreview)URL.revokeObjectURL(mediaPreview)},[mediaPreview]);
 
   const handlePost = async () => {
     if (!text.trim() && !mediaFile) return;
@@ -67,13 +71,14 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
 
       const caption = feeling ? `${text.trim()} — ${feeling}` : text.trim();
 
-      await supabase.from("community_group_posts").insert({
+      const {error}=await supabase.from("community_group_posts").insert({
         group_id: circleId,
         user_id: userId,
         caption: caption || null,
         media_url,
         media_type
       });
+      if(error)throw error;
 
       setText("");
       setMediaFile(null);
@@ -83,8 +88,8 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
       setShowFeelings(false);
       onPostCreated();
       toast({ title: "Posted!" });
-    } catch {
-      toast({ title: "Error posting", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error posting", description:(error as Error).message, variant: "destructive" });
     }
     setPosting(false);
   };
@@ -135,7 +140,7 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
             {/* Media preview */}
             {mediaPreview &&
           <div className="px-3 pb-2 relative">
-                <img src={mediaPreview} className="w-full rounded-xl object-cover max-h-48" alt="" />
+                {mediaFile?.type.startsWith("video/")?<video src={mediaPreview} controls playsInline className="w-full rounded-xl object-contain max-h-48"/>:<img src={mediaPreview} className="w-full rounded-xl object-cover max-h-48" alt="Post preview" />}
                 <button
               onClick={() => {setMediaFile(null);setMediaPreview(null);}}
               className="absolute top-2 right-5 p-1 rounded-full bg-black/50 text-white">
@@ -208,13 +213,6 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
           <span className="text-xs text-muted-foreground font-medium">Photo/Video</span>
         </button>
         <button
-          onClick={() => {if (!expanded) setExpanded(true);toast({ title: "Location", description: "Coming soon!" });}}
-          className="flex items-center gap-1.5 py-2 px-3 rounded-lg hover:bg-muted/60 transition-colors min-h-[44px]">
-          
-          <MapPin className="h-4.5 w-4.5 text-red-500 w-[18px] h-[18px]" />
-          <span className="text-xs text-muted-foreground font-medium">Location</span>
-        </button>
-        <button
           onClick={() => {if (!expanded) setExpanded(true);setShowFeelings(!showFeelings);}}
           className="flex items-center gap-1.5 py-2 px-3 rounded-lg hover:bg-muted/60 transition-colors min-h-[44px]">
           
@@ -223,7 +221,7 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
         </button>
       </div>
 
-      <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleMediaSelect} />
+      <input data-testid="circle-media-input" ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleMediaSelect} />
     </div>);
 
 };

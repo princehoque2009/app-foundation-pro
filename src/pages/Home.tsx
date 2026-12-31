@@ -1,4 +1,5 @@
 import { Seo } from "@/components/seo/Seo";
+import { NewYearCard } from "@/components/newyear/NewYearCard";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Stories } from "@/components/home/Stories";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
@@ -80,7 +81,8 @@ const Home = () => {
               </Link>
             )}
           </div>
-                    <div className="prangon-post-list">
+          <NewYearCard canPost={isAdmin || settings.posting_enabled !== false} />
+          <div className="prangon-post-list">
           {isLoading ? <div className="space-y-5"><PostSkeleton /><PostSkeleton /><PostSkeleton /></div> : posts.length === 0 ? (
             <div className="prangon-feed-empty"><Camera size={26} aria-hidden="true" /><h3>No posts yet</h3><p>Follow people to see their posts here.</p><Link className="prangon-feed-discover" to="/friends"><UsersRound size={17} /> Discover people</Link></div>
           ) : posts.map((post: any, index: number) => (

@@ -2,16 +2,36 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { EVENT_END, eventIsActive, type CollectibleId } from "@/lib/anniversaryRules";
+import { EVENT_START, EVENT_END, eventIsActive, type CollectibleId } from "@/lib/anniversaryRules";
+
+/** Global shell only rerenders when the anniversary actually starts or ends. */
+export function useAnniversaryActive() {
+  const [active, setActive] = useState(() => eventIsActive(Date.now()));
+  useEffect(() => {
+    let timer: number | undefined;
+    const check = () => {
+      const now = Date.now();
+      setActive(eventIsActive(now));
+      const next = now < EVENT_START ? EVENT_START : now < EVENT_END ? EVENT_END : null;
+      if (next !== null) timer = window.setTimeout(check, Math.min(2_147_000_000, Math.max(10, next - now + 10)));
+    };
+    check();
+    return () => { if (timer) clearTimeout(timer); };
+  }, []);
+  return active;
+}
 
 export function useAnniversaryClock() {
+  const active = useAnniversaryActive();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
-  const seconds = Math.max(0, Math.floor((EVENT_END - now) / 1000));
-  return { now, active: eventIsActive(now), days: Math.floor(seconds / 86400), hours: Math.floor(seconds / 3600) % 24, minutes: Math.floor(seconds / 60) % 60, seconds: seconds % 60 };
+  }, [active]);
+  const seconds = Math.max(0, Math.floor((EVENT_END - (active ? now : Date.now())) / 1000));
+  return { now: active ? now : Date.now(), active, days: Math.floor(seconds / 86400), hours: Math.floor(seconds / 3600) % 24, minutes: Math.floor(seconds / 60) % 60, seconds: seconds % 60 };
 }
 
 export interface Wrapped {

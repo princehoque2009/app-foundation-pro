@@ -1,13 +1,13 @@
 import { Search, Bell, Users, Menu as MenuIcon, MessageCircle, ArrowLeft } from "lucide-react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useConversations } from "@/hooks/useConversations";
 import prangonLogo from "@/assets/prangon-logo.png";
 import { cn } from "@/lib/utils";
 import { useMemo, memo } from "react";
-import { useScrollCollapse, usePrefersReducedMotion, SPRING } from "@/hooks/useScrollCollapse";
 import { AnniversaryBadge } from "@/components/anniversary/AnniversaryBadge";
+import { NewYearMark } from "@/components/newyear/NewYearMark";
+import { useNewYearPhase } from "@/hooks/useNewYear";
 
 const IconLink = ({
   to,
@@ -52,14 +52,12 @@ const IconLink = ({
 };
 
 export const TopHeader = memo(() => {
+  const newYearPhase = useNewYearPhase();
   const { unreadCount } = useNotifications();
   const { conversations } = useConversations();
   const navigate = useNavigate();
   const location = useLocation();
   const isHome = location.pathname === "/";
-  const { collapsed } = useScrollCollapse();
-  const reduced = usePrefersReducedMotion();
-  const spring = reduced ? { duration: 0.18 } : SPRING;
 
   const unreadMessages = useMemo(() => {
     if (!conversations) return 0;
@@ -68,14 +66,7 @@ export const TopHeader = memo(() => {
 
   return (
     <header data-liquid-floating="true" className="prangon-header sticky top-0 z-40">
-      <motion.div
-        layout
-        transition={spring}
-        className={cn(
-          "prangon-header-inner",
-          collapsed && "prangon-header-collapsed"
-        )}
-      >
+      <div className="prangon-header-inner">
         {/* Left - logo + back - can shrink */}
         <div className="flex min-w-0 flex-1 items-center gap-1">
           {!isHome && (
@@ -97,6 +88,7 @@ export const TopHeader = memo(() => {
               onContextMenu={(e) => e.preventDefault()}
             />
           </Link>
+          {newYearPhase !== "inactive" && <span className="prangon-ny-header-mark" title="New Year 2027"><NewYearMark /> 2027</span>}
           <Link to="/anniversary" aria-label="Prangon v2.0 Anniversary" className="shrink-0 hidden sm:block">
             <AnniversaryBadge />
           </Link>
@@ -104,38 +96,16 @@ export const TopHeader = memo(() => {
 
         {/* Right - icons - always shrink-0, tight gap on mobile */}
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 ml-auto">
-          <AnimatePresence initial={false} mode="popLayout">
-            {!collapsed && (
-              <>
-                <motion.div
-                  key="search"
-                  layout
-                  initial={reduced ? { opacity: 0 } : { opacity: 0, width: 0, scale: 0.9 }}
-                  animate={reduced ? { opacity: 1 } : { opacity: 1, width: "auto", scale: 1 }}
-                  exit={reduced ? { opacity: 0 } : { opacity: 0, width: 0, scale: 0.9 }}
-                  transition={spring}
-                  className="overflow-hidden"
-                >
-                  <IconLink to="/search" label="Search" active={location.pathname === "/search"}>
-                    <Search className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" strokeWidth={1.75} />
-                  </IconLink>
-                </motion.div>
-                <motion.div
-                  key="friends"
-                  layout
-                  initial={reduced ? { opacity: 0 } : { opacity: 0, width: 0, scale: 0.9 }}
-                  animate={reduced ? { opacity: 1 } : { opacity: 1, width: "auto", scale: 1 }}
-                  exit={reduced ? { opacity: 0 } : { opacity: 0, width: 0, scale: 0.9 }}
-                  transition={spring}
-                  className="overflow-hidden hidden sm:flex"
-                >
-                  <IconLink to="/friends" label="Followers" active={location.pathname === "/friends"}>
-                    <Users className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" strokeWidth={1.75} />
-                  </IconLink>
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
+          <div className="shrink-0">
+            <IconLink to="/search" label="Search" active={location.pathname === "/search"}>
+              <Search className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" strokeWidth={1.75} />
+            </IconLink>
+          </div>
+          <div className="hidden sm:flex shrink-0">
+            <IconLink to="/friends" label="Followers" active={location.pathname === "/friends"}>
+              <Users className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" strokeWidth={1.75} />
+            </IconLink>
+          </div>
 
           <div className="h-5 sm:h-6 w-px bg-border/60 mx-0.5 sm:mx-1 hidden sm:block shrink-0" />
 
@@ -151,7 +121,7 @@ export const TopHeader = memo(() => {
             <MenuIcon className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" strokeWidth={1.75} />
           </IconLink>
         </div>
-      </motion.div>
+      </div>
     </header>
   );
 });

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
-import { ArrowLeft, Send, Image as ImageIcon, Smile, Loader2, Check, CheckCheck, Info, Phone, Video, PhoneMissed, Pin, X, Reply as ReplyIcon, Plus, MapPin, FileText, Timer, Lock, Star, Search as SearchIcon, Trash2, Forward as ForwardIcon, Copy as CopyIcon, Pencil } from "lucide-react";
+import { ArrowLeft, Send, Image as ImageIcon, Smile, Loader2, Check, CheckCheck, Info, Phone, Video, PhoneMissed, Pin, X, Reply as ReplyIcon, Plus, MapPin, FileText, Timer, Lock, Star, Search as SearchIcon, Trash2, Forward as ForwardIcon, Copy as CopyIcon, Pencil, ChevronUp, ChevronDown, ArrowDown, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { format, isToday, isYesterday } from "date-fns";
 import { ChatInfoPanel } from "./ChatInfoPanel";
@@ -26,9 +26,17 @@ import { useChatPreferences, usePinnedMessage, themeGradient, DEFAULT_QUICK_REAC
 import { useDisappearingMode, useStarredMessages } from "@/hooks/useDisappearingMode";
 import { toast } from "sonner";
 import type { ChatMessage } from "@/hooks/useChat";
+import { attachmentLabel, safeChatUrl } from "@/lib/chatLibrary";
 
 const EMOJIS = ["😀", "😂", "❤️", "👍", "🔥", "🎉", "😢", "😮", "💯", "✨", "🙌", "👏"];
 const lastTapMap = new Map<string, number>();
+const highlightMatches=(text:string,query:string)=>{
+  if(!query.trim())return text;
+  // Regex is escaped: message search remains literal and local.
+  const escaped=query.trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  const pattern=new RegExp(`(${escaped})`,"gi");
+  return text.split(pattern).map((part,index)=>index%2===1?<mark key={index} className="rounded-sm bg-amber-200 text-amber-950 px-px">{part}</mark>:part);
+};
 
 interface Profile {
   id: string;
@@ -55,7 +63,7 @@ const formatBubbleTime = (iso: string) => {
 export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: SupabaseChatWindowProps) => {
   const { user } = useAuth();
   const { conversationId, loading: convoLoading, error: convoError, retry: retryConversation } = useDirectConversation(friendProfile.id);
-  const { messages, loading, loadError, retry: retryMessages, sendText, sendMedia, deleteMessage, editMessage, forwardMessage } = useChat(conversationId);
+  const { messages, loading, loadError, hasOlder, olderLoading, loadOlder, retry: retryMessages, sendText, sendMedia, deleteMessage, editMessage, forwardMessage } = useChat(conversationId);
   const presence = usePresence([friendProfile.id]);
   const status = presence[friendProfile.id];
   const online = isUserOnline(status);
@@ -63,7 +71,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
   const { prefs } = useChatPreferences(conversationId);
   const { pinnedId, pin } = usePinnedMessage(conversationId);
   const { seconds: disappearSecs, setDisappearing } = useDisappearingMode(conversationId);
-  const { isStarred, toggleStar } = useStarredMessages(user?.id);
+  const { isStarred, toggleStar, starredIds } = useStarredMessages(user?.id);
   const { hide: hideMsg, hideMany, isHidden } = useHiddenMessages(user?.id);
   const [customizeOpen, setCustomizeOpen] = useState(false);
 
@@ -97,6 +105,14 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeSearchId,setActiveSearchId]=useState<string|null>(null);
+  const [flashId,setFlashId]=useState<string|null>(null);
+  const [headerMenuOpen,setHeaderMenuOpen]=useState(false);
+  const [showJump,setShowJump]=useState(false);
+  const nearBottom=useRef(true);
+  const loadingHistory=useRef(false);
+  const flashTimer=useRef<number|null>(null);
+  const [tick,setTick]=useState(0);
   const [clearedAt, setClearedAt] = useState<string | null>(() =>
     conversationId && user?.id ? localStorage.getItem(`chat_cleared_${conversationId}_${user.id}`) : null
   );
@@ -114,7 +130,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
     setSelectionMode(false);
     setSelectedIds(new Set());
     setSearchOpen(false);
-    setSearchQuery("");
+    setSearchQuery("");setActiveSearchId(null);setFlashId(null);nearBottom.current=true;setShowJump(false);
   }, [conversationId, user?.id]);
 
   // Filter out cleared messages
@@ -130,30 +146,37 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
     }
     arr = arr.filter((m) => !isHidden(m.id));
     return arr;
-  }, [messages, clearedAt, disappearSecs, isHidden]);
+  }, [messages, clearedAt, disappearSecs, isHidden, tick]);
 
-  const searchMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return new Set<string>();
-    return new Set(visibleMessages.filter((m) => (m.content || "").toLowerCase().includes(q)).map((m) => m.id));
-  }, [visibleMessages, searchQuery]);
+  const searchResults = useMemo(() => {
+    const q=searchQuery.trim().toLowerCase();
+    if(!q)return [];
+    return [...visibleMessages].reverse().filter(m=>!m.is_deleted&&m.message_type!=="call_log"&&(m.content||"").toLowerCase().includes(q)).map(m=>m.id);
+  },[visibleMessages,searchQuery]);
+  const searchMatches=useMemo(()=>new Set(searchResults),[searchResults]);
+  const searchPosition=activeSearchId?searchResults.indexOf(activeSearchId):-1;
+  const navigateSearch=(direction:number)=>{
+    if(!searchResults.length)return;
+    const next=(Math.max(0,searchPosition)+direction+searchResults.length)%searchResults.length;
+    setActiveSearchId(searchResults[next]);
+  };
+  const closeSearch=()=>{setSearchOpen(false);setSearchQuery("");setActiveSearchId(null);};
 
-  // Tick every minute so disappearing messages re-evaluate
-  const [, setTick] = useState(0);
+  // Tick every minute so disappearing messages re-evaluate.
   useEffect(() => {
     if (disappearSecs <= 0) return;
     const id = window.setInterval(() => setTick((n) => n + 1), 60_000);
     return () => window.clearInterval(id);
   }, [disappearSecs]);
 
-  const messageIds = useMemo(() => visibleMessages.map((m) => m.id), [visibleMessages]);
+  const messageIds = useMemo(() => visibleMessages.filter(m=>!m.id.startsWith("temp-")).map((m) => m.id), [visibleMessages]);
   const { byMsg: reactionsByMsg, react } = useMessageReactions(messageIds);
 
   const mediaItems: ViewerItem[] = useMemo(
     () =>
       visibleMessages
-        .filter((m) => m.media_url && (m.media_type === "image" || m.media_type === "video"))
-        .map((m) => ({ id: m.id, url: m.media_url!, type: m.media_type as "image" | "video" })),
+        .filter((m) => !m.is_deleted && safeChatUrl(m.media_url) && (m.media_type === "image" || m.media_type === "video"))
+        .map((m) => ({ id: m.id, url: safeChatUrl(m.media_url)!, type: m.media_type as "image" | "video" })),
     [visibleMessages]
   );
 
@@ -162,34 +185,70 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
     setViewerOpen(true);
   };
 
-  // Always keep the newest message in view (ScrollArea viewport is the scroll container)
+  const viewport=()=>scrollRef.current?.closest("[data-radix-scroll-area-viewport]") as HTMLElement|null;
   const scrollToBottom = (behavior: ScrollBehavior = "auto") => {
-    const viewport = scrollRef.current?.closest(
-      "[data-radix-scroll-area-viewport]"
-    ) as HTMLElement | null;
-    const el = viewport || scrollRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior });
+    const el=viewport();
+    if(!el)return;
+    el.scrollTo({top:el.scrollHeight,behavior});
+    nearBottom.current=true;setShowJump(false);
   };
-
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => scrollToBottom());
-    const t = window.setTimeout(() => scrollToBottom(), 120);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(t);
+  const jumpToMessage=(id:string,flash=true)=>{
+    const row=document.getElementById(`msg-${id}`),el=viewport();
+    if(!row||!el)return;
+    const bounds=row.getBoundingClientRect(),windowBounds=el.getBoundingClientRect();
+    const top=el.scrollTop+bounds.top-windowBounds.top-(el.clientHeight-bounds.height)/2;
+    el.scrollTo({top:Math.max(0,top),behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+    if(flash){
+      setFlashId(id);
+      if(flashTimer.current!==null)window.clearTimeout(flashTimer.current);
+      flashTimer.current=window.setTimeout(()=>setFlashId(null),1800);
+    }
+  };
+  const loadOlderHistory=async()=>{
+    if(loadingHistory.current||olderLoading)return;
+    const el=viewport(),beforeHeight=el?.scrollHeight||0,beforeTop=el?.scrollTop||0;
+    loadingHistory.current=true;
+    try{
+      await loadOlder();
+      // Keep the same message in view when history is prepended.
+      requestAnimationFrame(()=>{
+        if(el)el.scrollTop=beforeTop+el.scrollHeight-beforeHeight;
+        loadingHistory.current=false;
+      });
+    }catch(error){loadingHistory.current=false;toast.error("Couldn't load older messages",{description:describeError(error)});}
+  };
+  useEffect(()=>{
+    const el=viewport();if(!el)return;
+    const onScroll=()=>{
+      const atBottom=el.scrollHeight-el.clientHeight-el.scrollTop<100;
+      nearBottom.current=atBottom;setShowJump(!atBottom);
     };
-  }, [visibleMessages.length, conversationId]);
-
-  // Keep pinned to bottom when the mobile keyboard opens/closes
+    el.addEventListener("scroll",onScroll,{passive:true});
+    return()=>{el.removeEventListener("scroll",onScroll);};
+  },[conversationId]);
   useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const onResize = () => scrollToBottom();
-    vv.addEventListener("resize", onResize);
-    return () => vv.removeEventListener("resize", onResize);
-  }, []);
-
+    if(loadingHistory.current||searchOpen||!nearBottom.current)return;
+    const raf=requestAnimationFrame(()=>{if(nearBottom.current&&!loadingHistory.current)scrollToBottom();});
+    const t=window.setTimeout(()=>{if(nearBottom.current&&!loadingHistory.current)scrollToBottom();},120);
+    return()=>{cancelAnimationFrame(raf);window.clearTimeout(t);};
+  },[visibleMessages.length,conversationId,searchOpen]);
+  useEffect(()=>{
+    if(!searchOpen||!searchResults.length){setActiveSearchId(null);return;}
+    setActiveSearchId(prev=>prev&&searchMatches.has(prev)?prev:searchResults[0]);
+  },[searchOpen,searchResults,searchMatches]);
+  useEffect(()=>{
+    if(!searchOpen||!activeSearchId)return;
+    const raf=requestAnimationFrame(()=>jumpToMessage(activeSearchId,false));
+    return()=>cancelAnimationFrame(raf);
+  },[activeSearchId,searchOpen]);
+  useEffect(()=>{
+    const vv=window.visualViewport;
+    if(!vv)return;
+    const resize=()=>{if(nearBottom.current&&!searchOpen)scrollToBottom();};
+    vv.addEventListener("resize",resize);
+    return()=>vv.removeEventListener("resize",resize);
+  },[searchOpen]);
+  useEffect(()=>()=>{if(flashTimer.current!==null)window.clearTimeout(flashTimer.current);},[]);
 
   // Mark messages as read when viewing
   useEffect(() => {
@@ -198,10 +257,13 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
     if (unread.length === 0) return;
     (async () => {
       const { supabase } = await import("@/integrations/supabase/client");
-      await supabase
-        .from("messages" as any)
-        .update({ is_read: true })
-        .in("id", unread.map((m) => m.id));
+      const ids=unread.map(m=>m.id).filter(id=>!id.startsWith("temp-"));
+      let updated=false;
+      for(let i=0;i<ids.length;i+=80){
+        const {error}=await supabase.from("messages").update({is_read:true}).in("id",ids.slice(i,i+80));
+        if(!error)updated=true;
+      }
+      if(updated)window.dispatchEvent(new Event("chat-previews-refresh"));
     })();
   }, [visibleMessages, conversationId, user?.id]);
 
@@ -377,7 +439,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
               {displayName}
             </h3>
             {friendProfile.is_verified && <VerifiedBadge size="sm" />}
-            <Lock className="h-3 w-3 text-emerald-500 shrink-0" aria-label="End-to-end encrypted" />
+            <Lock className="h-3 w-3 text-emerald-500 shrink-0" aria-label="Message encryption" />
             {disappearSecs > 0 && <Timer className="h-3 w-3 text-coral-accent shrink-0" aria-label="Disappearing messages on" />}
           </div>
           <p className={cn("text-[11px] truncate", isFriendTyping ? "text-primary font-medium" : online ? "text-green-500 font-medium" : "text-muted-foreground")}>
@@ -402,7 +464,10 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
         >
           <Video className="h-[18px] w-[18px]" />
         </Button>
-        <Popover>
+        <Button variant="ghost" size="icon" onClick={()=>searchOpen?closeSearch():setSearchOpen(true)} className="hidden sm:inline-flex shrink-0 h-9 w-9" aria-label="Search conversation">
+          <SearchIcon className="h-[18px] w-[18px]"/>
+        </Button>
+        <Popover open={headerMenuOpen} onOpenChange={setHeaderMenuOpen}>
           <PopoverTrigger asChild>
             <Button variant="ghost" size="icon" className="shrink-0 h-9 w-9" aria-label="More">
               <Info className="h-[18px] w-[18px]" />
@@ -410,19 +475,19 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
           </PopoverTrigger>
           <PopoverContent align="end" className="w-52 p-1">
             <button
-              onClick={() => setInfoOpen(true)}
+              onClick={() => {setHeaderMenuOpen(false);setInfoOpen(true);}}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-md hover:bg-muted text-sm text-left"
             >
               <Info className="h-4 w-4" /> Chat info
             </button>
             <button
-              onClick={() => setSearchOpen((v) => !v)}
+              onClick={() => {setHeaderMenuOpen(false); searchOpen?closeSearch():setSearchOpen(true);}}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-md hover:bg-muted text-sm text-left"
             >
               <SearchIcon className="h-4 w-4" /> Search in chat
             </button>
             <button
-              onClick={() => setCustomizeOpen(true)}
+              onClick={() => {setHeaderMenuOpen(false);setCustomizeOpen(true);}}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-md hover:bg-muted text-sm text-left"
             >
               <Star className="h-4 w-4" /> Customize
@@ -432,23 +497,24 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
       </div>
 
 
-      {/* In-chat search bar */}
+      {/* Search uses decrypted visible messages; navigation is literal and local. */}
       {searchOpen && (
-        <div className="px-3 py-2 border-b bg-card flex items-center gap-2">
-          <SearchIcon className="h-4 w-4 text-muted-foreground shrink-0" />
-          <Input
-            autoFocus
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search in conversation…"
-            className="h-8 border-0 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0 px-0"
-          />
-          {searchQuery && (
-            <span className="text-[11px] text-muted-foreground shrink-0">{searchMatches.size} match{searchMatches.size === 1 ? "" : "es"}</span>
-          )}
-          <button onClick={() => { setSearchOpen(false); setSearchQuery(""); }} className="text-muted-foreground shrink-0">
-            <X className="h-4 w-4" />
-          </button>
+        <div className="shrink-0 border-b bg-card px-3 py-2">
+          <div className="flex items-center gap-1.5">
+            <SearchIcon className="h-4 w-4 text-muted-foreground shrink-0"/>
+            <Input autoFocus value={searchQuery} aria-label="Search in conversation"
+              onChange={e=>{setSearchQuery(e.target.value);setActiveSearchId(null);}}
+              onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();navigateSearch(e.shiftKey?-1:1);}if(e.key==="Escape")closeSearch();}}
+              placeholder="Search in conversation…" className="flex-1 min-w-0 h-9 border-0 bg-transparent focus-visible:ring-0 px-0 text-sm"/>
+            {searchQuery.trim()&&<span role="status" aria-live="polite" className="text-xs text-muted-foreground tabular-nums shrink-0">{searchResults.length?Math.max(0,searchPosition)+1:0}/{searchResults.length}</span>}
+            <Button variant="ghost" size="icon" aria-label="Previous search result" className="h-9 w-9 shrink-0" disabled={!searchResults.length} onClick={()=>navigateSearch(-1)}><ChevronUp className="h-4 w-4"/></Button>
+            <Button variant="ghost" size="icon" aria-label="Next search result" className="h-9 w-9 shrink-0" disabled={!searchResults.length} onClick={()=>navigateSearch(1)}><ChevronDown className="h-4 w-4"/></Button>
+            <Button variant="ghost" size="icon" aria-label="Close search" className="h-9 w-9 shrink-0" onClick={closeSearch}><X className="h-4 w-4"/></Button>
+          </div>
+          <div className="flex justify-between items-center text-[11px] text-muted-foreground mt-0.5 gap-2">
+            <span>{searchQuery.trim()&&!searchResults.length?"No matches in loaded messages":"Search loaded chat history"}</span>
+            {hasOlder&&<button onClick={loadOlderHistory} disabled={olderLoading} className="text-primary font-medium text-xs px-1 py-2 disabled:opacity-50">{olderLoading?"Loading…":"Search older messages"}</button>}
+          </div>
         </div>
       )}
 
@@ -488,12 +554,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
           <div className="flex items-center gap-2 px-3 py-2 bg-primary/10 border-b border-primary/20 text-xs">
             <Pin className="h-3.5 w-3.5 text-primary shrink-0" />
             <button
-              onClick={() => {
-                const el = document.getElementById(`msg-${pm.id}`);
-                el?.scrollIntoView({ behavior: "smooth", block: "center" });
-                el?.classList.add("ring-2", "ring-primary");
-                setTimeout(() => el?.classList.remove("ring-2", "ring-primary"), 1500);
-              }}
+              onClick={()=>jumpToMessage(pm.id)}
               className="flex-1 min-w-0 text-left truncate font-medium"
             >
               <span className="text-primary mr-1">Pinned:</span>
@@ -507,8 +568,11 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
       })()}
 
       {/* Messages - only this scrolls like IG */}
-      <ScrollArea className="flex-1 min-h-0 min-w-0 overflow-hidden">
+      <div className="relative flex-1 min-h-0 min-w-0 overflow-hidden">
+      <ScrollArea className="h-full">
         <div ref={scrollRef} className="p-3 sm:p-4 space-y-1.5 min-h-full min-w-0">
+
+          {hasOlder&&<div className="flex justify-center pb-3"><Button size="sm" variant="outline" className="rounded-full text-xs" onClick={loadOlderHistory} disabled={olderLoading}>{olderLoading?<Loader2 className="h-4 w-4 animate-spin mr-1"/>:<ChevronUp className="h-4 w-4 mr-1"/>}Load older messages</Button></div>}
 
           {convoError || (loadError && visibleMessages.length === 0) ? (
             <div className="flex flex-col items-center justify-center py-20 px-4 text-center gap-3" role="alert">
@@ -627,7 +691,8 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
                     isOwn ? "justify-end" : "justify-start",
                     pinnedId === m.id && "ring-1 ring-primary/40",
                     isSelected && "bg-primary/10",
-                    isMatch && "ring-2 ring-amber-400/60"
+                    isMatch && "ring-1 ring-amber-400/60",
+                    ((searchOpen&&m.id===activeSearchId)||flashId===m.id) && "ring-2 ring-primary bg-primary/10"
                   )}
                 >
                   {selectionMode && (
@@ -643,10 +708,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
                   <div className={cn("max-w-[85%] sm:max-w-[78%] min-w-0 flex flex-col", isOwn ? "items-end" : "items-start")}>
                     {replyTarget && (
                       <button
-                        onClick={() => {
-                          const el = document.getElementById(`msg-${replyTarget.id}`);
-                          el?.scrollIntoView({ behavior: "smooth", block: "center" });
-                        }}
+                        onClick={()=>jumpToMessage(replyTarget.id)}
                         className={cn(
                           "max-w-full mb-1 text-left px-3 py-1.5 rounded-2xl text-[12px] border-l-2 bg-muted/60 truncate",
                           isOwn ? "border-primary" : "border-muted-foreground/40"
@@ -687,6 +749,15 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
                             <VoiceMessagePlayer src={m.media_url} isOwn={isOwn} />
                           </div>
                         )}
+                        {m.media_type==="file" && safeChatUrl(m.media_url) && (
+                          <a href={safeChatUrl(m.media_url)!} target="_blank" rel="noopener noreferrer"
+                            className={cn("flex items-center gap-3 max-w-full rounded-2xl px-3 py-2.5 mb-0.5 border",isOwn?"bg-primary/10 border-primary/20":"bg-muted border-border/50")}
+                            onClick={e=>{if(selectionMode)e.preventDefault();}}>
+                            <span className="h-10 w-10 shrink-0 rounded-xl bg-background/80 flex items-center justify-center"><FileText className="h-5 w-5 text-primary"/></span>
+                            <span className="min-w-0 flex-1"><span className="block text-sm font-medium truncate">{attachmentLabel(m.media_url)}</span><span className="block text-[11px] text-muted-foreground">Open attachment</span></span>
+                            <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground"/>
+                          </a>
+                        )}
                         {m.content && (
                           <div className={cn("flex flex-col min-w-0", isOwn ? "items-end" : "items-start")}>
                             {m.reply_to_story_id && (
@@ -706,7 +777,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
                               )}
                               style={{ wordBreak: "break-word", overflowWrap: "anywhere", ...(isOwn ? ownBubbleStyle : {}) }}
                             >
-                              {m.content}
+                              {isMatch?highlightMatches(m.content,searchQuery):m.content}
                               {(() => {
                                 const url = extractFirstUrl(m.content);
                                 return url ? <LinkPreview url={url} dark={isOwn} /> : null;
@@ -770,6 +841,8 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
           )}
         </div>
       </ScrollArea>
+      {showJump&&!searchOpen&&<Button onClick={()=>scrollToBottom("smooth")} variant="outline" size="icon" className="absolute bottom-3 right-4 rounded-full h-11 w-11 shadow-lg bg-background z-10" aria-label="Jump to latest message"><ArrowDown className="h-5 w-5"/></Button>}
+      </div>
 
       {/* Composer - fixed bottom like IG */}
       <div
@@ -947,6 +1020,14 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
         friend={friendProfile}
         conversationId={conversationId}
         status={status}
+        messages={visibleMessages}
+        starredIds={starredIds}
+        onToggleStar={toggleStar}
+        onJumpToMessage={id=>{window.setTimeout(()=>jumpToMessage(id),120);}}
+        onOpenMedia={id=>{window.setTimeout(()=>openViewer(id),120);}}
+        hasOlder={hasOlder}
+        olderLoading={olderLoading}
+        onLoadOlder={loadOlderHistory}
         disappearingSeconds={disappearSecs}
         onChangeDisappearing={setDisappearing}
         onCleared={() => {
@@ -962,10 +1043,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
           return { id: pm.id, label: pm.content || (pm.media_type ? `Sent ${pm.media_type}` : "Message") };
         })()}
         onUnpin={() => pin(null)}
-        onJumpToPinned={() => {
-          const el = document.getElementById(`msg-${pinnedId}`);
-          el?.scrollIntoView({ behavior: "smooth", block: "center" });
-        }}
+        onJumpToPinned={()=>{if(pinnedId)window.setTimeout(()=>jumpToMessage(pinnedId),120);}}
       />
 
       <FullscreenMediaViewer

@@ -21,14 +21,16 @@ export const useMessageReactions = (messageIds: string[]) => {
       setByMsg({});
       return;
     }
-    const { data } = await supabase
-      .from("message_reactions" as any)
-      .select("id, message_id, user_id, reaction")
-      .in("message_id", messageIds);
+    // Bound URL length as the user loads older history; optimistic temporary
+    // IDs are not valid database UUIDs and must never enter this query.
+    const ids=messageIds.filter(id=>!id.startsWith("temp-"));
     const next: Record<string, MsgReaction[]> = {};
-    ((data as any[]) || []).forEach((r) => {
-      (next[r.message_id] ||= []).push(r);
-    });
+    for(let i=0;i<ids.length;i+=80){
+      const {data,error}=await supabase.from("message_reactions" as any)
+        .select("id, message_id, user_id, reaction").in("message_id",ids.slice(i,i+80));
+      if(error)continue;
+      ((data as any[])||[]).forEach(r=>{(next[r.message_id]||=[]).push(r);});
+    }
     setByMsg(next);
   }, [messageIds.join(",")]);
 
@@ -36,7 +38,7 @@ export const useMessageReactions = (messageIds: string[]) => {
     load();
     if (messageIds.length === 0) return;
     const channel = supabase
-      .channel(`msg-reactions-${messageIds[0]}-${messageIds.length}`)
+      .channel(`msg-reactions-${crypto.randomUUID()}`)
       .on(
         "postgres_changes" as any,
         { event: "*", schema: "public", table: "message_reactions" },
@@ -54,7 +56,7 @@ export const useMessageReactions = (messageIds: string[]) => {
 
   const react = useCallback(
     async (messageId: string, emoji: string) => {
-      if (!user?.id) return;
+      if (!user?.id || messageId.startsWith("temp-")) return;
       const existing = byMsg[messageId]?.find((r) => r.user_id === user.id);
       if (existing) {
         // Remove existing first

@@ -60,6 +60,7 @@ const Messages = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [chatFilter,setChatFilter] = useState<"all"|"unread"|"pinned"|"favourite">("all");
   const [actionsTarget, setActionsTarget] = useState<Profile | null>(null);
   const [tab, setTab] = useState<MessengerTab>("chats");
   const [storyComposerOpen, setStoryComposerOpen] = useState(false);
@@ -187,8 +188,11 @@ const Messages = () => {
     const flags = flagsMap[f.id] || {};
     const archived = !!flags.archived;
     if (showArchived ? !archived : archived) return false;
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
+    if(chatFilter==="unread"&&!((previews[f.id]?.unreadCount||0)>0||flags.markedUnread))return false;
+    if(chatFilter==="pinned"&&!flags.pinned)return false;
+    if(chatFilter==="favourite"&&!flags.favourite)return false;
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.trim().toLowerCase();
     return (
       f.username?.toLowerCase().includes(q) ||
       f.display_name?.toLowerCase().includes(q)
@@ -383,10 +387,21 @@ const Messages = () => {
         />
       </div>
 
-      {archivedCount > 0 && (
-        <div className="shrink-0 px-4 py-2 border-b border-border/10">
+      <div aria-label="Filter conversations" className="shrink-0 px-4 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-border/20">
+        {([
+          { id:"all", label:"All" },
+          { id:"unread", label:"Unread" },
+          { id:"pinned", label:"Pinned" },
+          { id:"favourite", label:"Favourites" },
+        ] as const).map(filter => (
+          <button key={filter.id} onClick={()=>setChatFilter(filter.id)} aria-pressed={chatFilter===filter.id}
+            className={cn("shrink-0 h-9 px-3 rounded-full text-xs font-semibold transition-colors whitespace-nowrap",
+              chatFilter===filter.id?"bg-primary text-primary-foreground":"bg-muted/65 text-muted-foreground hover:bg-muted")}
+          >{filter.label}{filter.id==="unread"&&(()=>{const n=sortedFriends.filter(f=>!!flagsMap[f.id]?.archived===showArchived&&((previews[f.id]?.unreadCount||0)>0||flagsMap[f.id]?.markedUnread)).length;return n>0?` · ${n}`:""})()}</button>
+        ))}
+        {archivedCount > 0 && (
           <button
-            onClick={() => setShowArchived((v) => !v)}
+            onClick={() => {setShowArchived((v) => !v);setChatFilter("all");}} aria-pressed={showArchived}
             className={cn(
               "text-[11.5px] font-semibold px-3 py-1.5 rounded-full inline-flex items-center gap-1.5",
               showArchived ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
@@ -395,8 +410,8 @@ const Messages = () => {
             <Archive className="h-3.5 w-3.5" strokeWidth={1.75} />
             {showArchived ? "Viewing archived" : `Archived · ${archivedCount}`}
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Scrollable list only - like Instagram */}
       <ScrollArea className="flex-1 min-h-0">
@@ -514,7 +529,7 @@ const Messages = () => {
             </div>
           ) : (
             <div className="text-center py-10 text-sm text-muted-foreground">
-              {showArchived ? "No archived chats" : "No results found"}
+              {searchQuery.trim()?"No results found":chatFilter==="unread"?"You’re all caught up":chatFilter==="pinned"?"No pinned chats":chatFilter==="favourite"?"No favourite chats":showArchived?"No archived chats":"No results found"}
             </div>
           )}
         </div>

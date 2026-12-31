@@ -44,11 +44,18 @@ export const useDirectConversation = (otherUserId?: string) => {
 };
 
 /** Realtime messages + send helpers for a Supabase conversation. */
+const CHAT_PAGE_SIZE = 200;
+const compareMessages = (a: ChatMessage,b: ChatMessage) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+
 export const useChat = (conversationId: string | null) => {
   const { user } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<unknown>(null);
+  const [hasOlder,setHasOlder] = useState(false);
+  const [olderLoading,setOlderLoading] = useState(false);
+  const oldestCursor=useRef<{created_at:string;id:string}|null>(null);
+  const olderRequest=useRef(false);
   const activeConversation = useRef(conversationId);
   activeConversation.current = conversationId;
   const reloadRef = useRef<() => void>(() => {});
@@ -56,13 +63,14 @@ export const useChat = (conversationId: string | null) => {
   const mergeMessage = useCallback((row: ChatMessage, tempId?: string) => {
     if (activeConversation.current !== row.conversation_id) return;
     setMessages(prev => [...prev.filter(m => m.id !== row.id && m.id !== tempId), row]
-      .sort((a,b) => a.created_at.localeCompare(b.created_at)));
+      .sort(compareMessages));
   }, []);
 
   // Subscribe before loading. Periodic refresh recovers messages if realtime reconnects.
   useEffect(() => {
     setMessages([]);
     setLoadError(null);
+    oldestCursor.current=null; olderRequest.current=false;setHasOlder(false);setOlderLoading(false);
     if (!conversationId) { setLoading(false); return; }
     let cancelled = false;
     let loadingRequest = false;
@@ -77,18 +85,23 @@ export const useChat = (conversationId: string | null) => {
           .select("*")
           .eq("conversation_id", conversationId)
           .order("created_at", { ascending: false })
-          .limit(200);
+          .order("id", { ascending: false })
+          .limit(CHAT_PAGE_SIZE);
         if (error) throw error;
         const decrypted = await Promise.all((data || []).map(async m => ({
           ...m, content: m.content ? await decryptText(conversationId, m.content) : m.content,
         } as ChatMessage)));
         if (!cancelled) {
           setLoadError(null);
+          if(!oldestCursor.current&&decrypted.length){
+            oldestCursor.current={created_at:decrypted[decrypted.length-1].created_at,id:decrypted[decrypted.length-1].id};
+            setHasOlder(decrypted.length===CHAT_PAGE_SIZE);
+          }
           setMessages(prev => {
             // Preserve optimistic and just-arrived rows when a fetch races an INSERT.
             const map = new Map(prev.map(m => [m.id, m]));
             decrypted.forEach(m => map.set(m.id, m));
-            return [...map.values()].sort((a,b) => a.created_at.localeCompare(b.created_at));
+            return [...map.values()].sort(compareMessages);
           });
         }
       } catch (error) {
@@ -124,6 +137,33 @@ export const useChat = (conversationId: string | null) => {
     };
   }, [conversationId, mergeMessage]);
 
+  /** Explicit history pagination. Cursor includes ID to avoid losing rows
+   * written at the same timestamp. Decryption stays on this device. */
+  const loadOlder=useCallback(async()=>{
+    const cursor=oldestCursor.current;
+    if(!conversationId||!cursor||!hasOlder||olderRequest.current)return;
+    olderRequest.current=true;setOlderLoading(true);
+    try{
+      const {data,error}=await supabase.from("messages").select("*")
+        .eq("conversation_id",conversationId)
+        .or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`)
+        .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(CHAT_PAGE_SIZE);
+      if(error)throw error;
+      const older=await Promise.all((data||[]).map(async m=>({...m,content:m.content?await decryptText(conversationId,m.content):m.content} as ChatMessage)));
+      if(activeConversation.current!==conversationId)return;
+      if(older.length)oldestCursor.current={created_at:older[older.length-1].created_at,id:older[older.length-1].id};
+      setHasOlder(older.length===CHAT_PAGE_SIZE);
+      setMessages(prev=>{
+        // Do not overwrite a newer realtime version while history loads.
+        const map=new Map(older.map(m=>[m.id,m]));
+        prev.forEach(m=>map.set(m.id,m));
+        return [...map.values()].sort(compareMessages);
+      });
+    }finally{
+      if(activeConversation.current===conversationId){olderRequest.current=false;setOlderLoading(false);}
+    }
+  },[conversationId,hasOlder]);
+
   const sendText = useCallback(async (text: string, replyToId?: string | null) => {
     if (!conversationId || !user?.id) throw new Error("Conversation is not ready yet");
     const plain = text.trim();
@@ -143,6 +183,7 @@ export const useChat = (conversationId: string | null) => {
       if (!data) throw new Error("Message could not be confirmed");
       mergeMessage({ ...data, content: plain } as ChatMessage, tempId);
       void pushConversationActivity(conversationId);
+      window.dispatchEvent(new Event("chat-previews-refresh"));
       // Timestamp refresh is not part of delivery confirmation; don't misreport success as failure.
       void supabase.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId).then(({error}) => { if (error) console.warn("Conversation timestamp update failed", error.code); });
     } catch (error) {
@@ -169,6 +210,7 @@ export const useChat = (conversationId: string | null) => {
     }
     mergeMessage(data as ChatMessage);
     void pushConversationActivity(conversationId);
+    window.dispatchEvent(new Event("chat-previews-refresh"));
     void supabase.from("conversations").update({updated_at:new Date().toISOString()}).eq("id",conversationId).then(({error}) => { if (error) console.warn("Conversation timestamp update failed",error.code); });
   }, [conversationId, user?.id, mergeMessage]);
 
@@ -222,7 +264,7 @@ export const useChat = (conversationId: string | null) => {
     [user?.id]
   );
 
-  return { messages, loading, loadError, retry: reloadRef.current, sendText, sendMedia, deleteMessage, editMessage, forwardMessage };
+  return { messages, loading, loadError, hasOlder, olderLoading, loadOlder, retry: reloadRef.current, sendText, sendMedia, deleteMessage, editMessage, forwardMessage };
 };
 
 /** Build a map of friendId -> {lastMessage, lastTime, unread} via one query. */
@@ -339,12 +381,16 @@ export const useChatPreviews = (friendIds: string[]) => {
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onVisibility);
+    window.addEventListener("chat-previews-refresh",onVisibility);
+    const interval=window.setInterval(onVisibility,20_000);
 
     return () => {
       cancelled = true;
       supabase.removeChannel(channel);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onVisibility);
+      window.removeEventListener("chat-previews-refresh",onVisibility);
+      window.clearInterval(interval);
     };
   }, [user?.id, friendIds.join(",")]);
 

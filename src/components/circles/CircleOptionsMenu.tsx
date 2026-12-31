@@ -62,26 +62,26 @@ export const CircleOptionsMenu = ({ circle, userId, isAdmin, isMember, onOpenAdm
   };
 
   const handleShare = async () => {
-    const url = `${window.location.origin}/circles/${circle.id}`;
+    const url = `${window.location.origin}/circles?circle=${encodeURIComponent(circle.id)}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: circle.name, text: circle.description || `Join ${circle.name} on Prangon!`, url });
       } catch { /* user cancelled */ }
     } else {
-      await navigator.clipboard.writeText(url);
-      toast({ title: "Link copied!" });
+      try{await navigator.clipboard.writeText(url);toast({title:"Link copied!"})}catch{toast({title:"Couldn't copy link",variant:"destructive"})}
     }
   };
 
   const handleReport = async () => {
     if (!userId || !reportText.trim()) return;
     setSubmitting(true);
-    await supabase.from("reports").insert({
+    const {error}=await supabase.from("reports").insert({
       reporter_id: userId,
-      report_type: "circle",
-      description: reportText,
+      report_type: "other",
+      description: `Circle ${circle.id}: ${reportText.trim()}`,
       reported_user_id: circle.created_by,
     });
+    if(error){toast({title:"Couldn't submit report",description:error.message,variant:"destructive"});setSubmitting(false);return}
     toast({ title: "Report submitted" });
     setShowReport(false);
     setReportText("");
@@ -92,7 +92,7 @@ export const CircleOptionsMenu = ({ circle, userId, isAdmin, isMember, onOpenAdm
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="p-2.5 rounded-full bg-black/40 text-white backdrop-blur-sm min-h-[44px] min-w-[44px] flex items-center justify-center">
+          <button aria-label="Circle options" className="p-2.5 rounded-full bg-black/40 text-white backdrop-blur-sm min-h-[44px] min-w-[44px] flex items-center justify-center">
             <MoreVertical className="h-5 w-5" />
           </button>
         </DropdownMenuTrigger>
@@ -144,7 +144,7 @@ export const CircleOptionsMenu = ({ circle, userId, isAdmin, isMember, onOpenAdm
           <AlertDialogHeader>
             <AlertDialogTitle className="text-base">Leave Circle?</AlertDialogTitle>
             <AlertDialogDescription className="text-sm">
-              Are you sure you want to leave <strong>{circle.name}</strong>? You'll no longer see posts from this circle.
+              Are you sure you want to leave <strong>{circle.name}</strong>? You'll stop receiving updates from this circle. Public posts may still be visible.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -162,7 +162,7 @@ export const CircleOptionsMenu = ({ circle, userId, isAdmin, isMember, onOpenAdm
           <AlertDialogHeader>
             <AlertDialogTitle className="text-base">Delete Circle?</AlertDialogTitle>
             <AlertDialogDescription className="text-sm">
-              Are you sure? This action <strong>cannot be undone</strong>. All posts, members, and media will be permanently removed.
+              Are you sure? This action <strong>cannot be undone</strong>. The circle and its posts and membership records will be removed.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -1,12 +1,13 @@
 import { PushEnrollmentNotice } from "@/components/notifications/PushEnrollmentNotice";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
-import { AuthProvider } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { useDeviceEnforcement } from "@/hooks/useDeviceEnforcement";
 import { AppSettingsProvider } from "@/contexts/AppSettingsContext";
 import { RolesProvider } from "@/contexts/RolesContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
@@ -16,17 +17,51 @@ import { useSessionTimeout } from "@/hooks/useSessionTimeout";
 import { OnboardingSlides } from "@/components/onboarding/OnboardingSlides";
 import { CallProvider } from "@/contexts/CallContext";
 import { AnniversaryModal } from "@/components/anniversary/AnniversaryModal";
-import { useAnniversaryClock } from "@/hooks/useAnniversary";
+import { useAnniversaryActive } from "@/hooks/useAnniversary";
 import { isAnniversaryModalDismissed } from "@/lib/anniversary";
 
-// Core pages loaded eagerly to prevent blank screen flashes on tab switch
-import Home from "./pages/Home";
-import Reels from "./pages/Reels";
-import Profile from "./pages/Profile";
-import Circles from "./pages/Circles";
-import Messages from "./pages/Messages";
-import Search from "./pages/Search";
-import Notifications from "./pages/Notifications";
+// Split route code so sign-in and Home do not parse the entire social app.
+const loadHome = () => import("./pages/Home");
+const loadReels = () => import("./pages/Reels");
+const loadProfile = () => import("./pages/Profile");
+const loadCircles = () => import("./pages/Circles");
+const loadMessages = () => import("./pages/Messages");
+const loadSearch = () => import("./pages/Search");
+const loadNotifications = () => import("./pages/Notifications");
+const Home = lazy(loadHome);
+const Reels = lazy(loadReels);
+const Profile = lazy(loadProfile);
+const Circles = lazy(loadCircles);
+const Messages = lazy(loadMessages);
+const Search = lazy(loadSearch);
+const Notifications = lazy(loadNotifications);
+
+const RouteWarmup = () => {
+  const { user } = useAuth();
+  useEffect(() => {
+    if (!user?.id) return;
+    const connection = (navigator as Navigator & {connection?: {saveData?: boolean; effectiveType?: string}}).connection;
+    if (connection?.saveData || /(?:^|slow-)2g$/.test(connection?.effectiveType || "")) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    const routes = [loadMessages, loadCircles, loadReels, loadProfile, loadNotifications];
+    let index = 0;
+    // Ease network/CPU load: once signed in, warm one tab at a time, only while visible.
+    const warm = async () => {
+      if (cancelled || index >= routes.length) return;
+      if (document.visibilityState !== "visible") { timer = window.setTimeout(warm, 3000); return; }
+      try { await routes[index++](); } catch { /* actual route retries when opened */ }
+      if (!cancelled && index < routes.length) timer = window.setTimeout(warm, 1300);
+    };
+    timer = window.setTimeout(warm, 2000);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, [user?.id]);
+  return null;
+};
+
+function RouteLoading() {
+  return <div className="min-h-screen bg-background" role="status" aria-label="Loading page"><div className="max-w-2xl mx-auto px-4 pt-5 space-y-4"><div className="h-10 rounded-xl bg-muted" /><div className="h-12 rounded-full w-2/3 bg-muted" /><div className="h-40 rounded-xl bg-muted/60" /></div><span className="sr-only">Loading page</span></div>;
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -39,7 +74,7 @@ const queryClient = new QueryClient({
   },
 });
 
-const SessionManager = () => { useSessionTimeout(); return null; };
+const SessionManager = () => { useSessionTimeout(); useDeviceEnforcement(); return null; };
 
 // Secondary pages stay lazy
 const Create = lazy(() => import("./pages/Create"));
@@ -71,9 +106,9 @@ const Gaming = lazy(() => import("./pages/Gaming"));
 const Anniversary = lazy(() => import("./pages/Anniversary"));
 
 const App = () => {
-  const [showSplash, setShowSplash] = useState(true);
-  const [showOnboarding, setShowOnboarding] = useState(false);
-  const { active: anniversaryActive } = useAnniversaryClock();
+  const [showSplash, setShowSplash] = useState(() => !sessionStorage.getItem("hasSeenSplash"));
+  const [showOnboarding, setShowOnboarding] = useState(() => !localStorage.getItem("hasCompletedOnboarding"));
+  const anniversaryActive = useAnniversaryActive();
   const [showAnniversary, setShowAnniversary] = useState(
     () => anniversaryActive && !isAnniversaryModalDismissed()
   );
@@ -83,26 +118,15 @@ const App = () => {
     return () => document.documentElement.classList.remove("prangon-v2");
   }, [anniversaryActive]);
 
-  useEffect(() => {
-    const hasSeenSplash = sessionStorage.getItem("hasSeenSplash");
-    if (hasSeenSplash) {
-      setShowSplash(false);
-    }
-    const hasCompletedOnboarding = localStorage.getItem("hasCompletedOnboarding");
-    if (!hasCompletedOnboarding) {
-      setShowOnboarding(true);
-    }
-  }, []);
-
-  const handleSplashComplete = () => {
+  const handleSplashComplete = useCallback(() => {
     sessionStorage.setItem("hasSeenSplash", "true");
     setShowSplash(false);
-  };
+  }, []);
 
-  const handleOnboardingComplete = () => {
+  const handleOnboardingComplete = useCallback(() => {
     localStorage.setItem("hasCompletedOnboarding", "true");
     setShowOnboarding(false);
-  };
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -114,17 +138,18 @@ const App = () => {
           {!showSplash && showOnboarding && (
             <OnboardingSlides onComplete={handleOnboardingComplete} />
           )}
-          <BrowserRouter>
+          <BrowserRouter future={{ v7_startTransition: true }}>
             {!showSplash && !showOnboarding && anniversaryActive && showAnniversary && (
               <AnniversaryModal onClose={() => setShowAnniversary(false)} />
             )}
             <AuthProvider>
               <SessionManager />
+              <RouteWarmup />
               <AppSettingsProvider>
                 <RolesProvider>
                   <CallProvider>
                   {!showSplash && !showOnboarding && <PushEnrollmentNotice />}
-                  <Suspense fallback={<div className="min-h-screen bg-background" />}>
+                  <Suspense fallback={<RouteLoading />}>
                     <Routes>
                     <Route path="/auth" element={<Auth />} />
                     <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />

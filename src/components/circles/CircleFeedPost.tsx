@@ -11,6 +11,7 @@ import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
+import { useCircleBookmarks } from "@/hooks/useCircleBookmarks";
 
 interface CircleFeedPostProps {
   post: any;
@@ -30,6 +31,8 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
   const [showComments, setShowComments] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const bookmarks = useCircleBookmarks(userId);
+  const saved = bookmarks.ids.includes(post.id);
 
   // Get circle role for this poster
   const { data: posterCircleRole } = useQuery({
@@ -99,21 +102,24 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
 
     try {
       if (currentlyLiked) {
-        await supabase
+        const { error } = await supabase
           .from("circle_post_likes" as any)
-          .delete()
-          .eq("post_id", post.id)
-          .eq("user_id", userId);
+          .delete().eq("post_id", post.id).eq("user_id", userId);
+        if(error)throw error;
       } else {
-        await supabase
+        const { error } = await supabase
           .from("circle_post_likes" as any)
           .insert({ post_id: post.id, user_id: userId });
+        if(error)throw error;
       }
       queryClient.invalidateQueries({ queryKey: ["circle-post-like", post.id, userId] });
       queryClient.invalidateQueries({ queryKey: ["circle-posts", circle.id] });
+      queryClient.invalidateQueries({ queryKey: ["circle-feed-posts"] });
+      queryClient.invalidateQueries({ queryKey: ["circle-saved-posts"] });
     } catch {
       setOptimisticLiked(currentlyLiked);
       setOptimisticCount(currentCount);
+      toast({title:"Couldn’t update like",variant:"destructive"});
     }
   };
 
@@ -130,19 +136,21 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
     if (onOpenCircle) onOpenCircle(circle);
   };
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(`${window.location.origin}/community/${circle.id}`);
-    toast({ title: "Link copied!" });
+  const handleCopyLink = async () => {
+    const url = `${window.location.origin}/circles?circle=${encodeURIComponent(circle.id)}&post=${encodeURIComponent(post.id)}`;
+    try{await navigator.clipboard.writeText(url);toast({title:"Link copied!"})}catch{toast({title:"Couldn't copy link",variant:"destructive"})}
   };
 
-  const handleReport = () => {
-    toast({ title: "Post reported", description: "Thanks for keeping the community safe." });
+  const handleReport = async () => {
+    if(!userId)return;
+    const reason=window.prompt("Tell us why you are reporting this circle post:");
+    if(!reason?.trim())return;
+    const {error}=await supabase.from("reports").insert({reporter_id:userId,reported_user_id:post.user_id,report_type:"other",description:`Circle ${circle.id}, post ${post.id}: ${reason.trim()}`});
+    if(error){toast({title:"Couldn't submit report",description:error.message,variant:"destructive"});return}
+    toast({title:"Report submitted"});
   };
 
-  const handleSavePost = async () => {
-    if (!userId) return;
-    toast({ title: "Post saved to bookmarks" });
-  };
+  const handleSavePost = () => { if(bookmarks.available&&!bookmarks.pending)bookmarks.toggle({postId:post.id,saved}) };
 
   return (
     <>
@@ -175,7 +183,7 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
           {/* Three-dot menu - always visible */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-2 rounded-full hover:bg-muted/60 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center">
+              <button aria-label="Post options" className="p-2 rounded-full hover:bg-muted/60 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center">
                 <MoreVertical className="h-4 w-4 text-muted-foreground" />
               </button>
             </DropdownMenuTrigger>
@@ -189,8 +197,8 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
               )}
 
               {/* Save / Bookmark */}
-              <DropdownMenuItem onClick={handleSavePost} className="gap-2">
-                <Bookmark className="h-4 w-4" /> Save Post
+              <DropdownMenuItem disabled={!bookmarks.available||bookmarks.pending} onClick={handleSavePost} className="gap-2">
+                <Bookmark className={`h-4 w-4 ${saved?"fill-current":""}`} /> {saved?"Remove saved post":bookmarks.error?"Saving unavailable":"Save post"}
               </DropdownMenuItem>
 
               {/* Copy Link */}
@@ -199,9 +207,9 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
               </DropdownMenuItem>
 
               {/* View circle */}
-              <DropdownMenuItem onClick={handleCircleClick} className="gap-2">
+              {onOpenCircle&&<DropdownMenuItem onClick={handleCircleClick} className="gap-2">
                 <Eye className="h-4 w-4" /> View Circle
-              </DropdownMenuItem>
+              </DropdownMenuItem>}
 
               {/* View poster profile */}
               {!isOwner && (
@@ -276,7 +284,7 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
 
         {/* Actions */}
         <div className="flex items-center justify-around py-1">
-          <button
+          <button aria-pressed={isLiked}
             onClick={handleLike}
             className={`flex items-center gap-1.5 py-2.5 px-4 rounded-lg hover:bg-muted/60 transition-all min-h-[44px] text-xs font-medium ${
               isLiked ? "text-[#FF5A5F]" : "text-muted-foreground"
@@ -290,7 +298,7 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
           >
             <MessageCircle className="h-4 w-4" /> Comment
           </button>
-          <button
+          <button aria-label="Share post"
             onClick={handleCopyLink}
             className="flex items-center gap-1.5 py-2.5 px-4 rounded-lg hover:bg-muted/60 transition-colors min-h-[44px] text-muted-foreground text-xs font-medium"
           >

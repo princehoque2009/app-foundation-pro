@@ -1,0 +1,103 @@
+/* Seasonal styles are opt-in via the time-derived shell class. Everyday
+   styles and liquid navigation geometry stay untouched, and the scope
+   disappears automatically at January 11 midnight in Bangladesh. */
+.prangon-newyear {
+  --ny-ink: 28 85% 27%;
+  --ny-ornament: 31 78% 44%;
+  --ny-outline: 31 51% 77%;
+  --ny-tint: 36 100% 95%;
+}
+.dark .prangon-newyear {
+  --ny-ink: 37 90% 76%;
+  --ny-ornament: 36 86% 67%;
+  --ny-outline: 32 32% 36%;
+  --ny-tint: 28 25% 15%;
+}
+.prangon-newyear .prangon-header-inner {
+  border-color: hsl(var(--ny-outline) / .8);
+  background-image: linear-gradient(108deg, hsl(var(--primary) / .055), transparent 34%, transparent 72%, hsl(var(--ny-ornament) / .075));
+}
+.prangon-ny-header-mark {
+  display: none;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: 4px;
+  border: 1px solid hsl(var(--ny-outline) / .8);
+  color: hsl(var(--ny-ink));
+  background: hsl(var(--ny-tint) / .75);
+  border-radius: 999px;
+  padding: 3px 7px 3px 5px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.prangon-ny-header-mark svg { width: 14px; height: 14px; color: hsl(var(--ny-ornament)); }
+@media (min-width: 640px) {
+  .prangon-newyear .prangon-ny-header-mark { display: inline-flex; }
+}
+.prangon-ny-card {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 44px;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  margin: 8px 0;
+  padding: 8px 5px 8px 12px;
+  border: 1px solid hsl(var(--ny-outline));
+  border-radius: 14px;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+.prangon-ny-art {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  color: hsl(var(--ny-ornament));
+  background: hsl(var(--ny-tint));
+  border: 1px solid hsl(var(--ny-outline) / .6);
+}
+.prangon-ny-art svg { width: 29px; height: 29px; }
+.prangon-ny-copy { min-width: 0; }
+.prangon-ny-copy h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 710;
+  letter-spacing: -.025em;
+  line-height: 1.28;
+}
+.prangon-ny-copy p {
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  line-height: 1.35;
+  margin-top: 2px;
+}
+.prangon-ny-countdown { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; margin-top: 2px; }
+.prangon-ny-countdown > span { font-size: 19px; font-weight: 700; color: hsl(var(--ny-ink)); font-variant-numeric: tabular-nums; line-height: 1.1; letter-spacing: -.02em; }
+.prangon-ny-countdown > small { color: hsl(var(--muted-foreground)); font-size: 10.5px; }
+.prangon-ny-dismiss {
+  color: hsl(var(--muted-foreground));
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  justify-self: end;
+  align-self: start;
+}
+.prangon-ny-dismiss:hover { color: hsl(var(--foreground)); background: hsl(var(--muted)); }
+.prangon-ny-action { display: inline-flex; gap: 3px; align-items: center; margin-top: 2px; min-height: 44px; color: hsl(var(--ny-ink)); font-size: 12px; font-weight: 650; border-radius: 5px; }
+.prangon-ny-action:hover { text-decoration: underline; }
+.prangon-ny-action:focus-visible, .prangon-ny-dismiss:focus-visible { outline: 2px solid hsl(var(--ny-ink)); outline-offset: 2px; }
+@media (max-width: 359px) {
+  .prangon-ny-card { grid-template-columns: 36px minmax(0, 1fr) 44px; gap: 7px; padding-left: 9px; }
+  .prangon-ny-art { width: 36px; height: 36px; border-radius: 11px; }
+  .prangon-ny-art svg { width: 25px; height: 25px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prangon-ny-card, .prangon-ny-header-mark, .prangon-ny-card * { animation: none !important; transition: none !important; }
+}

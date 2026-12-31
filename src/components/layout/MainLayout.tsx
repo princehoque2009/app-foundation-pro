@@ -2,6 +2,8 @@ import { ReactNode } from "react";
 import { TopHeader } from "./TopHeader";
 import { BottomNav } from "./BottomNav";
 import { cn } from "@/lib/utils";
+import { useNewYearPhase } from "@/hooks/useNewYear";
+import "@/components/newyear/NewYear.css";
 import "./PrangonShell.css";
 
 interface MainLayoutProps {
@@ -17,8 +19,9 @@ export const MainLayout = ({
   showBottomNav = true,
   navDimmed = false,
 }: MainLayoutProps) => {
+  const newYearPhase = useNewYearPhase();
   return (
-    <div className="min-h-screen bg-background page-bg prangon-shell">
+    <div className={cn("min-h-screen bg-background page-bg prangon-shell", newYearPhase !== "inactive" && "prangon-newyear")}>
       {showHeader && <TopHeader />}
       <main
         key={typeof window !== "undefined" ? window.location.pathname : ""}
