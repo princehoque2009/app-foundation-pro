@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toast } from "@/hooks/use-toast";
 import { Bell, Send, Users, User, Megaphone, AlertTriangle, Sparkles, Loader2, Smartphone } from "lucide-react";
-import { sendPush } from "@/lib/push";
+import { sendPush, type PushDeliveryResult } from "@/lib/push";
 
 export const AdminNotifications = () => {
   const { user } = useAuth();
@@ -143,12 +143,15 @@ export const AdminNotifications = () => {
         details: { title: pushTitle, body: pushBody, url: pushUrl, target: pushTarget, result },
       });
 
-      return result as { sent?: number; failed?: number } | null;
+      return result as PushDeliveryResult | null;
     },
     onSuccess: (result) => {
       toast({
-        title: result ? "Notification sent" : "In-app notification sent",
-        description: result ? `Delivered to ${result.sent ?? 0} device(s)${result.failed ? `, ${result.failed} failed` : ""}.` : "Push delivery could not be confirmed.",
+        title: result?.sent ? "Push accepted by device service" : "In-app notification sent",
+        description: !result ? "Push service unavailable. In-app alerts were saved."
+          : result.registered === 0 ? "No devices are registered for push yet. Recipients must enable notifications on their devices."
+          : result.eligible === 0 ? "Registered devices have push disabled. In-app alerts were saved."
+          : `Push accepted for ${result.sent ?? 0} device(s)${result.failed ? `, ${result.failed} failed` : ""}.`,
       });
       setPushTitle("");
       setPushBody("");

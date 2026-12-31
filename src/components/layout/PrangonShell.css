@@ -100,14 +100,41 @@
 .prangon-composer:hover { border-color: hsl(var(--primary) / .5); color: hsl(var(--foreground)); }
 .prangon-feed-suggestions:empty { display: none; }
 .prangon-feed-suggestions > div { margin: 0; background: hsl(var(--card)); border-radius: 16px; backdrop-filter: none; box-shadow: none; }
-.prangon-post-list { display: grid; gap: 8px; margin-top: 8px; }
-.prangon-post { box-shadow: var(--prangon-shadow); }
+.prangon-post-list { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; margin-top: 8px; }
+.prangon-post-list > * { min-width: 0; max-width: 100%; }
+.prangon-post { box-shadow: var(--prangon-shadow); --prangon-post-media-max: min(560px, 66svh); }
 .prangon-feed-layout .prangon-post { border-radius: 12px; box-shadow: none !important; animation: none; background-color: hsl(var(--card)) !important; background-image: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 .prangon-post-media { border-radius: 13px; margin: 0 11px; }
 .prangon-feed-layout .prangon-post-media { border-radius: 10px; margin-inline: 8px; }
 .prangon-feed-layout .prangon-post > div:first-child { padding: 10px 12px; }
 .prangon-feed-layout .prangon-post > div:first-child + div:not(.prangon-post-media):not(.prangon-post-actions) { padding-inline: 12px; }
-.prangon-post-actions button { min-height: 44px; min-width: 44px; }
+/* Always constrain media by the card width, with a comfortable height cap.
+   Photos keep their full content; tall media cannot consume the entire phone screen. */
+.prangon-post-media { min-width: 0; max-width: 100%; }
+.prangon-post-image { display: block; width: 100%; height: auto; max-height: var(--prangon-post-media-max); object-fit: contain; }
+.prangon-post-image.h-0 { height: 0; }
+.prangon-post-placeholder { height: auto; aspect-ratio: 4 / 3; max-height: var(--prangon-post-media-max); }
+.prangon-post-video { height: auto; max-height: var(--prangon-post-media-max); }
+.prangon-post-video video { display: block; width: 100%; height: auto; max-height: var(--prangon-post-media-max); object-fit: contain; }
+.prangon-post-caption { overflow-wrap: anywhere; }
+.prangon-caption-more { display: none; }
+.prangon-post-caption button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: start; }
+.prangon-post-actions-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(44px, .75fr) minmax(44px, .75fr); align-items: center; gap: 2px; }
+.prangon-post-actions-row > button, .prangon-post-actions-row > div > button { width: 100%; padding-inline: 3px; min-height: 44px; min-width: 44px; white-space: nowrap; display: flex; align-items: center; justify-content: center; }
+.prangon-post-actions-row > div { min-width: 0; }
+.prangon-post-actions-row button svg { flex-shrink: 0; }
+.prangon-post-actions-row .prangon-reaction-tray { width: max-content; max-width: calc(100vw - 40px); gap: 2px; padding: 4px; }
+.prangon-post-actions-row .prangon-reaction-tray button { min-width: 40px; width: 40px; min-height: 40px; height: 40px; flex-shrink: 0; }
+@media (max-width: 699px) {
+  .prangon-feed-layout .prangon-post { --prangon-post-media-max: min(560px, 66svh, calc((100vw - 40px) * 1.25)); }
+  .prangon-feed-layout .prangon-post-caption-text[data-expanded="false"] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  .prangon-feed-layout .prangon-caption-more { display: inline-flex; align-items: center; min-height: 40px; font-size: 13px; font-weight: 650; color: hsl(var(--primary)); }
+
+  .prangon-post-header { gap: 7px; }
+  .prangon-post-header [role="button"] { gap: 8px; }
+  .prangon-post-header [role="button"] > div:first-child { flex-shrink: 0; }
+  .prangon-post-header [role="button"] > div:first-child > span:first-child { width: 40px; height: 40px; }
+}
 .prangon-feed-layout .prangon-post-actions { padding: 2px 8px 5px; }
 .prangon-feed-empty { display: flex; flex-direction: column; align-items: center; text-align: center; color: hsl(var(--muted-foreground)); padding: 32px 16px; }
 .prangon-feed-empty h3 { font-size: 16px; color: hsl(var(--foreground)); font-weight: 650; margin-top: 8px; }

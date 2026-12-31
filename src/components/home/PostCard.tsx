@@ -1,6 +1,6 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { usePostReactions, useToggleReaction } from "@/hooks/usePostReactions";
 import { formatDistanceToNow } from "date-fns";
 import { CommentsDialog } from "./CommentsDialog";
@@ -51,6 +51,9 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [showHeartAnimation, setShowHeartAnimation] = useState(false);
   const [showReactionBreakdown, setShowReactionBreakdown] = useState(false);
+  const [captionExpanded, setCaptionExpanded] = useState(false);
+  const [captionClipped, setCaptionClipped] = useState(false);
+  const captionRef = useRef<HTMLParagraphElement>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -67,6 +70,16 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
   useEffect(() => {
     recordView.mutate(id);
   }, [id]);
+
+  useEffect(() => {
+    const element = captionRef.current;
+    if (!element || captionExpanded) return;
+    const measure = () => setCaptionClipped(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [content, captionExpanded]);
 
   const isLiked = !!reactionData?.myReaction;
   const myReaction = (reactionData?.myReaction as any) || null;
@@ -123,11 +136,12 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
   };
 
   const likeCount = reactionData?.totalCount || likes;
+  const compactCount = (value: number) => new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(value);
 
   return (
     <>
       <article className={cn(
-        "prangon-post group relative rounded-[26px] border bg-card transition-shadow duration-200 animate-fade-in overflow-hidden",
+        "prangon-post group relative w-full min-w-0 max-w-full rounded-[26px] border bg-card transition-shadow duration-200 animate-fade-in overflow-hidden",
         // Default
         !isGold && !isPlatinum && !isNitro && "border-border/60 hover:border-border/80",
         // Gold - subtle premium NO GLOW
@@ -140,7 +154,7 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
         {/* Theme accent line removed to keep it clean - only avatar + name shows theme */}
 
         {/* Header */}
-        <div className="flex items-center gap-3 p-4 sm:p-5 pb-3 sm:pb-3">
+        <div className="prangon-post-header flex min-w-0 items-center gap-3 p-4 sm:p-5 pb-3 sm:pb-3">
           <div className="flex items-center gap-3 cursor-pointer group/avatar min-w-0 flex-1 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" role="button" tabIndex={0} aria-label={`View ${author.name}’s profile`} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); handleProfileClick(); } }} onClick={handleProfileClick}>
             <div className="relative">
               <Avatar className={cn(
@@ -156,9 +170,9 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
               <div className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-success border-2 border-card hidden group-hover/avatar:block" />
             </div>
             <div className="min-w-0 flex flex-col gap-0.5">
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex min-w-0 max-w-full items-center gap-1.5 flex-wrap">
                 <span className={cn(
-                  "font-semibold text-[15px] leading-tight truncate group-hover/avatar:text-primary transition-colors tracking-tight",
+                  "font-semibold text-[15px] leading-tight min-w-0 max-w-full truncate group-hover/avatar:text-primary transition-colors tracking-tight",
                   authorEffects.hasRainbowName ? "bg-gradient-to-r from-red-500 via-yellow-500 via-green-500 via-blue-500 to-purple-500 bg-clip-text text-transparent" : "",
                   !isGold && !isPlatinum && !isNitro && !authorEffects.hasRainbowName && "text-foreground",
                   isGold && "bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-400 bg-clip-text text-transparent",
@@ -169,10 +183,10 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
                 {authorEffects.hasCustomBadge && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-gradient-to-r from-violet-500 to-purple-600 text-[8px] text-white font-bold shadow-sm">★</span>}
                 {userRoles && userRoles.length > 0 && <UserRoleBadges roles={userRoles as any} size="sm" />}
               </div>
-              <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-                <span className="truncate max-w-[110px]">@{author.username}</span>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-muted-foreground">
+                <span className="min-w-0 truncate max-w-[110px]">@{author.username}</span>
                 <span className="h-0.5 w-0.5 rounded-full bg-muted-foreground/40" />
-                <span className="text-[11.5px]">{formatDistanceToNow(new Date(timestamp), { addSuffix: true })}</span>
+                <span className="text-[11.5px] whitespace-nowrap">{formatDistanceToNow(new Date(timestamp), { addSuffix: true })}</span>
               </div>
             </div>
           </div>
@@ -181,10 +195,11 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
 
         {/* Content */}
         {content && (
-          <div className="px-4 sm:px-5 pb-4">
-            <p className="text-[15px] leading-[1.65] text-foreground/90 tracking-[-0.01em] whitespace-pre-wrap break-words">
+          <div className="prangon-post-caption min-w-0 px-4 sm:px-5 pb-4">
+            <p ref={captionRef} data-expanded={captionExpanded} className="prangon-post-caption-text text-[15px] leading-[1.65] text-foreground/90 tracking-[-0.01em] whitespace-pre-wrap [overflow-wrap:anywhere]">
               <RenderMentions text={content} />
             </p>
+            {(captionClipped || captionExpanded) && <button type="button" className="prangon-caption-more" aria-expanded={captionExpanded} onClick={() => setCaptionExpanded(!captionExpanded)}>{captionExpanded ? "Show less" : "Read more"}</button>}
           </div>
         )}
 
@@ -197,10 +212,10 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
         ) : (image || video) && (
           <div className="prangon-post-media relative bg-muted/30 cursor-pointer overflow-hidden select-none border border-border/40" onDoubleClick={handleDoubleTap} onContextMenu={(e) => e.preventDefault()}>
             {image && <>
-              {!isImageLoaded && <div className="w-full h-80 shimmer rounded-none" />}
-              <img src={image} alt="Post" className={cn("w-full object-cover max-h-[560px] transition-opacity duration-300", isImageLoaded ? "opacity-100" : "opacity-0 h-0")} loading="lazy" onLoad={() => setIsImageLoaded(true)} draggable={false} />
+              {!isImageLoaded && <div className="prangon-post-placeholder w-full shimmer rounded-none" />}
+              <img src={image} alt="Post" className={cn("prangon-post-image w-full object-contain transition-opacity duration-300", isImageLoaded ? "opacity-100" : "opacity-0 h-0")} loading="lazy" onLoad={() => setIsImageLoaded(true)} onError={() => setIsImageLoaded(true)} draggable={false} />
             </>}
-            {video && <PrangonVideoPlayer src={video} className="w-full max-h-[560px]" compact />}
+            {video && <PrangonVideoPlayer src={video} className="prangon-post-video w-full" compact />}
             <AnimatePresence>{showHeartAnimation && <motion.div initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 1.8, opacity: 0 }} transition={{ duration: 0.5, ease: "easeOut" }} className="absolute inset-0 flex items-center justify-center pointer-events-none"><span className="text-7xl drop-shadow-2xl">{getReactionMeta(myReaction || "love").emoji}</span></motion.div>}</AnimatePresence>
           </div>
         )}
@@ -208,28 +223,26 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
         {/* Reaction count pill - refined - no theme tint */}
         {likeCount > 0 && (
           <div className="px-4 sm:px-5 pt-3">
-            <button onClick={() => setShowReactionBreakdown(true)} className="reaction-pill lg-press">
+            <button onClick={() => setShowReactionBreakdown(true)} aria-label={`${likeCount} reactions`} className="reaction-pill lg-press">
               <span className="flex -space-x-1">
                 {Object.entries(reactionData?.counts || {}).filter(([_, c]) => (c as number) > 0).sort((a, b) => (b[1] as number) - (a[1] as number)).slice(0, 3).map(([key]) => <span key={key} className="text-[14px] leading-none drop-shadow-sm">{getReactionMeta(key).emoji}</span>)}
               </span>
-              <span className="tabular-nums text-foreground/80">{likeCount}</span>
+              <span className="tabular-nums text-foreground/80">{compactCount(likeCount)}</span>
             </button>
           </div>
         )}
 
         {/* Action bar - modern pill style */}
         <div className="prangon-post-actions p-2.5 sm:px-4 pt-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1">
+          <div className="prangon-post-actions-row">
               <ReactionTrayButton currentReaction={myReaction} count={likeCount} onReact={handleReact} disabled={toggleReaction.isPending} />
               <Button variant="ghost" size="sm" className="h-9 gap-1.5 rounded-full px-3 text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-all" aria-label={comments ? `Comments (${comments})` : "Comment"} onClick={() => setShowComments(true)}>
                 <MessageCircle className="h-[20px] w-[20px]" strokeWidth={1.75} />
-                {comments > 0 && <span className="text-[13px] font-semibold tabular-nums">{comments}</span>}
+                {comments > 0 && <span className="text-[13px] font-semibold tabular-nums">{compactCount(comments)}</span>}
               </Button>
               <Button variant="ghost" size="sm" className="h-9 rounded-full px-3 text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-all" aria-label="Share post" onClick={handleShare}>
                 <Share2 className="h-[19px] w-[19px]" strokeWidth={1.75} />
               </Button>
-            </div>
             <Button variant="ghost" size="sm" className="h-9 w-9 rounded-full hover:bg-muted/80 transition-all" aria-label={isSaved ? "Remove saved post" : "Save post"} aria-pressed={!!isSaved} onClick={() => { if (isSaved) unsavePost.mutate(id); else savePost.mutate(id); }} disabled={savePost.isPending || unsavePost.isPending}>
               <Bookmark className={cn("h-[19px] w-[19px] transition-all", isSaved ? "fill-primary text-primary" : "text-muted-foreground")} strokeWidth={isSaved ? 2 : 1.75} />
             </Button>

@@ -114,7 +114,7 @@ export const ReactionTrayButton = ({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 6, scale: 0.9 }}
               transition={{ type: "spring", stiffness: 380, damping: 24 }}
-              className="absolute bottom-12 left-0 z-40 flex items-center gap-1 p-1.5 rounded-full bg-popover border border-border shadow-2xl"
+              className="prangon-reaction-tray absolute bottom-12 left-0 z-40 flex items-center gap-1 p-1.5 rounded-full bg-popover border border-border shadow-2xl"
             >
               {REACTION_TYPES.map((r, i) => (
                 <motion.button
@@ -144,6 +144,8 @@ export const ReactionTrayButton = ({
 
       <motion.button
         disabled={disabled}
+        aria-label={`React, ${count} reactions`}
+        aria-pressed={hasReacted}
         onClick={handleClick}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
@@ -169,7 +171,7 @@ export const ReactionTrayButton = ({
           <Heart className="h-6 w-6 text-foreground" />
         )}
         {count > 0 && (
-          <span className="text-sm font-semibold tabular-nums">{count}</span>
+          <span className="text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(count)}</span>
         )}
       </motion.button>
     </div>

@@ -52,7 +52,7 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
   return (
     <div
       className={cn(
-        "relative bg-muted/50 overflow-hidden cursor-pointer group",
+        "prangon-media-carousel relative w-full min-w-0 max-w-full overflow-hidden cursor-pointer group",
         className
       )}
       onDoubleClick={onDoubleClick}
@@ -64,7 +64,7 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="w-full"
+          className="w-full min-w-0 max-w-full [touch-action:pan-y]"
           drag={hasMultiple ? "x" : false}
           dragConstraints={{ left: 0, right: 0 }}
           onDragEnd={(_, info) => {
@@ -75,25 +75,26 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
           {currentMedia.media_type === "video" ? (
             <PrangonVideoPlayer
               src={currentMedia.media_url}
-              className="w-full max-h-[500px]"
+              className="prangon-post-video w-full"
               compact
             />
           ) : (
             <>
               {!isImageLoaded && (
-                <div className="w-full h-80 shimmer" />
+                <div className="prangon-post-placeholder w-full shimmer" />
               )}
               <img
                 src={currentMedia.media_url}
                 alt={`Post media ${currentIndex + 1}`}
                 className={cn(
-                  "w-full object-cover max-h-[500px] transition-opacity duration-200 pointer-events-none select-none",
+                  "prangon-post-image w-full object-contain transition-opacity duration-200 pointer-events-none select-none",
                   isImageLoaded ? "opacity-100" : "opacity-0 h-0"
                 )}
                 loading="eager"
                 decoding="async"
                 fetchPriority="high"
                 onLoad={() => setIsImageLoaded(true)}
+                onError={() => setIsImageLoaded(true)}
                 draggable={false}
                 onContextMenu={(e) => e.preventDefault()}
               />
@@ -109,9 +110,10 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
             variant="secondary"
             size="icon"
             className={cn(
-              "absolute left-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full bg-background/80 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity",
+              "absolute left-2 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full bg-background/80 backdrop-blur-sm opacity-90 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity",
               currentIndex === 0 && "hidden"
             )}
+            aria-label="Previous media"
             onClick={goToPrevious}
           >
             <ChevronLeft className="h-4 w-4" />
@@ -121,9 +123,10 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
             variant="secondary"
             size="icon"
             className={cn(
-              "absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full bg-background/80 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity",
+              "absolute right-2 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full bg-background/80 backdrop-blur-sm opacity-90 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity",
               currentIndex === media.length - 1 && "hidden"
             )}
+            aria-label="Next media"
             onClick={goToNext}
           >
             <ChevronRight className="h-4 w-4" />
@@ -137,6 +140,8 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
           {media.map((_, index) => (
             <button
               key={index}
+              aria-label={`View media ${index + 1}`}
+              aria-current={index === currentIndex ? "true" : undefined}
               className={cn(
                 "w-1.5 h-1.5 rounded-full transition-all",
                 index === currentIndex
@@ -145,8 +150,10 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
               )}
               onClick={(e) => {
                 e.stopPropagation();
-                setCurrentIndex(index);
-                setIsImageLoaded(false);
+                if (index !== currentIndex) {
+                  setCurrentIndex(index);
+                  setIsImageLoaded(false);
+                }
               }}
             />
           ))}

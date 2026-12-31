@@ -12,6 +12,7 @@ import {
   subscribeToPush,
   unsubscribeFromPush,
   sendTestPush,
+  type PushSubscriptionState,
 } from "@/lib/push";
 import { Bell, Mail, Heart, MessageCircle, UserPlus, Users, AtSign, Eye } from "lucide-react";
 
@@ -61,68 +62,67 @@ export const NotificationSettings = () => {
     },
   });
 
-  const [pushSupported, setPushSupported] = useState(true);
-  const [permission, setPermission] = useState<NotificationPermission>("default");
+  const [pushState, setPushState] = useState<PushSubscriptionState | null>(null);
   const [pushChecking, setPushChecking] = useState(true);
-  const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [testBusy, setTestBusy] = useState(false);
+
+  const refreshState = async () => {
+    const state = await getPushSubscriptionState();
+    setPushState(state);
+    return state;
+  };
 
   useEffect(() => {
     let active = true;
-    getPushSubscriptionState().then((state) => {
-      if (!active) return;
-      setPushSupported(state.supported);
-      setPushSubscribed(state.subscribed);
-      setPermission(state.permission);
-    }).catch(() => { if (active) setPushSubscribed(false); })
-      .finally(() => { if (active) setPushChecking(false); });
-    return () => { active = false; };
+    const refresh = () => {
+      setPushChecking(true);
+      getPushSubscriptionState().then(state => { if (active) setPushState(state); })
+        .finally(() => { if (active) setPushChecking(false); });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => { active = false; window.removeEventListener("focus", refresh); };
   }, [user?.id]);
 
   const handlePushToggle = async (checked: boolean) => {
     setPushBusy(true);
     try {
       if (checked) {
-        const ok = await subscribeToPush();
-        setPushSubscribed(ok);
+        const ok = await subscribeToPush(pushState?.setup);
         if (ok) {
-          await updateSettingMutation.mutateAsync({ notifications_enabled: true });
-          toast({ title: "Push notifications on", description: "This device will now receive alerts." });
-        } else {
-          toast({
-            title: "Permission needed",
-            description: "Allow notifications in your browser settings to enable push.",
-            variant: "destructive",
-          });
-        }
+          await queryClient.invalidateQueries({ queryKey: ["settings", user?.id] });
+          toast({ title: "Device registered", description: "Send a test notification below to verify delivery." });
+        } else toast({ title: "Permission needed", description: "Allow Prangon notifications in browser settings.", variant: "destructive" });
       } else {
         await unsubscribeFromPush();
-        setPushSubscribed(false);
-        toast({ title: "Push notifications off" });
+        if (user?.id) { try { localStorage.setItem(`prangon-push-prompt-dismissed:${user.id}`, "1"); } catch {} }
+        toast({ title: "Push notifications off on this device" });
       }
     } catch (error) {
-      toast({ title: "Couldn’t change push notifications", description: "Please try again or check browser settings.", variant: "destructive" });
-      const state = await getPushSubscriptionState().catch(() => null);
-      if (state) {
-        setPushSubscribed(state.subscribed);
-        setPermission(state.permission);
-      }
+      toast({ title: "Couldn’t change push notifications", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
     } finally {
-      if (typeof Notification !== "undefined") setPermission(Notification.permission);
+      await refreshState();
       setPushBusy(false);
     }
   };
 
-  const [testBusy, setTestBusy] = useState(false);
   const handleTestPush = async () => {
     setTestBusy(true);
     try {
       const result = await sendTestPush();
-      toast(result.sent > 0 ? { title: "Test push sent", description: "Check your device notifications." } : { title: "No delivery confirmed", description: "Check this device’s push permission and subscription.", variant: "destructive" });
+      if (result.sent > 0) toast({ title: "Test push accepted", description: "Check your device notifications." });
+      else if (result.registered === 0) toast({ title: "No registered devices", description: "Enable push on this device to finish registration.", variant: "destructive" });
+      else if (result.eligible === 0) toast({ title: "Push disabled", description: "Enable notifications for this account and device.", variant: "destructive" });
+      else toast({ title: "Delivery failed", description: result.purged ? "The old device subscription expired. Enable notifications again." : "The browser push service did not accept delivery.", variant: "destructive" });
+      if (!result.sent) await refreshState();
     } catch {
-      toast({ title: "Push test failed", description: "The notification service may not be configured.", variant: "destructive" });
+      toast({ title: "Push test failed", description: "The notification service could not accept the test.", variant: "destructive" });
     } finally { setTestBusy(false); }
   };
+
+  const canEnable = Boolean(pushState?.supported && pushState.setup && pushState.permission !== "denied");
+  const pushEnabled = Boolean(pushState?.subscribed && (settings?.notifications_enabled ?? true));
 
   const toggleItems = [
     { icon: Heart, label: "Likes", desc: "When someone likes your post", color: "text-foreground" },
@@ -143,9 +143,7 @@ export const NotificationSettings = () => {
             Push Notifications
           </CardTitle>
           <CardDescription>
-            {pushChecking ? "Checking this device…" : pushSupported
-              ? "Get alerts on this device even when Prangon is closed."
-              : "Push is unavailable here. On iPhone or iPad, add Prangon to your Home Screen and open it from there."}
+            {pushChecking ? "Checking this device…" : pushState?.supported ? "Get alerts on this device even when Prangon is closed." : pushState?.reason || "Push is unavailable in this browser."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -153,21 +151,20 @@ export const NotificationSettings = () => {
             <Label htmlFor="push">Enable push notifications</Label>
             <Switch
               id="push"
-              disabled={!pushSupported || pushChecking || pushBusy || permission === "denied"}
-              checked={pushSubscribed && (settings?.notifications_enabled ?? true)}
+              disabled={(!canEnable && !pushEnabled) || pushChecking || pushBusy}
+              checked={pushEnabled}
               onCheckedChange={handlePushToggle}
             />
           </div>
           <p className="mt-3 text-xs text-muted-foreground" role="status">
-            {pushChecking ? "Checking notification permission…" : permission === "denied" && pushSupported
-              ? "Notifications are blocked. Allow them in your browser or device settings, then reopen Prangon."
-              : pushSubscribed && (settings?.notifications_enabled ?? true)
-              ? "Device registered. Use the test below to check delivery."
-              : pushSupported ? "Turn this on and allow notifications when prompted." : "Use a supported browser or install the web app."}
+            {pushChecking ? "Checking notification permission…" : pushState?.reason ||
+              (pushEnabled ? "Device registered. Use the test below to check delivery."
+                : "Turn this on and allow notifications when prompted.")}
           </p>
-          <Button variant="outline" size="sm" className="mt-4" disabled={!pushSubscribed || pushBusy || testBusy || settings?.notifications_enabled === false} onClick={handleTestPush}>
+          <Button variant="outline" size="sm" className="mt-4" disabled={!pushEnabled || pushBusy || testBusy} onClick={handleTestPush}>
             {testBusy ? "Sending test…" : "Send test notification"}
           </Button>
+          {!pushEnabled && !pushChecking && !canEnable && pushState?.supported && <Button variant="ghost" size="sm" className="mt-4" onClick={() => { setPushChecking(true); void refreshState().finally(() => setPushChecking(false)); }}>Check again</Button>}
         </CardContent>
       </Card>
 

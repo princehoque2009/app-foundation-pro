@@ -1,10 +1,21 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import webpush from "npm:web-push@3.6.7";
+import { createECDH } from "node:crypto";
+import { Buffer } from "node:buffer";
 
-const VAPID_PUBLIC_KEY =
-  "BDRsXC-fRKqFUVZ9w6d_WjNn7GAzy4TCEbBYOh8HhzjBtcPJ05N6e8v7egQjdFi3cddl1ajh5qHCWWDNxEvpEx0";
-const VAPID_PRIVATE_KEY = Deno.env.get("VAPID_PRIVATE_KEY") ?? "";
+// Never hard-code a public key independently of the deployed private key.
+const VAPID_PRIVATE_KEY = (Deno.env.get("VAPID_PRIVATE_KEY") ?? "").trim();
+const getVapidPublicKey = () => {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(VAPID_PRIVATE_KEY)) return null;
+  try {
+    const privateBytes = Buffer.from(VAPID_PRIVATE_KEY, "base64url");
+    if (privateBytes.length !== 32 || privateBytes.toString("base64url") !== VAPID_PRIVATE_KEY) return null;
+    const ecdh = createECDH("prime256v1");
+    ecdh.setPrivateKey(privateBytes);
+    return ecdh.getPublicKey(undefined, "uncompressed").toString("base64url");
+  } catch { return null; }
+};
 const VAPID_SUBJECT = "mailto:princehoque2025@gmail.com";
 const safeUrl = (url: unknown): string => typeof url === "string" && url.length <= 500 &&
   /^\/(?![\/\\])/.test(url) ? url : "/notifications";
@@ -20,6 +31,15 @@ Deno.serve(async (req) => {
   const json = (payload: unknown, status = 200) =>
     new Response(JSON.stringify(payload), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
+  // Public key discovery does not expose private material or permit delivery.
+  if (req.method === "GET") {
+    const publicKey = getVapidPublicKey();
+    return publicKey
+      ? json({ publicKey })
+      : json({ error: "Push service is not configured", code: "PUSH_CONFIG_INVALID" }, 503);
+  }
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const authHeader = req.headers.get("Authorization") ?? "";
@@ -31,8 +51,10 @@ Deno.serve(async (req) => {
     const caller = userData.user.id;
     const body = await req.json().catch(() => null);
     if (!body) return json({ error: "Invalid JSON body" }, 400);
-    if (!VAPID_PRIVATE_KEY) return json({ error: "VAPID_PRIVATE_KEY is not configured" }, 503);
-    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+    const publicKey = getVapidPublicKey();
+    if (!publicKey) return json({ error: "Push service is not configured", code: "PUSH_CONFIG_INVALID" }, 503);
+    if (body.config === true) return json({ publicKey });
+    webpush.setVapidDetails(VAPID_SUBJECT, publicKey, VAPID_PRIVATE_KEY);
     const admin = createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
     type Delivery = { userIds: string[] | "all"; title: string; body: string; url: string; type: string; tag?: string };
@@ -77,7 +99,7 @@ Deno.serve(async (req) => {
       deliveries.push({ userIds: user_ids, title, body: message, url: safeUrl(url), type: typeof type === "string" ? type : "system" });
     }
 
-    let sent = 0, failed = 0;
+    let sent = 0, failed = 0, registered = 0, eligible = 0, disabledCount = 0;
     const stale: string[] = [];
     for (const delivery of deliveries) {
       if (delivery.userIds !== "all" && delivery.userIds.length === 0) continue;
@@ -86,6 +108,7 @@ Deno.serve(async (req) => {
       const { data: subs, error: subErr } = await query;
       if (subErr) throw subErr;
       if (!subs?.length) continue;
+      registered += subs.length;
       const ids = [...new Set(subs.map(s => s.user_id))];
       const { data: settings, error: settingsErr } = await admin.from("user_settings")
         .select("user_id").in("user_id", ids).eq("notifications_enabled", false);
@@ -93,7 +116,10 @@ Deno.serve(async (req) => {
       const disabled = new Set((settings || []).map(s => s.user_id));
       const payload = JSON.stringify({ title: delivery.title, body: delivery.body,
         url: delivery.url, type: delivery.type, tag: delivery.tag });
-      await Promise.all(subs.filter(s => !disabled.has(s.user_id)).map(async sub => {
+      const activeSubscriptions = subs.filter(s => !disabled.has(s.user_id));
+      eligible += activeSubscriptions.length;
+      disabledCount += subs.length - activeSubscriptions.length;
+      await Promise.all(activeSubscriptions.map(async sub => {
         try {
           await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload);
           sent++;
@@ -106,7 +132,7 @@ Deno.serve(async (req) => {
       }));
     }
     if (stale.length) await admin.from("push_subscriptions").delete().in("id", stale);
-    return json({ sent, failed, purged: stale.length });
+    return json({ sent, failed, registered, eligible, disabled: disabledCount, purged: stale.length });
   } catch (e) {
     console.error("[send-push-notification]", e);
     return json({ error: "Push delivery failed" }, 500);
