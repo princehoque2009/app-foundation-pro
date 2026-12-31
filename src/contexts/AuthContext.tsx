@@ -1,3 +1,4 @@
+import { installRichWebPush, clearWebMessageNotifications, setWebPreview } from "@/lib/richWebPush";
 import { clearLocalPushSubscription } from "@/lib/push";
 import { createContext, useContext, useEffect, useRef, useState, useCallback, ReactNode } from "react";
 import { User, Session } from "@supabase/supabase-js";
@@ -32,7 +33,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // Cancel in-flight account queries and clear cached private data before rendering another user.
         void queryClient.cancelQueries();
         queryClient.clear();
-        if (previousId !== null) void clearLocalPushSubscription().catch(console.warn);
+        if (previousId !== null) {
+          try { setWebPreview(previousId, false); } catch {}
+          void clearWebMessageNotifications().catch(() => {});
+          void clearLocalPushSubscription().catch(console.warn);
+        }
       }
       identity.current = nextId;
       setSession(nextSession);
@@ -49,7 +54,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => { active = false; subscription.unsubscribe(); };
   }, [queryClient]);
 
+  useEffect(() => installRichWebPush(() => identity.current), []);
   const signOut = useCallback(async () => {
+    if (identity.current) { try { setWebPreview(identity.current, false); } catch {} }
+    void clearWebMessageNotifications().catch(() => {});
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
   }, []);

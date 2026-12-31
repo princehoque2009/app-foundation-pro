@@ -1,3 +1,4 @@
+import { getWebPreview, setWebPreview, clearWebMessageNotifications } from "@/lib/richWebPush";
 import { isNativeAndroid } from "@/lib/platform";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -63,6 +64,16 @@ export const NotificationSettings = () => {
     },
   });
 
+  const [preview, setPreview] = useState(() => getWebPreview(user?.id));
+  useEffect(() => { setPreview(getWebPreview(user?.id)); }, [user?.id]);
+  const togglePreview = (value: boolean) => {
+    if (!user?.id) return;
+    try {
+      setWebPreview(user.id, value);
+      setPreview(value);
+      if (!value) void clearWebMessageNotifications().catch(() => {});
+    } catch { toast({ title: "Couldn’t save preview setting", variant: "destructive" }); }
+  };
   const [pushState, setPushState] = useState<PushSubscriptionState | null>(null);
   const [pushChecking, setPushChecking] = useState(true);
   const [pushBusy, setPushBusy] = useState(false);
@@ -99,6 +110,7 @@ export const NotificationSettings = () => {
           toast({ title: "Device registered", description: "Send a test notification below to verify delivery." });
         } else toast({ title: "Permission needed", description: "Allow Prangon notifications in browser settings.", variant: "destructive" });
       } else {
+        togglePreview(false);
         await unsubscribeFromPush();
         if (user?.id) { try { localStorage.setItem(`prangon-push-prompt-optout:${user.id}`, "1"); } catch {} }
         toast({ title: "Push notifications off on this device" });
@@ -197,6 +209,13 @@ export const NotificationSettings = () => {
               checked={pushEnabled}
               onCheckedChange={handlePushToggle}
             />
+          </div>
+          <div className="mt-5 pt-4 border-t flex items-start justify-between gap-4">
+            <div>
+              <Label htmlFor="message-preview">Show message previews</Label>
+              <p className="mt-1 text-xs text-muted-foreground">Optional: show exact message text in system alerts while Prangon is open and visible. Anyone near your screen could read it. Closed tabs receive private, generic alerts.</p>
+            </div>
+            <Switch id="message-preview" checked={preview} disabled={!pushEnabled} onCheckedChange={togglePreview} />
           </div>
           <p className="mt-3 text-xs text-muted-foreground" role="status">
             {pushChecking ? "Checking notification permission…" : pushState?.reason ||

@@ -1,3 +1,5 @@
+import { supabase } from "@/integrations/supabase/client";
+import { decryptText } from "@/lib/chatCrypto";
 import { useChatMediaUrls,isPrivateChatMedia } from "@/lib/chatMedia";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -52,6 +54,9 @@ interface SupabaseChatWindowProps {
   onBack?: () => void;
   /** Pre-fills the composer, e.g. when replying to a note */
   initialDraft?: string;
+  exactConversationId?: string;
+  notificationMessageId?: string;
+  notificationReply?: boolean;
 }
 
 const formatBubbleTime = (iso: string) => {
@@ -61,9 +66,10 @@ const formatBubbleTime = (iso: string) => {
   return format(d, "MMM d, h:mm a");
 };
 
-export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: SupabaseChatWindowProps) => {
+export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft, exactConversationId, notificationMessageId, notificationReply }: SupabaseChatWindowProps) => {
   const { user } = useAuth();
-  const { conversationId, loading: convoLoading, error: convoError, retry: retryConversation } = useDirectConversation(friendProfile.id);
+  const { conversationId: foundConversation, loading: convoLoading, error: convoError, retry: retryConversation } = useDirectConversation(exactConversationId ? undefined : friendProfile.id);
+  const conversationId = exactConversationId || foundConversation;
   const { messages, loading, loadError, hasOlder, olderLoading, loadOlder, retry: retryMessages, sendText, sendMedia, deleteMessage, editMessage, forwardMessage } = useChat(conversationId);
   const presence = usePresence([friendProfile.id]);
   const status = presence[friendProfile.id];
@@ -100,6 +106,9 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
   const [actionsTarget, setActionsTarget] = useState<ChatMessage | null>(null);
   const [forwardTarget, setForwardTarget] = useState<ChatMessage | null>(null);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [linkedMessage, setLinkedMessage] = useState<ChatMessage | null>(null);
+  const [linkedUnavailable, setLinkedUnavailable] = useState(false);
+  const composerRef = useRef<HTMLInputElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
   const [selectionMode, setSelectionMode] = useState(false);
@@ -148,6 +157,38 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
     arr = arr.filter((m) => !isHidden(m.id));
     return arr;
   }, [messages, clearedAt, disappearSecs, isHidden, tick]);
+
+  useEffect(() => {
+    setLinkedMessage(null); setLinkedUnavailable(false); setReplyTo(null);
+    if (!notificationMessageId || !exactConversationId || !user?.id) return;
+    let active = true;
+    void (async () => {
+      try {
+        const {data, error} = await supabase.from("messages").select("*")
+          .eq("id", notificationMessageId).eq("conversation_id", exactConversationId).maybeSingle();
+        if (!active) return;
+        if (error || !data || data.id !== notificationMessageId || data.conversation_id !== exactConversationId || data.is_deleted || data.message_type === "call_log" ||
+            isHidden(data.id) || (clearedAt && Date.parse(data.created_at) <= Date.parse(clearedAt)) ||
+            (disappearSecs > 0 && Date.parse(data.created_at) < Date.now() - disappearSecs * 1000)) {
+          setLinkedUnavailable(true); return;
+        }
+        const row = {...data, content: data.content ? await decryptText(exactConversationId, data.content) : null} as ChatMessage;
+        if (active) {
+          setLinkedMessage(row);
+          if (notificationReply) { setReplyTo(row); requestAnimationFrame(() => composerRef.current?.focus()); }
+        }
+      } catch { if (active) setLinkedUnavailable(true); }
+    })();
+    return () => { active = false; };
+  }, [notificationMessageId, exactConversationId, user?.id, notificationReply, clearedAt, disappearSecs]);
+  useEffect(() => {
+    if (!linkedMessage) return;
+    const current = messages.find(m => m.id === linkedMessage.id);
+    if (current?.is_deleted || isHidden(linkedMessage.id) ||
+      (disappearSecs > 0 && Date.parse(linkedMessage.created_at) < Date.now() - disappearSecs * 1000)) {
+      setLinkedUnavailable(true); setLinkedMessage(null); setReplyTo(r => r?.id === linkedMessage.id ? null : r);
+    }
+  }, [messages, linkedMessage, tick, disappearSecs, isHidden]);
 
   const searchResults = useMemo(() => {
     const q=searchQuery.trim().toLowerCase();
@@ -206,6 +247,14 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
       flashTimer.current=window.setTimeout(()=>setFlashId(null),1800);
     }
   };
+  const jumpedNotice = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedMessage || linkedMessage.id === jumpedNotice.current || !visibleMessages.some(m => m.id === linkedMessage.id)) return;
+    jumpedNotice.current = linkedMessage.id;
+    nearBottom.current = false;
+    const frame = requestAnimationFrame(() => jumpToMessage(linkedMessage.id));
+    return () => cancelAnimationFrame(frame);
+  }, [linkedMessage?.id, visibleMessages]);
   const loadOlderHistory=async()=>{
     if(loadingHistory.current||olderLoading)return;
     const el=viewport(),beforeHeight=el?.scrollHeight||0,beforeTop=el?.scrollTop||0;
@@ -864,6 +913,15 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
             </button>
           </div>
         )}
+        {linkedUnavailable && <p role="status" className="text-xs text-muted-foreground px-3 py-1">The linked message is no longer available.</p>}
+        {linkedMessage && !visibleMessages.some(m => m.id === linkedMessage.id) && !replyTo && (
+          <div className="flex items-center gap-2 mb-2 px-3 py-2 rounded-2xl bg-muted border-l-2 border-primary">
+            <div className="flex-1 min-w-0"><p className="text-xs font-medium">Linked earlier message</p>
+              <p className="text-xs text-muted-foreground break-words line-clamp-3">{linkedMessage.content || attachmentLabel(linkedMessage.media_url)}</p></div>
+            <Button size="sm" variant="outline" onClick={() => {setReplyTo(linkedMessage);composerRef.current?.focus();}}>Reply</Button>
+            <Button size="icon" variant="ghost" aria-label="Dismiss linked message" onClick={() => setLinkedMessage(null)}><X className="h-4 w-4"/></Button>
+          </div>
+        )}
         {replyTo && !editingId && (
           <div className="flex items-center gap-2 mb-2 px-3 py-2 rounded-2xl bg-muted/60 border-l-2 border-primary">
             <ReplyIcon className="h-4 w-4 text-primary shrink-0" />
@@ -903,6 +961,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
           </Popover>
 
           <Input
+            ref={composerRef}
             value={text}
             onChange={(e) => {
               if (editingId) setEditingText(e.target.value);

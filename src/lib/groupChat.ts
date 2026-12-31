@@ -39,6 +39,17 @@ export async function readGroupPage(id:string,cursor?:{created_at:string;id:stri
   const rows:GroupMessage[]=await Promise.all((data||[]).map(async(m:Omit<GroupMessage,"text">)=>({...m,text:m.is_deleted?"Message deleted":m.content?(isEncrypted(m.content)?await decryptText(id,m.content):"Message unavailable"):""})));
   return rows;
 }
+/** Direct lookup for a notification deep link, never broad history bypass. Group
+ * membership is checked by page and enforced again by database RLS. */
+export async function readGroupMessage(groupId:string,messageId:string):Promise<GroupMessage|null> {
+  if(!UUID.test(groupId)||!UUID.test(messageId))return null;
+  const {data,error}=await db.from("chat_group_messages")
+    .select("id,group_id,sender_id,content,media_url,media_type,reply_to_id,created_at,is_deleted")
+    .eq("group_id",groupId).eq("id",messageId).maybeSingle();
+  if(error)throw error;
+  if(!data||data.is_deleted||data.id!==messageId||data.group_id!==groupId)return null;
+  return {...data,text:data.content?(isEncrypted(data.content)?await decryptText(groupId,data.content):"Message unavailable"):""};
+}
 export async function sendGroupText(groupId:string,senderId:string,id:string,text:string,replyId?:string) {
   const encrypted=await encryptText(groupId,text.trim());
   if(!isEncrypted(encrypted))throw new Error("Encryption failed");

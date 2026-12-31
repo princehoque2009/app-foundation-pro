@@ -1,3 +1,4 @@
+import { validPushUuid } from "@/lib/richWebPush";
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -39,6 +40,7 @@ import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { useChatPreviews } from "@/hooks/useChat";
 import { usePresence, useSelfPresence, isUserOnline } from "@/hooks/usePresence";
 import {
+  getConversationFlags,
   useAllConversationFlags,
   setConversationFlags,
 } from "@/hooks/useConversationFlags";
@@ -57,6 +59,7 @@ const Messages = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedFriend, setSelectedFriend] = useState<Profile | null>(null);
+  const [exactConversation, setExactConversation] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -108,42 +111,36 @@ const Messages = () => {
   useEffect(() => {
     const friendId = searchParams.get("friend");
     const conversationId = searchParams.get("conversation");
-    
-    if (friendId) {
-      supabase
-        .from("profiles")
-        .select("id, username, display_name, avatar_url, is_verified")
-        .eq("id", friendId)
-        .single()
-        .then(({ data }) => {
-          if (data) setSelectedFriend(data);
-        });
-    } else if (conversationId) {
-      // Backward compat: handle ?conversation= param (old links)
-      // Find other participant in this conversation
-      supabase
-        .from("conversation_participants" as any)
-        .select("user_id")
-        .eq("conversation_id", conversationId)
-        .neq("user_id", user?.id)
-        .maybeSingle()
-        .then(async ({ data }: any) => {
-          if (data?.user_id) {
-            const { data: profile } = await supabase
-              .from("profiles")
-              .select("id, username, display_name, avatar_url, is_verified")
-              .eq("id", data.user_id)
-              .single();
-            if (profile) {
-              setSelectedFriend(profile);
-              // Update URL to use friend param for consistency
-              setSearchParams({ friend: profile.id });
-            }
-          }
-        });
-    } else {
+    let active = true;
+    setExactConversation(null);
+    if (!user?.id) { setSelectedFriend(null); return; }
+    if (conversationId && validPushUuid(conversationId)) {
       setSelectedFriend(null);
-    }
+      // RLS plus explicit membership and exact two-person scope. Never create
+      // a replacement conversation by opening a stale push link.
+      void (async () => {
+        const { data, error } = await supabase.from("conversation_participants")
+          .select("user_id").eq("conversation_id", conversationId);
+        if (!active) return;
+        const other = data?.find(row => row.user_id !== user.id);
+        if (error || data?.length !== 2 || !data.some(row => row.user_id === user.id) || !other) {
+          toast.error("This conversation is unavailable."); return;
+        }
+        const { data: profile } = await supabase.from("profiles")
+          .select("id, username, display_name, avatar_url, is_verified").eq("id", other.user_id).single();
+        if (active && profile) {
+          if (getConversationFlags(user.id, profile.id).locked) {
+            const answer = window.prompt("This chat is locked. Type 'unlock' to open:");
+            if (answer?.trim().toLowerCase() !== "unlock") { toast.error("Chat remains locked"); return; }
+          }
+          setExactConversation(conversationId); setSelectedFriend(profile);
+        }
+      })();
+    } else if (friendId && validPushUuid(friendId)) {
+      supabase.from("profiles").select("id, username, display_name, avatar_url, is_verified")
+        .eq("id", friendId).single().then(({data}) => { if (active && data) setSelectedFriend(data); });
+    } else setSelectedFriend(null);
+    return () => { active = false; };
   }, [searchParams, user?.id]);
 
   const { data: friends, isLoading: friendsLoading } = useQuery({
@@ -610,6 +607,9 @@ const Messages = () => {
                 friendProfile={selectedFriend}
                 onBack={handleBack}
                 initialDraft={chatDraft}
+                exactConversationId={exactConversation || undefined}
+                notificationMessageId={exactConversation && validPushUuid(searchParams.get("message")) ? searchParams.get("message")! : undefined}
+                notificationReply={searchParams.get("reply") === "1"}
               />
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-muted/10 h-full">
@@ -618,7 +618,7 @@ const Messages = () => {
                 </div>
                 <h2 className="text-2xl font-semibold mb-2">Your Messages</h2>
                 <p className="text-muted-foreground max-w-sm mb-6">
-                  End-to-end protected. Select a chat to start, or create a new group.
+                  Select a chat to start, or create a new group.
                 </p>
                 <Button
                   onClick={() => setShowCreateGroup(true)}

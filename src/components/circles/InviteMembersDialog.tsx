@@ -14,6 +14,7 @@ interface InviteMembersDialogProps {
   onOpenChange: (open: boolean) => void;
   circleId: string;
   circleName: string;
+  privacy: "public" | "private";
   userId: string;
   existingMemberIds: string[];
 }
@@ -23,6 +24,7 @@ export const InviteMembersDialog = ({
   onOpenChange,
   circleId,
   circleName,
+  privacy,
   userId,
   existingMemberIds,
 }: InviteMembersDialogProps) => {
@@ -105,6 +107,7 @@ export const InviteMembersDialog = ({
           </DialogTitle>
         </DialogHeader>
 
+        {privacy === "private" && <p className="text-xs text-muted-foreground">Only people you invite can request access to this private circle. Its posts remain private until they join.</p>}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
