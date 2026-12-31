@@ -1,8 +1,7 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,6 +14,7 @@ import { useState } from "react";
 import { Loader2, Heart, Reply, ChevronDown, ChevronUp, UserCircle, X, MoreHorizontal, Edit2, Trash2, Pin, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
+import "@/components/home/CommentsDialog.css";
 import { useAuth } from "@/contexts/AuthContext";
 import { motion, AnimatePresence } from "framer-motion";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
@@ -352,12 +352,13 @@ export const CommentsDialog = ({ postId, open, onOpenChange }: CommentsDialogPro
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[85vh] flex flex-col p-0 gap-0 rounded-2xl overflow-hidden">
+      <DialogContent className="max-w-md flex flex-col p-0 gap-0 rounded-2xl overflow-hidden prangon-comments-dialog">
         <DialogHeader className="px-4 py-3 border-b border-border shrink-0">
           <DialogTitle className="text-center font-semibold">Comments</DialogTitle>
+          <DialogDescription className="sr-only">Read and add comments. Scroll the comment list for earlier comments.</DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 px-4 py-4">
+        <div role="region" aria-label="Comments list" tabIndex={0} className="prangon-comments-scroll px-4 py-4">
           {isLoading ? (
             <div className="flex justify-center py-16">
               <div className="flex gap-1">
@@ -391,7 +392,7 @@ export const CommentsDialog = ({ postId, open, onOpenChange }: CommentsDialogPro
               ))}
             </div>
           )}
-        </ScrollArea>
+        </div>
 
         {/* Reply indicator */}
         <AnimatePresence>
@@ -400,7 +401,7 @@ export const CommentsDialog = ({ postId, open, onOpenChange }: CommentsDialogPro
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className="px-4 py-2 bg-muted/50 border-t border-border flex items-center justify-between"
+              className="px-4 py-2 bg-muted/50 border-t border-border flex items-center justify-between shrink-0"
             >
               <span className="text-xs text-muted-foreground">
                 Replying to <span className="font-semibold text-foreground">@{replyingTo.profiles?.username}</span>
@@ -425,7 +426,7 @@ export const CommentsDialog = ({ postId, open, onOpenChange }: CommentsDialogPro
               initial={{ opacity: 0, y: 5 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 5 }}
-              className="px-4 py-2 border-t border-border bg-card space-y-1 max-h-40 overflow-y-auto"
+              className="px-4 py-2 border-t border-border bg-card space-y-1 prangon-comments-mentions shrink-0"
             >
               {mentionResults.map((u: any) => (
                 <button
