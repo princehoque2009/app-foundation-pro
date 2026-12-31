@@ -376,7 +376,7 @@ export const CallInterface = ({ profile }: CallInterfaceProps) => {
                 <div className="flex flex-col items-center gap-2">
                   <Button
                     size="lg"
-                    className="h-16 w-16 rounded-full bg-green-500 hover:bg-green-600 shadow-lg shadow-green-500/30"
+                    className="h-16 w-16 rounded-full bg-green-500 hover:bg-green-600 shadow-lg"
                     onClick={answerCall}
                     aria-label="Answer call"
                   >

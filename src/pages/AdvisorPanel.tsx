@@ -366,7 +366,7 @@ const AdvisorPanel = () => {
       <div className="p-4 space-y-6 max-w-screen-2xl mx-auto">
         {/* Overview Stats */}
         <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-blue-500/10">
@@ -379,7 +379,7 @@ const AdvisorPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-green-500/10">
@@ -392,7 +392,7 @@ const AdvisorPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-purple-500/10">
@@ -405,7 +405,7 @@ const AdvisorPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-pink-500/10">
@@ -418,7 +418,7 @@ const AdvisorPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-amber-500/10">
@@ -431,7 +431,7 @@ const AdvisorPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className={`p-4 ${(reportStats?.pending || 0) > 0 ? "ring-2 ring-destructive/50" : ""}`}>
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-destructive/10">

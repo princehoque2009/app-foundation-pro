@@ -1,11 +1,11 @@
 import { isNativeAndroid } from "@/lib/platform";
 import { PushEnrollmentNotice } from "@/components/notifications/PushEnrollmentNotice";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { useDeviceEnforcement } from "@/hooks/useDeviceEnforcement";
@@ -106,6 +106,21 @@ const Memories = lazy(() => import("./pages/Memories"));
 const Gaming = lazy(() => import("./pages/Gaming"));
 const Anniversary = lazy(() => import("./pages/Anniversary"));
 
+const RouteScrollReset = () => {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    const previous = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    return () => { history.scrollRestoration = previous; };
+  }, []);
+  useLayoutEffect(() => {
+    if (hash) return; // Preserve actual anchor navigation.
+    window.scrollTo({top:0,left:0,behavior:"instant"});
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  }, [pathname]); // Search params/hash changes on the same route do not reset.
+  return null;
+};
+
 const App = () => {
   const [showSplash, setShowSplash] = useState(() => !sessionStorage.getItem("hasSeenSplash"));
   const [showOnboarding, setShowOnboarding] = useState(() => !localStorage.getItem("hasCompletedOnboarding"));
@@ -140,6 +155,7 @@ const App = () => {
             <OnboardingSlides onComplete={handleOnboardingComplete} />
           )}
           <BrowserRouter future={{ v7_startTransition: true }}>
+            <RouteScrollReset />
             {!showSplash && !showOnboarding && anniversaryActive && showAnniversary && (
               <AnniversaryModal onClose={() => setShowAnniversary(false)} />
             )}

@@ -32,7 +32,6 @@ export const PanelStatsGrid = ({ stats, columns = 4 }: PanelStatsGridProps) => {
       {stats.map((stat, index) => (
         <motion.div
           key={stat.label}
-          whileHover={{ scale: 1.02 }}
           whileTap={stat.onClick ? { scale: 0.98 } : undefined}
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

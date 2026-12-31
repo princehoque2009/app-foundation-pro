@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
 import { CoverPhotoUploader } from "./CoverPhotoUploader";
 import { SocialLinksInline } from "./SocialLinks";
+import { getCountryName } from "@/lib/countries";
+import { CountryFlag } from "./CountryFlag";
 import { resolveProfileTheme, themeVars } from "@/lib/profileThemes";
 import "./ProfileThemes.css";
 
@@ -128,10 +130,9 @@ export const ProfileHeader = ({
               <UserRolesDisplay userId={userId} size="sm" />
             </div>
             <div className="mt-1 text-sm text-muted-foreground">@{profile?.username || "member"}</div>
-            {theme!=="default"&&<span className="profile-theme-signature inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-full border profile-cosmetic-name text-xs font-medium"><span aria-hidden="true" className="profile-theme-mark" />{appearance.label}</span>}
             {profile?.bio && <p className="text-sm text-foreground/85 leading-relaxed pt-3 max-w-md mx-auto whitespace-pre-wrap">{profile.bio}</p>}
             {profile?.social_links && typeof profile.social_links === 'object' && Object.keys(profile.social_links as any).length > 0 && <div className="pt-3 flex justify-center"><SocialLinksInline links={profile.social_links} /></div>}
-            {profile?.country && <div className="mt-2 text-[11px] uppercase tracking-widest text-muted-foreground">{profile.country}</div>}
+            {profile?.country && <div className="mt-2 flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-widest text-muted-foreground"><CountryFlag country={profile.country} />{getCountryName(profile.country)}</div>}
             <div className="mt-4 text-xs text-muted-foreground"><span className="font-semibold text-foreground tabular-nums">{postsCount}</span> Posts</div>
           </div>
 

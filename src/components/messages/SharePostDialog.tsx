@@ -83,7 +83,7 @@ export const SharePostDialog = ({
     
     // Create a shareable post message
     const postUrl = `${publicAppOrigin()}/post/${postId}`;
-    const shareMessage = `📌 Shared a post${postAuthor ? ` from @${postAuthor}` : ""}\n\n${postContent ? `"${postContent.substring(0, 100)}${postContent.length > 100 ? "..." : ""}"` : ""}\n\n🔗 ${postUrl}`;
+    const shareMessage = `Shared a post${postAuthor ? ` from @${postAuthor}` : ""}\n\n${postContent ? `"${postContent.substring(0, 100)}${postContent.length > 100 ? "..." : ""}"` : ""}\n\n${postUrl}`;
 
     try {
       // Send to each selected friend using Firebase

@@ -195,18 +195,20 @@ export const countries = [
   { code: "ZW", name: "Zimbabwe" },
 ];
 
-export const getCountryName = (code: string): string => {
-  const country = countries.find(c => c.code === code);
-  return country?.name || code;
+/** Resolve either the current stored country name or a legacy ISO code.
+ * Unknown existing values are preserved rather than guessed or rewritten. */
+export const findCountry = (value?: string | null) => {
+  const key = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return key ? countries.find(c => c.code.toLowerCase() === key || c.name.toLowerCase() === key) : undefined;
 };
 
-export const getCountryFlag = (code: string): string => {
-  // Convert country code to flag emoji
-  const codePoints = code
-    .toUpperCase()
-    .split("")
-    .map((char) => 127397 + char.charCodeAt(0));
-  return String.fromCodePoint(...codePoints);
+export const getCountryName = (value: string): string => findCountry(value)?.name ?? value;
+
+/** Whitelist lookup only; no remote URLs or font-dependent flag emoji. The
+ * same root-local static assets work on web and Android's appassets origin. */
+export const getCountryFlagPath = (value?: string | null): string | null => {
+  const country = findCountry(value);
+  return country ? `/flags/4x3/${country.code.toLowerCase()}.svg` : null;
 };
 
 // Country codes with dial codes for phone auth

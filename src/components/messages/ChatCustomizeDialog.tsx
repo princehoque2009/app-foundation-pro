@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
+import { Hand } from "lucide-react";
 import {
   useChatPreferences,
   CHAT_THEMES,
@@ -61,7 +62,7 @@ export const ChatCustomizeDialog = ({ open, onOpenChange, conversationId, friend
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground mb-2">Preview</p>
               <div className="flex flex-col gap-1.5">
                 <div className="self-start max-w-[70%] rounded-2xl bg-background border px-3 py-1.5 text-sm">
-                  Hey {prefs.nickname?.trim() || friendLabel} 👋
+                  Hey {prefs.nickname?.trim() || friendLabel} <Hand className="inline-block h-3.5 w-3.5 align-text-bottom text-muted-foreground" aria-hidden="true" />
                 </div>
                 <div
                   className="self-end max-w-[70%] rounded-2xl px-3 py-1.5 text-sm text-white shadow-sm"
@@ -105,7 +106,7 @@ export const ChatCustomizeDialog = ({ open, onOpenChange, conversationId, friend
                     onClick={() => update({ theme: t.id })}
                     className={cn(
                       "h-14 rounded-2xl text-white text-xs font-semibold flex items-end justify-start p-2 transition-all",
-                      prefs.theme === t.id ? "ring-2 ring-foreground scale-[1.02]" : "hover:scale-[1.02]"
+                      prefs.theme === t.id ? "ring-2 ring-foreground scale-[1.02]" : ""
                     )}
                     style={{ background: t.gradient }}
                   >

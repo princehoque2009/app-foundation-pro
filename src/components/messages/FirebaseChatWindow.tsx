@@ -313,7 +313,7 @@ export const FirebaseChatWindow = ({
                               Reply
                             </p>
                             <p className="truncate text-muted-foreground">
-                              {replyMessage.text || "📎 Media"}
+                              {replyMessage.text || <span className="inline-flex items-center gap-1"><Paperclip className="h-3 w-3 shrink-0" aria-hidden="true" /> Media</span>}
                             </p>
                           </div>
                         )}
@@ -454,7 +454,7 @@ export const FirebaseChatWindow = ({
             <div className="flex-1 min-w-0">
               <p className="font-medium text-xs text-primary">Replying</p>
               <p className="truncate text-sm text-muted-foreground">
-                {replyingTo.text || "📎 Media"}
+                {replyingTo.text || <span className="inline-flex items-center gap-1"><Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Media</span>}
               </p>
             </div>
             <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => setReplyingTo(null)}>

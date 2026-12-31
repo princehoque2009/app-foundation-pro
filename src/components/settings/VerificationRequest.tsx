@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
-import { CheckCircle, XCircle, Clock, Upload, Palette, Shield, Star, Users, Zap, Eye } from "lucide-react";
+import { CheckCircle, XCircle, Clock, Upload, Palette, Shield, Star, Users, Zap, Eye, Check } from "lucide-react";
 import { z } from "zod";
 
 const verificationSchema = z.object({
@@ -204,9 +204,9 @@ export const VerificationRequest = () => {
               </div>
             </div>
             <div className="pl-[52px] space-y-1.5">
-              <div className="flex gap-2 text-[12px]"><span className="text-green-600">✓</span><span>Shows next to your name everywhere - profile, posts, comments, messages</span></div>
-              <div className="flex gap-2 text-[12px]"><span className="text-green-600">✓</span><span>People trust verified accounts 3x more - more followers, more engagement</span></div>
-              <div className="flex gap-2 text-[12px]"><span className="text-green-600">✓</span><span>Protects your identity - no one can impersonate you</span></div>
+              <div className="flex gap-2 text-[12px]"><Check className="h-4 w-4 shrink-0 text-green-600" aria-hidden="true" /><span>Shows next to your name everywhere - profile, posts, comments, messages</span></div>
+              <div className="flex gap-2 text-[12px]"><Check className="h-4 w-4 shrink-0 text-green-600" aria-hidden="true" /><span>People trust verified accounts 3x more - more followers, more engagement</span></div>
+              <div className="flex gap-2 text-[12px]"><Check className="h-4 w-4 shrink-0 text-green-600" aria-hidden="true" /><span>Protects your identity - no one can impersonate you</span></div>
             </div>
           </div>
 
@@ -225,7 +225,7 @@ export const VerificationRequest = () => {
               <div className="rounded-lg border border-amber-300 bg-gradient-to-br from-amber-100 to-yellow-50 p-2 text-center">
                 <div className="h-8 w-8 mx-auto rounded-full bg-white shadow-sm ring-2 ring-amber-400 mb-1"></div>
                 <div className="text-[10px] font-medium">Gold</div>
-                <div className="text-[8px] text-muted-foreground">Premium glow</div>
+                <div className="text-[8px] text-muted-foreground">Gold accent</div>
               </div>
               <div className="rounded-lg border border-zinc-400 bg-zinc-100 p-2 text-center">
                 <div className="h-8 w-8 mx-auto rounded-full bg-white shadow-[0_0_0_3px_black] mb-1"></div>
@@ -234,8 +234,8 @@ export const VerificationRequest = () => {
               </div>
             </div>
             <div className="pl-[52px] space-y-1">
-              <div className="flex gap-2 text-[11px]"><span className="text-amber-600">•</span><span><b>Gold:</b> Amber gradient name, premium shadow, exclusive border</span></div>
-              <div className="flex gap-2 text-[11px]"><span className="text-amber-600">•</span><span><b>Platinum:</b> Black & white aesthetic, white glowing ring</span></div>
+              <div className="flex gap-2 text-[11px]"><span className="text-amber-600">•</span><span><b>Gold:</b> Amber gradient name, gold ring, exclusive border</span></div>
+              <div className="flex gap-2 text-[11px]"><span className="text-amber-600">•</span><span><b>Platinum:</b> Black & white aesthetic, high-contrast ring</span></div>
               <div className="text-[11px] text-muted-foreground">Nitro and the new color themes are available to everyone.</div>
             </div>
           </div>
@@ -250,9 +250,9 @@ export const VerificationRequest = () => {
                 <div className="text-[13px] font-semibold">Trust & Safety</div>
               </div>
               <div className="space-y-1 text-[11px] text-muted-foreground leading-relaxed">
-                <div>✓ Appear higher in search results</div>
-                <div>✓ Your comments & posts get priority</div>
-                <div>✓ People trust you instantly</div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>Appear higher in search results</span></div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>Your comments & posts get priority</span></div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>People trust you instantly</span></div>
               </div>
             </div>
             <div className="rounded-[14px] border border-border/50 bg-background p-3.5 space-y-2">
@@ -263,9 +263,9 @@ export const VerificationRequest = () => {
                 <div className="text-[13px] font-semibold">More Visibility</div>
               </div>
               <div className="space-y-1 text-[11px] text-muted-foreground leading-relaxed">
-                <div>✓ Featured in Suggested Accounts</div>
-                <div>✓ 2-3x more profile views</div>
-                <div>✓ Grow followers faster</div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>Featured in Suggested Accounts</span></div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>2-3x more profile views</span></div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>Grow followers faster</span></div>
               </div>
             </div>
             <div className="rounded-[14px] border border-border/50 bg-background p-3.5 space-y-2">
@@ -276,9 +276,9 @@ export const VerificationRequest = () => {
                 <div className="text-[13px] font-semibold">Community</div>
               </div>
               <div className="space-y-1 text-[11px] text-muted-foreground leading-relaxed">
-                <div>✓ Join verified-only circles</div>
-                <div>✓ Exclusive events & features</div>
-                <div>✓ Direct line to support</div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>Join verified-only circles</span></div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>Exclusive events & features</span></div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>Direct line to support</span></div>
               </div>
             </div>
             <div className="rounded-[14px] border border-border/50 bg-background p-3.5 space-y-2">
@@ -289,9 +289,9 @@ export const VerificationRequest = () => {
                 <div className="text-[13px] font-semibold">Premium Feel</div>
               </div>
               <div className="space-y-1 text-[11px] text-muted-foreground leading-relaxed">
-                <div>✓ Early access to new features</div>
-                <div>✓ Priority customer support</div>
-                <div>✓ No ads experience (coming)</div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>Early access to new features</span></div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>Priority customer support</span></div>
+                <div className="flex items-start gap-1.5"><Check className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>No ads experience (coming)</span></div>
               </div>
             </div>
           </div>

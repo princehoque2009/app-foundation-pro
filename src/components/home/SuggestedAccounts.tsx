@@ -84,7 +84,7 @@ export const SuggestedAccounts = () => {
         <AnimatePresence mode="popLayout">
           {filteredSuggestions.map((account) => (
             <motion.div key={account.id} layout initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }} className="shrink-0">
-              <Card className="relative w-[132px] p-3 border-border/60 bg-card shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all rounded-[20px]">
+              <Card className="relative w-[132px] p-3 border-border/60 bg-card shadow-sm transition-all rounded-[20px]">
                 <button aria-label="Dismiss suggestion" onClick={() => handleDismiss(account.id)} className="absolute top-2 right-2 p-1 rounded-full bg-muted/60"><X className="h-3 w-3" /></button>
                 <div className="flex flex-col items-center cursor-pointer pt-1" onClick={() => navigate(`/profile/${account.id}`)}>
                   <Avatar className="h-[60px] w-[60px] mb-2.5 ring-2 ring-background shadow-sm"><AvatarImage src={account.avatar_url || ""} /><AvatarFallback><UserCircle className="h-7 w-7" /></AvatarFallback></Avatar>

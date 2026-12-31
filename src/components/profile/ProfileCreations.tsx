@@ -1,5 +1,5 @@
 import { CloseFriendsImage } from "@/components/ui/CloseFriendsMedia";
-import { Sparkles, Image, Video, Pin } from "lucide-react";
+import { Sparkles, Image, Video, Pin, Heart } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { motion } from "framer-motion";
@@ -59,7 +59,7 @@ export const ProfileCreations = ({
                   <CloseFriendsImage
                     src={creation.thumbnail}
                     alt={creation.caption || "Creation"}
-                    className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                    className="w-full h-full object-cover transition-transform "
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center">
@@ -73,8 +73,8 @@ export const ProfileCreations = ({
                 
                 {/* Overlay on hover */}
                 <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                  <span className="text-white text-sm font-medium">
-                    ❤️ {creation.likes}
+                  <span className="inline-flex items-center gap-1.5 text-white text-sm font-medium">
+                    <Heart className="h-4 w-4 fill-current" aria-hidden="true" /> {creation.likes}
                   </span>
                 </div>
 

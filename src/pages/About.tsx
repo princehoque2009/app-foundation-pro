@@ -60,7 +60,7 @@ const About = () => {
   return (
     <div className="min-h-screen bg-background">
       <Seo
-        title="About Prangon — Our Story and Mission"
+        title="About Prangon: Our Story and Mission"
         description="Learn about Prangon, the next-generation social networking platform built for authentic connection through moments, reels, Circles and real-time chat."
         path="/about"
       />
@@ -88,7 +88,7 @@ const About = () => {
           <div className="relative inline-block">
             <img
               src={prangonLogo}
-              alt="Prangon brand mark — social networking app logo"
+              alt="Prangon brand mark, social networking app logo"
               className="w-24 h-24 mx-auto rounded-2xl shadow-lg"
             />
             <motion.div
@@ -133,7 +133,7 @@ const About = () => {
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: 0.2 + index * 0.05, duration: 0.3 }}
             >
-              <Card className="p-4 text-center bg-card border-border hover:shadow-md transition-shadow">
+              <Card className="p-4 text-center bg-card border-border transition-shadow">
                 <div className={cn(
                   "w-12 h-12 mx-auto mb-2 rounded-full flex items-center justify-center",
                   value.bgColor
@@ -204,7 +204,7 @@ const About = () => {
             {versionInfo.copyright}
           </p>
           <p className="text-xs text-muted-foreground/60">
-            Made with ❤️ for connecting people
+            Made with <Heart className="inline-block h-3 w-3 fill-primary text-primary align-text-bottom" aria-label="love" /> for connecting people
           </p>
         </motion.div>
       </div>

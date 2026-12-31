@@ -84,6 +84,6 @@ export async function decryptText(
     );
     return new TextDecoder().decode(pt);
   } catch {
-    return "🔒 Encrypted message";
+    return "Encrypted message";
   }
 }

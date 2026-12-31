@@ -82,7 +82,7 @@ export const TopHeader = memo(() => {
             <img
               src={prangonLogo}
               alt="Prangon"
-              className="pointer-events-none h-[23px] sm:h-[33px] w-auto max-w-full shrink select-none object-contain object-left transition-transform duration-200 group-hover:scale-[1.02]"
+              className="pointer-events-none h-[23px] sm:h-[33px] w-auto max-w-full shrink select-none object-contain object-left transition-transform duration-200 "
               decoding="async"
               draggable={false}
               onContextMenu={(e) => e.preventDefault()}

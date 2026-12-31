@@ -14,6 +14,7 @@ import {
   ImageIcon,
   Compass,
   SearchX,
+  Check,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -178,8 +179,8 @@ const Search = () => {
                             {user.display_name || user.username}
                           </p>
                           {user.is_verified && (
-                            <span className="h-4 w-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center">
-                              ✓
+                            <span role="img" aria-label="Verified" className="h-4 w-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center">
+                              <Check className="h-3 w-3" aria-hidden="true" />
                             </span>
                           )}
                         </div>

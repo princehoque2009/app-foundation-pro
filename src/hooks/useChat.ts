@@ -327,7 +327,7 @@ export const useChatPreviews = (friendIds: string[]) => {
           next[fid] = {
             conversationId: m.conversation_id,
             lastMessage:
-              encrypted ? "🔒 Encrypted message" :
+              encrypted ? "Encrypted message" :
               m.content || (m.media_type ? `Sent ${m.media_type}` : undefined),
             lastMessageTime: new Date(m.created_at).getTime(),
             unreadCount: 0,
@@ -347,7 +347,7 @@ export const useChatPreviews = (friendIds: string[]) => {
       // Best-effort decrypt the encrypted previews
       await Promise.all(
         Object.values(next).map(async (entry) => {
-          if (entry.lastMessage === "🔒 Encrypted message" && entry.conversationId) {
+          if (entry.lastMessage === "Encrypted message" && entry.conversationId) {
             const raw = (msgs as any[] | null)?.find(
               (m) => m.conversation_id === entry.conversationId
             )?.content;

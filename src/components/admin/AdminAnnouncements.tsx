@@ -146,7 +146,6 @@ export const AdminAnnouncements = () => {
           {(["info", "warning", "feature", "urgent"] as AnnouncementType[]).map((type) => (
             <motion.button
               key={type}
-              whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => setAnnouncement((prev) => ({ ...prev, type }))}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors ${

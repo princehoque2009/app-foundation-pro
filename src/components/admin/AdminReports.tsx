@@ -158,7 +158,7 @@ export const AdminReports = ({initialFilter}:{initialFilter?:string}) => {
           </Card>
         ) : (
           reports?.map((report) => (
-            <Card key={report.id} className="border-0 shadow-sm hover:shadow-md transition-shadow">
+            <Card key={report.id} className="border-0 shadow-sm transition-shadow">
               <CardContent className="p-4">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 space-y-3">

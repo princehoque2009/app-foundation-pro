@@ -301,7 +301,6 @@ export const PostsMediaPanel = () => {
               key={post.id}
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              whileHover={{ scale: 1.02 }}
               onClick={() => setSelectedPost(post)}
             >
               <Card className="aspect-square overflow-hidden cursor-pointer group relative">

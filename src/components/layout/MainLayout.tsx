@@ -1,6 +1,5 @@
-import { ReactNode, useRef } from "react";
+import { ReactNode, useLayoutEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { useFloatingBars } from "@/hooks/useFloatingBars";
 import { TopHeader } from "./TopHeader";
 import { BottomNav } from "./BottomNav";
 import { cn } from "@/lib/utils";
@@ -13,7 +12,6 @@ interface MainLayoutProps {
   children: ReactNode;
   showHeader?: boolean;
   showBottomNav?: boolean;
-  navDimmed?: boolean;
   bottomNavigation?: ReactNode;
 }
 
@@ -21,13 +19,19 @@ export const MainLayout = ({
   children,
   showHeader = true,
   showBottomNav = true,
-  navDimmed = false,
   bottomNavigation,
 }: MainLayoutProps) => {
   const newYearPhase = useNewYearPhase();
   const shellRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
-  useFloatingBars(shellRef, showHeader || showBottomNav || !!bottomNavigation, location.pathname);
+  // A newly mounted route may have its own Radix scroll viewport even when
+  // the window is already at zero. Do not react to in-page tabs or filters.
+  useLayoutEffect(() => {
+    if (location.hash) return;
+    shellRef.current?.querySelectorAll<HTMLElement>("[data-radix-scroll-area-viewport], [data-route-scroll]").forEach(el => {
+      el.scrollTop = 0;
+    });
+  }, [location.pathname]);
   return (
     <div ref={shellRef} data-app-header={showHeader ? "true" : undefined} className={cn("min-h-screen bg-background page-bg prangon-shell", newYearPhase !== "inactive" && "prangon-newyear")}>
       {showHeader && <><TopHeader /><div className="prangon-floating-header-spacer" aria-hidden="true" /></>}
@@ -35,12 +39,12 @@ export const MainLayout = ({
         key={location.pathname}
         className={cn(
           "page-enter prangon-main min-h-[calc(100vh-120px)]",
-          showBottomNav && "pb-28"
+          showBottomNav && "prangon-main-with-dock"
         )}
       >
         {children}
       </main>
-      {bottomNavigation ?? (showBottomNav && <BottomNav dimmed={navDimmed} />)}
+      {bottomNavigation ?? (showBottomNav && <BottomNav />)}
     </div>
   );
 };

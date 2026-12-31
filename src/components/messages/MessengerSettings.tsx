@@ -143,7 +143,7 @@ export const MessengerSettings = ({ trigger }: MessengerSettingsProps) => {
                             theme.color,
                             settings.theme === theme.id
                               ? "ring-2 ring-primary ring-offset-2"
-                              : "hover:scale-110"
+                              : ""
                           )}
                           title={theme.name}
                         />

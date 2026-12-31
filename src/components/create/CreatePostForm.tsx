@@ -413,7 +413,7 @@ export const CreatePostForm = ({ isReel = false }: CreatePostFormProps) => {
           <div className="px-6 pb-6">
             <Button
               type="submit"
-              className="w-full h-12 rounded-xl text-base font-semibold shadow-lg shadow-primary/20"
+              className="w-full h-12 rounded-xl text-base font-semibold shadow-lg"
               disabled={(!caption && mediaItems.length === 0) || createPost.isPending || isUploading}
             >
               {createPost.isPending || isUploading ? (

@@ -90,7 +90,7 @@ export const PrivacySettings = () => {
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            Anyone can see your posts and follow you instantly — no approval needed.
+            Anyone can see your posts and follow you instantly. No approval is needed.
           </p>
         </CardContent>
       </Card>

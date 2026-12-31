@@ -127,7 +127,7 @@ export const SmartFeedAd = ({ className, placement = "home_feed" }: SmartFeedAdP
   return (
     <Card
       className={cn(
-        "overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5",
+        "overflow-hidden cursor-pointer transition-all duration-200 ",
         "border-primary/20 bg-gradient-to-br from-card to-primary/5",
         className
       )}

@@ -162,7 +162,7 @@ export const ManagePurchases = ({ onBack }: ManagePurchasesProps) => {
                           <Input
                             value={emojiValue}
                             onChange={(e) => setEmojiValue(e.target.value)}
-                            placeholder="Enter an emoji ✨"
+                            placeholder="Enter an emoji"
                             className="h-8 text-sm"
                             maxLength={2}
                           />
@@ -174,12 +174,12 @@ export const ManagePurchases = ({ onBack }: ManagePurchasesProps) => {
                         <button
                           onClick={() => {
                             setEditingEmoji(purchase.id);
-                            setEmojiValue(localStorage.getItem(`custom_emoji_${user?.id}`) || "★");
+                            setEmojiValue(localStorage.getItem(`custom_emoji_${user?.id}`) || "");
                           }}
                           className="text-xs text-primary font-medium hover:underline flex items-center gap-1"
                         >
                           <Smile className="h-3.5 w-3.5" />
-                          Customize badge emoji: {localStorage.getItem(`custom_emoji_${user?.id}`) || "★"}
+                          Customize badge emoji: {localStorage.getItem(`custom_emoji_${user?.id}`) || <Star className="h-3.5 w-3.5" aria-label="Default star badge" />}
                         </button>
                       )}
                     </div>

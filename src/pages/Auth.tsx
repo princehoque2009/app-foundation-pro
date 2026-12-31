@@ -295,8 +295,6 @@ const Auth = () => {
     <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-background via-background to-primary/5 relative overflow-hidden">
       {/* Decorative background elements */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-primary/10 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-primary/5 rounded-full blur-3xl" />
       </div>
 
       <motion.div
@@ -331,7 +329,7 @@ const Auth = () => {
                 alt="Prangon"
                 className="h-12 mx-auto drop-shadow-lg"
               />
-              <Sparkles className="absolute -top-1 -right-1 h-4 w-4 text-primary animate-pulse" />
+              <Sparkles className="absolute -top-1 -right-1 h-4 w-4 text-primary" />
             </motion.div>
             
             {/* Progress bar for signup */}
@@ -576,8 +574,8 @@ const Auth = () => {
                   <div className="p-4 rounded-xl bg-muted/30 space-y-2">
                     <p className="text-sm font-medium">Review Your Details</p>
                     <div className="space-y-1 text-sm text-muted-foreground">
-                      <p>📧 {email}</p>
-                      <p>👤 {displayName}</p>
+                      <p className="flex items-center gap-2"><Mail className="h-4 w-4 shrink-0 text-primary" aria-label="Email" /> {email}</p>
+                      <p className="flex items-center gap-2"><User className="h-4 w-4 shrink-0 text-primary" aria-label="Name" /> {displayName}</p>
                       <p>@ {username}</p>
                     </div>
                   </div>

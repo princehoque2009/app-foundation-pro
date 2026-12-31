@@ -20,10 +20,10 @@ const W = 1080;
 const H = 1350;
 
 const THEMES = [
-  { id: "ember", label: "Ember", bg: ["#16080d", "#2a0f16", "#0c060a"], glow: "rgba(255,79,90,0.55)", ring: ["#FF4F5A", "#FFB020", "#7CE7C4"], eyebrow: "#FFB9BE", name: "#ffffff", handle: "#FF8A92", card: "rgba(255,255,255,0.07)", cardLine: "rgba(255,255,255,0.16)", stat: "#ffffff", statLabel: "#c9a3a9", footer: "#ffffff", footerSub: "#8d6b72", sparks: ["#FF4F5A", "#FFB020", "#7CE7C4", "#ffffff"] },
-  { id: "ocean", label: "Ocean", bg: ["#06121f", "#0a2338", "#040b14"], glow: "rgba(56,150,255,0.5)", ring: ["#3896FF", "#7CE7C4", "#ffffff"], eyebrow: "#a9d4ff", name: "#ffffff", handle: "#7cc0ff", card: "rgba(255,255,255,0.07)", cardLine: "rgba(255,255,255,0.16)", stat: "#ffffff", statLabel: "#9db8cc", footer: "#ffffff", footerSub: "#5f7d94", sparks: ["#3896FF", "#7CE7C4", "#ffffff", "#FFB020"] },
-  { id: "royal", label: "Royal", bg: ["#150a24", "#241040", "#0a0512"], glow: "rgba(168,110,255,0.5)", ring: ["#A86EFF", "#FF7AC6", "#FFB020"], eyebrow: "#d8bdff", name: "#ffffff", handle: "#c99dff", card: "rgba(255,255,255,0.07)", cardLine: "rgba(255,255,255,0.16)", stat: "#ffffff", statLabel: "#b3a0cc", footer: "#ffffff", footerSub: "#7a6694", sparks: ["#A86EFF", "#FF7AC6", "#FFB020", "#ffffff"] },
-  { id: "daylight", label: "Daylight", bg: ["#fff7f3", "#ffe9e4", "#fffdfB"], glow: "rgba(255,79,90,0.25)", ring: ["#FF4F5A", "#FFB020", "#FF8A92"], eyebrow: "#d45a63", name: "#241016", handle: "#FF4F5A", card: "rgba(36,16,22,0.05)", cardLine: "rgba(36,16,22,0.14)", stat: "#241016", statLabel: "#a07a80", footer: "#241016", footerSub: "#b08d92", sparks: ["#FF4F5A", "#FFB020", "#7CE7C4", "#FFD9DC"] },
+  { id: "ember", label: "Ember", bg: ["#16080d", "#2a0f16", "#0c060a"], ring: ["#FF4F5A", "#FFB020", "#7CE7C4"], eyebrow: "#FFB9BE", name: "#ffffff", handle: "#FF8A92", card: "rgba(255,255,255,0.07)", cardLine: "rgba(255,255,255,0.16)", stat: "#ffffff", statLabel: "#c9a3a9", footer: "#ffffff", footerSub: "#8d6b72", sparks: ["#FF4F5A", "#FFB020", "#7CE7C4", "#ffffff"] },
+  { id: "ocean", label: "Ocean", bg: ["#06121f", "#0a2338", "#040b14"], ring: ["#3896FF", "#7CE7C4", "#ffffff"], eyebrow: "#a9d4ff", name: "#ffffff", handle: "#7cc0ff", card: "rgba(255,255,255,0.07)", cardLine: "rgba(255,255,255,0.16)", stat: "#ffffff", statLabel: "#9db8cc", footer: "#ffffff", footerSub: "#5f7d94", sparks: ["#3896FF", "#7CE7C4", "#ffffff", "#FFB020"] },
+  { id: "royal", label: "Royal", bg: ["#150a24", "#241040", "#0a0512"], ring: ["#A86EFF", "#FF7AC6", "#FFB020"], eyebrow: "#d8bdff", name: "#ffffff", handle: "#c99dff", card: "rgba(255,255,255,0.07)", cardLine: "rgba(255,255,255,0.16)", stat: "#ffffff", statLabel: "#b3a0cc", footer: "#ffffff", footerSub: "#7a6694", sparks: ["#A86EFF", "#FF7AC6", "#FFB020", "#ffffff"] },
+  { id: "daylight", label: "Daylight", bg: ["#fff7f3", "#ffe9e4", "#fffdfB"], ring: ["#FF4F5A", "#FFB020", "#FF8A92"], eyebrow: "#d45a63", name: "#241016", handle: "#FF4F5A", card: "rgba(36,16,22,0.05)", cardLine: "rgba(36,16,22,0.14)", stat: "#241016", statLabel: "#a07a80", footer: "#241016", footerSub: "#b08d92", sparks: ["#FF4F5A", "#FFB020", "#7CE7C4", "#FFD9DC"] },
 ] as const;
 type ThemeId = (typeof THEMES)[number]["id"];
 
@@ -98,13 +98,6 @@ export const PhotocardPoster = ({ open, onOpenChange, name, username, avatarUrl,
     bg.addColorStop(0.55, theme.bg[1]);
     bg.addColorStop(1, theme.bg[2]);
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-
-    const glowY = layoutId === "portrait" ? 330 : 420;
-    const glow = ctx.createRadialGradient(W / 2, glowY, 60, W / 2, glowY, 620);
-    glow.addColorStop(0, theme.glow);
-    glow.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
     if (layoutId !== "minimal") {
@@ -233,7 +226,7 @@ export const PhotocardPoster = ({ open, onOpenChange, name, username, avatarUrl,
         await navigator.share({ files: [file], title: "My Prangon v2.0 photocard", text: "Celebrating one year of Prangon." });
       } else {
         await download();
-        toast({ title: "Poster downloaded — share it anywhere" });
+        toast({ title: "Poster downloaded! Share it anywhere." });
       }
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) toast({ title: "Could not share", variant: "destructive" });

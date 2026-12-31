@@ -129,7 +129,7 @@ export async function renderWrappedPoster(stats: Wrapped, profile: PosterProfile
     ctx.textAlign = "center";
   }
   text("One year. All of us.", 540, 1740, 48, ink, 920, 800);
-  label("OCTOBER 17, 2025 — OCTOBER 16, 2026", 540, 1804, 26, muted);
+  label("OCT 17, 2025 TO OCT 16, 2026", 540, 1804, 26, muted);
   label("PRANGON / YEAR ONE", 540, 1860, 22, muted);
   return canvas;
 }

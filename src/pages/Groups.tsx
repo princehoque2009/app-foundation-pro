@@ -141,7 +141,7 @@ const Groups = () => {
               {filteredGroups.map((group: any) => (
                 <Card
                   key={group.id}
-                  className="p-4 cursor-pointer hover:bg-muted/50 transition-all hover:-translate-y-0.5"
+                  className="p-4 cursor-pointer hover:bg-muted/50 transition-all "
                   onClick={() => navigate(`/groups/${group.id}`)}
                 >
                   <div className="flex items-center gap-4">

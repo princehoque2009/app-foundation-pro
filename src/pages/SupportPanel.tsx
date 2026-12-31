@@ -367,7 +367,7 @@ const SupportPanel = () => {
       <div className="p-4 space-y-6 max-w-screen-2xl mx-auto">
         {/* Stats Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+          <motion.div whileTap={{ scale: 0.98 }}>
             <Card className={`p-4 cursor-pointer ${(stats?.open || 0) > 0 ? "ring-2 ring-yellow-500/50" : ""}`} onClick={() => setStatusFilter("open")}>
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-yellow-500/10">
@@ -380,7 +380,7 @@ const SupportPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+          <motion.div whileTap={{ scale: 0.98 }}>
             <Card className="p-4 cursor-pointer" onClick={() => setStatusFilter("in_progress")}>
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-blue-500/10">
@@ -393,7 +393,7 @@ const SupportPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+          <motion.div whileTap={{ scale: 0.98 }}>
             <Card className="p-4 cursor-pointer" onClick={() => setStatusFilter("resolved")}>
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-green-500/10">
@@ -406,7 +406,7 @@ const SupportPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-purple-500/10">
@@ -419,7 +419,7 @@ const SupportPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-amber-500/10">
@@ -572,7 +572,6 @@ const SupportPanel = () => {
                   filteredTickets?.map((ticket: any) => (
                     <motion.div
                       key={ticket.id}
-                      whileHover={{ scale: 1.01 }}
                       className="p-4 rounded-xl border border-border hover:bg-muted/30 hover:border-primary/30 transition-all cursor-pointer"
                       onClick={() => setSelectedTicket(ticket)}
                     >

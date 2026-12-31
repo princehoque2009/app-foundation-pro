@@ -3,11 +3,13 @@ import { createContext, useContext, useEffect, useRef, useState, useCallback, Re
 import { User, Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { accountAccessOptions, seedAccountAccess } from "@/lib/accountAccess";
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
+  startupError: boolean;
   signOut: () => Promise<void>;
 }
 
@@ -17,6 +19,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [startupError,setStartupError]=useState(false);
 
   const queryClient = useQueryClient();
   const identity = useRef<string | null | undefined>(undefined);
@@ -35,18 +38,28 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         if (previousId !== null) void clearLocalPushSubscription().catch(console.warn);
       }
       identity.current = nextId;
+      if (nextId) {
+        // This web client always prefetches actual own-profile access, never a native snapshot.
+        // Do not await a Supabase request inside its auth-state callback. Once
+        // the callback releases its auth lock, prefetch and route share a key.
+        queueMicrotask(()=>{if(active&&identity.current===nextId)void queryClient.prefetchQuery(accountAccessOptions(nextId));});
+      }
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
+      setStartupError(false);
       setLoading(false);
     };
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       authEventReceived = true;
       updateSession(nextSession);
     });
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!authEventReceived) updateSession(session);
-    }).catch(() => { if (!authEventReceived) updateSession(null); });
-    return () => { active = false; subscription.unsubscribe(); };
+    const failed=()=>{if(active&&!authEventReceived){setStartupError(true);setLoading(false);}};
+    const fallback=window.setTimeout(()=>{
+      if(authEventReceived||!active)return;
+      void supabase.auth.getSession().then(({data:{session},error})=>{if(error)failed();else if(!authEventReceived)updateSession(session);}).catch(failed);
+    },250);
+    const deadline=window.setTimeout(failed,10000);
+    return () => {active=false;window.clearTimeout(fallback);window.clearTimeout(deadline);subscription.unsubscribe();};
   }, [queryClient]);
 
   const signOut = useCallback(async () => {
@@ -55,7 +68,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, signOut }}>
+    <AuthContext.Provider value={{ user, session, loading, startupError, signOut }}>
       {children}
     </AuthContext.Provider>
   );

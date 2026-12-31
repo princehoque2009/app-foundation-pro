@@ -86,7 +86,7 @@ const VideoThumbnail = ({ src, alt }: { src: string; alt: string }) => {
     <img
       src={thumbnail}
       alt={alt}
-      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+      className="w-full h-full object-cover transition-transform duration-300 "
     />
   );
 };
@@ -244,7 +244,7 @@ export const ProfileContentGrid = ({
               <CloseFriendsImage
                 src={item.thumbnail}
                 alt={item.caption || "Post"}
-                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                className="w-full h-full object-cover transition-transform duration-300 "
                 loading="lazy"
               />
             ) : (

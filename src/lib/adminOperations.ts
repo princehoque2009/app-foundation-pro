@@ -21,4 +21,4 @@ export const useAdminSnapshot=()=>{const {user}=useAuth();return useQuery({
   queryFn:()=>adminRpc<AdminSnapshot>("admin_operations_snapshot"),
   staleTime:20_000,refetchInterval:45_000,retry:1,
 });};
-export const formatCount=(n:number|undefined)=>typeof n==="number"?n.toLocaleString():"—";
+export const formatCount=(n:number|undefined)=>typeof n==="number"?n.toLocaleString():"N/A";

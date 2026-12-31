@@ -47,7 +47,7 @@ export const MessageReactions = ({
               key={emoji}
               onClick={() => handleReact(emoji)}
               className={cn(
-                "text-xs hover:scale-125 transition-transform",
+                "text-xs transition-transform",
                 users.includes(currentUserId) && "opacity-100",
                 !users.includes(currentUserId) && "opacity-70"
               )}
@@ -82,7 +82,7 @@ export const MessageReactions = ({
                 key={emoji}
                 onClick={() => handleReact(emoji)}
                 className={cn(
-                  "text-xl p-1 rounded-lg hover:bg-muted transition-colors hover:scale-125",
+                  "text-xl p-1 rounded-lg hover:bg-muted transition-colors ",
                   reactions[emoji]?.includes(currentUserId) && "bg-primary/10"
                 )}
               >

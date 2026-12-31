@@ -43,12 +43,11 @@ export const StoryAvatar = ({
           onClick={onClick}
           aria-label={isAddStory ? "Your story" : `View ${name}’s story${closeFriends ? ", Close Friends" : ""}`}
           whileTap={{ scale: 0.94 }}
-          whileHover={{ scale: 1.03 }}
           className={cn(
             s.outer,
             "rounded-full p-[3.5px] aspect-square flex items-center justify-center transition-all duration-300",
             hasActiveStory && hasUnviewedStory && closeFriends && "bg-emerald-500",
-            hasActiveStory && hasUnviewedStory && !closeFriends && "story-ring shadow-[0_2px_12px_hsl(var(--primary)/0.25)]",
+            hasActiveStory && hasUnviewedStory && !closeFriends && "story-ring",
             hasActiveStory && !hasUnviewedStory && "bg-muted-foreground/20",
             !hasActiveStory && isAddStory && "bg-gradient-to-br from-border to-border/50 p-[1.5px]",
             !hasActiveStory && !isAddStory && "bg-transparent"
@@ -71,10 +70,10 @@ export const StoryAvatar = ({
             aria-label="Add to your story"
             className={cn(
               "absolute -bottom-1 -right-1 rounded-full",
-              "bg-primary text-primary-foreground shadow-[0_2px_8px_hsl(var(--primary)/0.4)]",
+              "bg-primary text-primary-foreground",
               "border-[2.5px] border-background",
               "flex items-center justify-center z-10",
-              "hover:scale-110 hover:shadow-[0_4px_12px_hsl(var(--primary)/0.5)] active:scale-95 transition-all duration-200",
+              "active:scale-95 transition-all duration-200",
               s.plusContainer
             )}
           >

@@ -63,7 +63,7 @@
   --prangon-shadow: 0 1px 2px #0003, 0 16px 32px -20px #000a;
 }
 :root:not(.prangon-v2) .prangon-shell.page-bg {
-  background-image: radial-gradient(ellipse at 12% -4%, hsl(var(--primary) / .055), transparent 44%);
+  background-image: none;
   background-attachment: fixed;
 }
 .prangon-header { width: 100%; padding: max(10px, env(safe-area-inset-top)) 12px 8px; }
@@ -175,3 +175,14 @@
 html:has(.prangon-notifications-page), html:has(.prangon-notifications-page) body { scroll-behavior: auto; }
 .prangon-main:has(.prangon-notifications-page) { animation: none; transform: none; }
 .prangon-notifications-page * { scroll-behavior: auto; }
+
+/* Desktop surface is 70% of the previous max width and height. Preserve
+   readable labels and a real 34px mouse/keyboard target; mobile stays 44px. */
+@media (min-width: 1024px) {
+  .prangon-header { padding: max(7px, env(safe-area-inset-top, 0px)) 10px 6px; }
+  .prangon-header-inner { max-width: 700px; min-height: 44px; padding: 3px 6px 3px 10px; gap: 4px; border-radius: 18px; }
+  .prangon-header-action, .prangon-header-collapsed .prangon-header-action { width: 34px; height: 34px; border-radius: 11px; }
+  .prangon-header-action > svg { width: 16px; height: 16px; }
+  .prangon-header-inner img[alt="Prangon"] { height: 23px; }
+  .prangon-header-inner .prangon-header-action > span { min-width: 14px; height: 14px; font-size: 8px; }
+}

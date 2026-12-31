@@ -6,13 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
 import { UserCircle, Camera, Image as ImageIcon, Loader2, Trash2, Lock, RotateCcw, Check } from "lucide-react";
-import { countries, getCountryFlag } from "@/lib/countries";
+import { ProfileCountryEditor } from "./ProfileCountryEditor";
+import { useProfileCountryPreference } from "./useProfileCountryPreference";
 import { ImageCropDialog } from "@/components/circles/ImageCropDialog";
 import { validateFileUpload } from "@/lib/validation";
 import { uploadToCloudinary, isCloudinaryConfigured } from "@/lib/cloudinary";
@@ -34,7 +34,7 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
   const [displayName, setDisplayName] = useState(profile?.display_name || "");
   const [username, setUsername] = useState(profile?.username || "");
   const [bio, setBio] = useState(profile?.bio || "");
-  const [country, setCountry] = useState(profile?.country || "");
+  const countryPreference = useProfileCountryPreference(open, user?.id, profile?.id, profile?.country);
   const isVerified=!!profile?.is_verified;
   const [profileTheme,setProfileTheme]=useState<ProfileThemeId>(resolveProfileTheme(profile?.profile_theme,isVerified).id);
 
@@ -43,7 +43,6 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
     setDisplayName(profile.display_name||"");
     setUsername(profile.username||"");
     setBio(profile.bio||"");
-    setCountry(profile.country||"");
     setProfileTheme(resolveProfileTheme(profile.profile_theme,!!profile.is_verified).id);
     setSocialLinks(profile.social_links&&typeof profile.social_links==="object"?profile.social_links:{});
   },[open,profile?.id,profile?.display_name,profile?.username,profile?.bio,profile?.country,profile?.profile_theme,profile?.is_verified,profile?.social_links]);
@@ -126,15 +125,34 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
         display_name: displayName,
         username: cleanedUsername,
         bio,
-        country,
         avatar_url,
         cover_photo_url,
         social_links: socialLinks as any,
       };
       updateData.profile_theme = resolveProfileTheme(profileTheme,isVerified).id;
+      // Pre-migration compatibility only: an explicitly missing RPC allows
+      // legacy public country editing. Ready/private or uncertain state must
+      // never put the private selection in the public profiles update.
+      if(countryPreference.status==="legacy" && countryPreference.dirty)updateData.country=countryPreference.country||null;
       const { data,error } = await supabase.from("profiles").update(updateData).eq("id", user.id).select("id,profile_theme").single();
       if(error)throw error;
       if(data?.profile_theme!==updateData.profile_theme)throw new Error("The selected theme could not be saved.");
+      try {
+        const saved = await countryPreference.saveSecure();
+        if(saved) {
+          // Immediately remove a hidden country from the owner's public profile
+          // cache; never insert the private selected value into any profile cache.
+          const publicCountry=saved.showCountry ? saved.country||null : null;
+          for(const key of [["profile",user.id],["current-profile",user.id]]){
+            await queryClient.cancelQueries({queryKey:key,exact:true});
+            queryClient.setQueryData(key,(previous:any)=>previous&&typeof previous==="object"?{...previous,country:publicCountry}:previous);
+          }
+        }
+      } catch(error) {
+        queryClient.invalidateQueries({queryKey:["profile",user.id]});
+        queryClient.invalidateQueries({queryKey:["current-profile",user.id]});
+        throw new Error("Other profile details were saved, but the country preference could not be confirmed. Retry before assuming it is hidden.");
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["profile"] });
@@ -216,7 +234,7 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
                   {isGifHiddenOnTheme && <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-200">GIF hidden on {appearance.label}</span>}
                 </Label>
                 <p className="text-[11px] text-muted-foreground mb-2">
-                  {profileTheme === 'nitro' ? "Nitro: GIF supported • Will show only on Nitro theme" : isGifHiddenOnTheme ? "Current banner is GIF — hidden on this theme, switch to Nitro to show it again. No sacrifice." : "Recommended: 1500×500px • GIF only on Nitro"}
+                  {profileTheme === 'nitro' ? "Nitro: GIF supported • Will show only on Nitro theme" : isGifHiddenOnTheme ? "The current GIF banner is hidden on this theme. Switch to Nitro to see it again." : "Recommended: 1500×500px • GIF only on Nitro"}
                 </p>
                 <div className="relative w-full h-28 sm:h-36 rounded-xl overflow-hidden bg-muted border">
                   {currentBannerUrl && !isGifHiddenOnTheme ? <img src={currentBannerUrl} alt="Banner" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-muted-foreground text-sm flex-col gap-1"><span>{isGifHiddenOnTheme ? "GIF banner hidden" : "No banner"}</span>{isGifHiddenOnTheme && <span className="text-[10px]">Switch to Nitro to see GIF again</span>}</div>}
@@ -250,9 +268,7 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
                 <div><Label>Display Name</Label><Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Your name" /></div>
                 <div><Label>Username</Label><Input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" /></div>
                 <div><Label>Bio</Label><Textarea value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Tell about yourself" rows={3} /></div>
-                <div><Label>Country</Label>
-                  <Select value={country} onValueChange={setCountry}><SelectTrigger><SelectValue placeholder="Select country" /></SelectTrigger><SelectContent>{countries.map((c) => (<SelectItem key={c.code} value={c.name}><span className="flex items-center gap-2">{getCountryFlag(c.code)} {c.name}</span></SelectItem>))}</SelectContent></Select>
-                </div>
+                <ProfileCountryEditor preference={countryPreference} disabled={isSaving} />
                 <section className="rounded-2xl border border-border p-3.5 space-y-3" aria-label="Profile themes">
                   <div className="flex items-start justify-between gap-2">
                     <div><h3 className="font-semibold text-sm">Profile themes</h3><p className="text-xs text-muted-foreground mt-0.5">Prangon Originals · Pick a signature look and save.</p></div>
