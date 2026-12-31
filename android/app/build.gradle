@@ -8,7 +8,7 @@ if(fcmEnabled){
 }
 android {
  namespace 'app.prangon.android'; compileSdk 35
- defaultConfig { applicationId 'app.prangon.android'; minSdk 23; targetSdk 35; versionCode=(System.getenv('PRANGON_VERSION_CODE')?:'17').toInteger();versionName=System.getenv('PRANGON_VERSION_NAME')?:'1.3.0' }
+ defaultConfig { applicationId 'app.prangon.android'; minSdk 23; targetSdk 35; versionCode=(System.getenv('PRANGON_VERSION_CODE')?:'18').toInteger();versionName=System.getenv('PRANGON_VERSION_NAME')?:'1.3.1' }
  flavorDimensions 'transport'
  productFlavors { core {dimension 'transport'}; fcm {dimension 'transport';minSdk 24} }
  variantFilter { variant -> if((variant.flavors[0].name=='fcm') != fcmEnabled)variant.ignore=true }
