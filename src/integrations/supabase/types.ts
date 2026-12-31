@@ -2758,6 +2758,44 @@ export type Database = {
         Args: { p_call_id: string; p_candidate: Json }
         Returns: string
       }
+      admin_account_action: {
+        Args: {
+          p_action: string
+          p_days?: number
+          p_reason: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      admin_change_role: {
+        Args: {
+          p_add: boolean
+          p_reason: string
+          p_role: Database["public"]["Enums"]["app_role"]
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      admin_operations_snapshot: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      admin_process_verification: {
+        Args: { p_approved: boolean; p_notes: string; p_request_id: string }
+        Returns: undefined
+      }
+      admin_resolve_report: {
+        Args: { p_notes: string; p_report_id: string; p_status: string }
+        Returns: undefined
+      }
+      admin_respond_to_support: {
+        Args: { p_response: string; p_status: string; p_ticket_id: string }
+        Returns: undefined
+      }
+      admin_set_operational_setting: {
+        Args: { p_enabled: boolean; p_key: string; p_reason: string }
+        Returns: undefined
+      }
       anniversary_capsule: { Args: { p_message?: string }; Returns: Json }
       anniversary_wrapped: { Args: Record<PropertyKey, never>; Returns: Json }
       claim_anniversary_collectible: {
@@ -2852,6 +2890,16 @@ export type Database = {
           p_retry: boolean
         }
         Returns: boolean
+      }
+      get_my_report_receipts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          id: string
+          report_type: string
+          status: string
+          updated_at: string
+        }[]
       }
       get_or_create_direct_conversation: {
         Args: { p_other_user: string }
