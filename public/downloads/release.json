@@ -1,16 +1,13 @@
 {
-  "versionCode": 17,
-  "versionName": "1.3.0",
-  "downloadPath": "/downloads/prangon-1.3.0.apk",
-  "sizeBytes": 9800003,
-  "sha256": "c99b2e8667fb7f6bf6107ee45733cfe9a4b7623b9ff1fa278fe45787a67af92d",
+  "versionCode": 18,
+  "versionName": "1.3.1",
+  "downloadPath": "/downloads/prangon-1.3.1.apk",
+  "sizeBytes": 9798694,
+  "sha256": "cc1f3c0a8efe498f1122547954f717530002d682601bb667ee0f7c3750732634",
   "enabled": true,
   "releaseNotes": [
-    "Familiar Prangon experience with your existing account",
-    "Fixed touch scrolling and navigation",
-    "Native Android notifications and easier permission setup",
-    "Improved media permission handling",
-    "In-app notifications for future app updates",
-    "Sharper Prangon launch screen"
+    "Fixed touch scrolling in post and Circle comments.",
+    "The comment composer stays visible when the keyboard opens.",
+    "Existing Android notifications, account access, and media permissions are preserved."
   ]
 }
