@@ -45,7 +45,7 @@ type UpdateListener=(call:Call|null)=>void;
 type CandidateListener={userId:string; callback:(candidate:IceCandidate)=>void};
 type Session={
   channel:RealtimeChannel;
-  interval:ReturnType<typeof setInterval>;
+  interval:number;
   closed:boolean;
   fetching:boolean;
   version?:string;
@@ -100,7 +100,7 @@ const ensureSession=(callId:string):Session=>{
   if(old)return old;
   const channel=supabase.channel(`private-call-state-${callId}-${crypto.randomUUID()}`);
   const session:Session={
-    channel,interval:0 as unknown as ReturnType<typeof setInterval>,closed:false,fetching:false,
+    channel,interval:0,closed:false,fetching:false,
     updates:new Set(),candidates:new Set(),seenIce:new Set(),backlog:[],refresh:()=>{},
   };
   const load=async()=>{
@@ -141,7 +141,7 @@ export const releaseCall=(callId?:string|null)=>{
   if(!callId)return;
   const session=sessions.get(callId);
   if(session){
-    sessions.delete(callId);session.closed=true;clearInterval(session.interval);
+    sessions.delete(callId);session.closed=true;window.clearInterval(session.interval);
     session.updates.clear();session.candidates.clear();session.backlog=[];session.seenIce.clear();
     void supabase.removeChannel(session.channel);
   }

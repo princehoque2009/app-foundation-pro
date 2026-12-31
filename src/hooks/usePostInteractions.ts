@@ -271,7 +271,6 @@ export const useUpdateComment = () => {
         .from("comments")
         .update({
           content: content.trim(),
-          updated_at: new Date().toISOString(),
         })
         .eq("id", commentId)
         .eq("user_id", user.id);
