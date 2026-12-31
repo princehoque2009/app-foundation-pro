@@ -33,3 +33,7 @@ Existing physical RC5 real audio/video calls connected both parties. Build 15 re
 ## Build 16 update checker
 
 ReleaseUpdateCheckerTest verifies strictly validated same-host versioned APK metadata, higher installed version, disabled/invalid/unsafe input, bounded offline retries, cached results and snooze. HybridUpdateBridgeTest exercises the actual signed-in trusted Home bridge, exact newer version and recent native gesture before explicit external browser ACTION_VIEW. No automatic install or permission. The popup hides during active/incoming calls. Android package signing continuity remains the device install guard; no remote code or update payload is silently installed.
+
+## Build 17 branded splash
+
+Verify the actual packed manifest retains PrangonStartingTheme; API31+ style refers to the high-resolution 512px original splash mark and centered 200dp × 61dp wordmark in the standard 200dp × 80dp branding slot. API24–30 uses the exact-aspect 224dp × 68dp original wordmark on the splash background. Original source artwork is preserved byte-for-byte in drawable-nodpi inputs. The Android system splash remains device-controlled without intentional native delays.

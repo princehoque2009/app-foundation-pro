@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 : "${PRANGON_KEYSTORE:?Set existing private signing keystore}"
 : "${PRANGON_STORE_PASSWORD:?Supply signing store password securely}"
 : "${PRANGON_KEY_PASSWORD:?Supply signing key password securely}"
-export PRANGON_VERSION_CODE="${PRANGON_VERSION_CODE:-16}" PRANGON_VERSION_NAME="${PRANGON_VERSION_NAME:-1.3.0}"
+export PRANGON_VERSION_CODE="${PRANGON_VERSION_CODE:-17}" PRANGON_VERSION_NAME="${PRANGON_VERSION_NAME:-1.3.0}"
 web="$(cd "$PRANGON_WEB_SOURCE" && pwd)"
 config="$(realpath "$PRANGON_FIREBASE_CLIENT_JSON")"
 python3 - "$config" <<'PY'
