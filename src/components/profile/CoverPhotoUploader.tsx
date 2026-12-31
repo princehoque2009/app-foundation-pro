@@ -92,14 +92,14 @@ export const CoverPhotoUploader = ({ userId, currentCoverUrl, isOwner, onImageCl
 
   return (
     <>
-      <div className="relative h-full w-full overflow-hidden bg-gradient-to-br from-muted to-muted/50">
+      <div className="relative h-full w-full overflow-hidden profile-cosmetic-cover">
         <AnimatePresence mode="wait">
           {displayUrl && !isGifHidden ? (
             <motion.div key={displayUrl} initial={{ opacity: 0 }} animate={{ opacity: isImageLoaded ? 1 : 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="absolute inset-0">
               <img src={displayUrl} alt="Cover" className="w-full h-full object-cover cursor-pointer" onLoad={() => setIsImageLoaded(true)} onClick={() => rawUrl && onImageClick?.(rawUrl)} />
             </motion.div>
           ) : (
-            <div className="absolute inset-0 bg-gradient-to-br from-muted to-muted/50 flex items-center justify-center">
+            <div className="absolute inset-0 profile-cosmetic-cover flex items-center justify-center">
               {isGifHidden ? <span className="text-[11px] text-muted-foreground bg-background/80 px-3 py-1 rounded-full">GIF hidden on {theme} • Switch to Nitro to show</span> : null}
             </div>
           )}
@@ -112,7 +112,7 @@ export const CoverPhotoUploader = ({ userId, currentCoverUrl, isOwner, onImageCl
             <span className="sm:hidden">Edit</span>
           </label>
         )}
-        <input ref={fileInputRef} id={`cover-input-${userId}`} type="file" accept={theme === 'nitro' ? "image/*,image/gif" : "image/*"} className="sr-only" tabIndex={-1} onChange={handleFileSelect} />
+        <input ref={fileInputRef} id={`cover-input-${userId}`} aria-label="Edit cover image" type="file" accept={theme === 'nitro' ? "image/*,image/gif" : "image/*"} className="sr-only" tabIndex={-1} onChange={handleFileSelect} />
       </div>
       {cropSrc && <ImageCropDialog open={!!cropSrc} onOpenChange={(v) => !v && setCropSrc(null)} imageSrc={cropSrc} aspectRatio={16/9} shape="rect" onCropComplete={handleCropComplete} />}
     </>

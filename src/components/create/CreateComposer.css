@@ -1,0 +1,83 @@
+/* One-screen composer, scoped to its own route and photo editor. */
+.prangon-create-page { min-height: 100dvh; color: hsl(var(--foreground)); }
+.composer-topbar { position: sticky; top: 0; z-index: 30; background: hsl(var(--background) / .96); border-bottom: 1px solid hsl(var(--border) / .7); padding-top: env(safe-area-inset-top, 0px); }
+.composer-topbar-inner { display: grid; grid-template-columns: minmax(72px, 1fr) auto minmax(72px, 1fr); align-items: center; gap: 8px; max-width: 710px; margin: 0 auto; padding: 8px 12px; min-height: 60px; }
+.composer-topbar h1 { font-size: 17px; font-weight: 700; letter-spacing: -.025em; white-space: nowrap; text-align: center; }
+.composer-icon-control { width: 44px; height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: hsl(var(--foreground)); }
+.composer-icon-control:hover { background: hsl(var(--muted)); }
+.composer-icon-control:disabled { opacity: .45; cursor: default; }
+.composer-share { min-height: 44px; min-width: 72px; justify-self: end; padding: 0 15px; border-radius: 14px; font-weight: 700; }
+.composer-share:disabled { opacity: .5; }
+.composer-content { width: 100%; max-width: 650px; margin-inline: auto; padding: 14px 12px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+.composer-type-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 15px; background: hsl(var(--muted)); }
+.composer-type-switch > button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 11px; font-size: 14px; font-weight: 650; color: hsl(var(--muted-foreground)); }
+.composer-type-switch > button[aria-pressed="true"] { background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 1px 4px hsl(var(--foreground) / .07); }
+.composer-type-switch > button:disabled { opacity: .6; }
+.composer-panel { border: 1px solid hsl(var(--border) / .9); color: hsl(var(--card-foreground)); background: hsl(var(--card)); border-radius: 18px; min-width: 0; }
+.composer-text-panel { padding: 12px 14px 8px; }
+.composer-author { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.composer-caption { width: 100%; min-height: 110px; max-height: 300px; resize: vertical; display: block; background: transparent; color: inherit; padding: 4px 1px; font-size: 16px; line-height: 1.5; border: 0; outline: none; }
+.composer-caption::placeholder { color: hsl(var(--muted-foreground)); }
+.composer-character-count { display: block; text-align: end; color: hsl(var(--muted-foreground)); font-size: 11px; font-variant-numeric: tabular-nums; margin: 1px 0 0; }
+.composer-media-panel { padding: 11px; }
+.composer-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 2px 10px; }
+.composer-section-heading h2 { font-size: 14px; font-weight: 700; }
+.composer-section-heading > span { color: hsl(var(--muted-foreground)); font-size: 12px; }
+.composer-dropzone { border: 1px dashed hsl(var(--border)); border-radius: 13px; background: hsl(var(--muted) / .45); }
+.composer-dropzone button { display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; width: 100%; min-height: 104px; padding: 10px; border-radius: 13px; font-size: 14px; }
+.composer-dropzone button:hover, .composer-drop-active { background: hsl(var(--primary) / .05); border-color: hsl(var(--primary) / .75); }
+.composer-picker-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: hsl(var(--primary) / .1); color: hsl(var(--primary)); margin-bottom: 2px; }
+.composer-dropzone button small { color: hsl(var(--muted-foreground)); font-size: 11px; }
+.composer-active-preview, .composer-editor-preview { position: relative; display: grid; place-items: center; background: hsl(var(--muted)); border-radius: 12px; overflow: hidden; min-height: 80px; }
+.composer-preview-media { display: block; width: 100%; max-height: min(390px, 48dvh); height: auto; object-fit: contain; }
+.composer-media-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-block: 5px; }
+.composer-media-toolbar > button { min-height: 44px; min-width: 44px; padding-inline: 10px; font-size: 13px; white-space: nowrap; }
+.composer-media-toolbar .composer-remove { margin-left: auto; padding: 0; color: hsl(var(--destructive)); }
+.composer-thumbnails { display: flex; gap: 7px; overflow-x: auto; padding-block: 3px 5px; scrollbar-width: thin; }
+.composer-thumbnail { position: relative; flex: 0 0 65px; width: 65px; height: 65px; border-radius: 11px; overflow: hidden; border: 2px solid transparent; background: hsl(var(--muted)); }
+.composer-thumbnail[aria-pressed="true"] { border-color: hsl(var(--primary)); }
+.composer-thumbnail > img, .composer-thumbnail > video { width: 100%; height: 100%; object-fit: cover; }
+.composer-thumbnail > span { position: absolute; top: 3px; left: 3px; display: grid; place-items: center; width: 20px; height: 20px; background: #111b; color: #fff; border-radius: 50%; font-size: 11px; font-weight: 650; }
+.composer-thumbnail-add { display: grid; place-items: center; color: hsl(var(--primary)); border: 1px dashed hsl(var(--border)); }
+.composer-order-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.composer-order-tools > span { flex: 1; color: hsl(var(--muted-foreground)); font-size: 11px; white-space: nowrap; margin-inline-start: 3px; }
+.composer-order-button { display: inline-flex; gap: 3px; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 7px; font-size: 12px; font-weight: 600; border-radius: 9px; color: hsl(var(--foreground)); }
+.composer-order-button:hover:not(:disabled) { background: hsl(var(--muted)); }
+.composer-order-button:disabled { opacity: .38; }
+.composer-audience { padding: 10px 12px 5px; }
+.composer-audience .composer-section-heading { padding-bottom: 2px; }
+.composer-audience-row { display: flex; align-items: center; gap: 10px; min-height: 57px; padding: 7px 2px; cursor: pointer; }
+.composer-audience-row + .composer-audience-row { border-top: 1px solid hsl(var(--border) / .6); }
+.composer-audience-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: hsl(var(--muted)); flex-shrink: 0; }
+.composer-close-friends { background: hsl(151 55% 36% / .12); color: hsl(151 60% 31%); }
+.dark .composer-close-friends { color: #6ee7b7; }
+.composer-audience-row strong { font-size: 13px; font-weight: 650; display: block; }
+.composer-audience-row small { display: block; color: hsl(var(--muted-foreground)); font-size: 11px; line-height: 1.4; }
+.composer-audience-row input { accent-color: hsl(var(--primary)); width: 19px; height: 19px; flex-shrink: 0; margin-inline-end: 2px; }
+.composer-manage { display: inline-flex; gap: 4px; align-items: center; color: hsl(var(--foreground)); min-height: 44px; padding-inline: 2px; font-size: 12px; font-weight: 650; }
+.composer-form-hint, .composer-submit-status { color: hsl(var(--muted-foreground)); font-size: 12px; text-align: center; display: flex; justify-content: center; align-items: center; gap: 7px; }
+.composer-editor-preview { background: #111; }
+.composer-editor-preview .composer-preview-media { max-height: min(350px, 36dvh); }
+.composer-editor-busy { display: flex; flex-direction: column; position: absolute; inset: 0; background: #0008; color: #fff; align-items: center; justify-content: center; gap: 8px; font-size: 12px; }
+.composer-edit-options { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; }
+.composer-crop-options { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.composer-option { border: 1px solid hsl(var(--border)); border-radius: 9px; color: hsl(var(--muted-foreground)); min-height: 44px; font-size: 12px; font-weight: 650; }
+.composer-option[aria-pressed="true"] { background: hsl(var(--primary) / .1); border-color: hsl(var(--primary)); color: hsl(var(--foreground)); }
+.composer-option:disabled { opacity: .6; }
+.composer-editor-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.composer-editor-actions > button { min-height: 44px; }
+.composer-editor-actions > button:last-child { margin-left: auto; }
+.prangon-create-page :where(button,input,textarea):focus-visible, .composer-editor-dialog :where(button,input):focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+@media (min-width: 700px) {
+  .composer-content { padding-top: 22px; }
+  .composer-caption { min-height: 125px; }
+  .composer-dropzone button { min-height: 120px; }
+}
+@media (max-width: 359px) {
+  .composer-content { padding-inline: 9px; }
+  .composer-media-toolbar > button { padding-inline: 7px; font-size: 12px; }
+  .composer-type-switch > button { gap: 5px; }
+  .composer-topbar-inner { grid-template-columns: minmax(56px,1fr) auto minmax(56px,1fr); gap: 5px; padding-inline: 8px; }
+  .composer-topbar h1 { font-size: 16px; }
+  .composer-share { min-width: 60px; padding-inline: 10px; }
+}

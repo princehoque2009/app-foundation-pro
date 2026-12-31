@@ -70,7 +70,7 @@ const Reels = () => {
             key={reel.id}
             id={reel.id}
             authorId={reel.user_id}
-            author={{ name: reel.profiles?.display_name || reel.profiles?.username || "Unknown", username: reel.profiles?.username || "unknown", avatar: reel.profiles?.avatar_url || undefined }}
+            author={{ name: reel.profiles?.display_name || reel.profiles?.username || "Unknown", username: reel.profiles?.username || "unknown", avatar: reel.profiles?.avatar_url || undefined, profileTheme:reel.profiles?.profile_theme, isVerified:!!reel.profiles?.is_verified }}
             visibility={reel.visibility}
             caption={reel.caption || undefined}
             videoUrl={reel.media_url || ""}

@@ -61,6 +61,7 @@ const mainMenuItems: MenuItem[] = [
   { id: "messages", icon: MessageCircle, label: "Messages", description: "Your conversations", path: "/messages" },
   { id: "notifications", icon: Bell, label: "Notifications", description: "Manage your alerts", path: "/notifications" },
   { id: "followers", icon: Heart, label: "Followers", description: "People following you", path: "/friends" },
+  { id: "close-friends", icon: Star, label: "Close Friends", description: "Manage your private list", path: "/friends?tab=close-friends" },
   { id: "groups", icon: Users, label: "Groups", description: "Your group chats", path: "/groups" },
   { id: "reels", icon: Film, label: "Reels", description: "Watch short videos", path: "/reels" },
   { id: "live", icon: Radio, label: "Live", description: "Go live or watch", path: "/live" },

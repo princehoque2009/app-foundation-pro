@@ -57,23 +57,8 @@ export const useCurrentProfile = () => {
         }
       }
       
-      // RAW CODE BLOCK: prince_prince can never keep permanent nitro
-      // Even if inserted via Supabase table directly, frontend auto-reverts
-      if (data && (data as any).username === 'prince_prince' && (data as any).profile_theme === 'nitro') {
-        try {
-          // Silently remove permanent unlock
-          await supabase.from("nitro_permanent_unlocks").delete().eq("user_id", data.id);
-          // Revert to default + delete GIF if any
-          const isGif = (data as any).cover_photo_url?.toLowerCase().includes('.gif');
-          await supabase.from("profiles").update({ 
-            profile_theme: 'default',
-            ...(isGif ? { cover_photo_url: null } : {})
-          }).eq("id", data.id);
-          (data as any).profile_theme = 'default';
-          if (isGif) (data as any).cover_photo_url = null;
-        } catch {}
-      }
-      
+      // Cosmetic Nitro is available to all users; reading a profile must never
+      // revoke entitlements, change the selected appearance or delete artwork.
       return data;
     },
     enabled: !!user?.id,

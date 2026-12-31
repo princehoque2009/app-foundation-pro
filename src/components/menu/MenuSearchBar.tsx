@@ -21,13 +21,14 @@ const SEARCHABLE_ITEMS: SearchItem[] = [
   { id: "profile", label: "My Profile", description: "View and edit profile", path: "/profile", category: "Menu" },
   { id: "reels", label: "Reels", description: "Watch short videos", path: "/reels", category: "Menu" },
   { id: "friends", label: "Friends", description: "Manage connections", path: "/friends", category: "Menu" },
+  { id: "close-friends", label: "Close Friends", description: "Manage your private list", path: "/friends?tab=close-friends", category: "Menu" },
   { id: "live", label: "Live", description: "Go live or watch", path: "/live", category: "Menu" },
   
   // Quick Access
-  { id: "activity", label: "Activity Log", path: "/notifications", category: "Quick Access" },
-  { id: "memories", label: "Memories", path: "/notifications", category: "Quick Access" },
+  { id: "activity", label: "Activity Log", path: "/activity-log", category: "Quick Access" },
+  { id: "memories", label: "Memories", path: "/memories", category: "Quick Access" },
   { id: "starred", label: "Starred", path: "/favourites", category: "Quick Access" },
-  { id: "gaming", label: "Gaming", path: "/", category: "Quick Access" },
+  { id: "gaming", label: "Gaming", path: "/gaming", category: "Quick Access" },
   
   // Settings
   { id: "settings", label: "Settings & Privacy", path: "/settings", category: "Settings" },

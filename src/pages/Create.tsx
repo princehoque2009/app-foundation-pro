@@ -1,594 +1,355 @@
-import { useState, useRef, useCallback } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Progress } from "@/components/ui/progress";
-import { useCreatePost } from "@/hooks/usePosts";
-import {
-  Loader2,
-  Image as ImageIcon,
-  Video,
-  X,
-  ArrowLeft,
-  ArrowRight,
-  MapPin,
-  Users,
-  Globe,
-  Plus,
-  Check,
-  Crop,
-  Sparkles,
-  Film,
-  FileImage,
-  Star,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-import { toast } from "@/hooks/use-toast";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CloseFriendsList } from "@/components/friends/CloseFriendsList";
 import { useCloseFriends } from "@/hooks/useCloseFriends";
-import { DEFAULT_PHOTO_EDITS, PhotoEdits, CropRatio, PhotoFilter, renderPostPhoto } from "@/lib/postPhotoEdits";
+import { useCreatePost } from "@/hooks/usePosts";
+import { useAuth } from "@/contexts/AuthContext";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+import { DEFAULT_PHOTO_EDITS, type PhotoEdits, type CropRatio, type PhotoFilter, renderPostPhoto } from "@/lib/postPhotoEdits";
+import { ArrowLeft, ArrowRight, Check, Film, Globe, ImagePlus, Loader2, Pencil, Plus, RotateCw, Star, Trash2, Video, X } from "lucide-react";
+import "@/components/create/CreateComposer.css";
 
+type ContentType = "post" | "reel";
+type Audience = "public" | "close_friends";
 interface MediaItem {
   id: string;
-  file: File;
-  preview: string;
   type: "image" | "video";
   originalFile: File;
   originalPreview: string;
+  file: File;
+  preview: string;
   edits: PhotoEdits;
 }
-
+interface Draft {
+  caption: string;
+  audience: Audience;
+  media: MediaItem[];
+  activeId: string | null;
+}
+type Drafts = Record<ContentType, Draft>;
 const MAX_FILES = 10;
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
+const MAX_CAPTION = 5000;
+const emptyDraft = (): Draft => ({ caption: "", audience: "public", media: [], activeId: null });
+const emptyDrafts = (): Drafts => ({ post: emptyDraft(), reel: emptyDraft() });
+const hasDraft = (draft: Draft) => !!(draft.caption.trim() || draft.media.length);
 
-const STEPS = [
-  { id: 1, title: "Type", description: "What do you want to create?" },
-  { id: 2, title: "Media", description: "Add photos or videos" },
-  { id: 3, title: "Edit", description: "Crop and adjust" },
-  { id: 4, title: "Caption", description: "Add a description" },
-  { id: 5, title: "Review", description: "Review before sharing" },
-];
+function releaseMedia(item: MediaItem) {
+  URL.revokeObjectURL(item.originalPreview);
+  if (item.preview !== item.originalPreview) URL.revokeObjectURL(item.preview);
+}
 
-const Create = () => {
+// Keep File objects only in this page's in-memory session. Changing accounts
+// releases the old owner's drafts and their local object URLs. No private
+// draft content is written to storage, sent to a server or retained on reload.
+let draftOwner: string | null = null;
+let sessionDrafts = emptyDrafts();
+let sessionType: ContentType = "post";
+function clearSessionDrafts(ownerId: string | null) {
+  for (const draft of Object.values(sessionDrafts)) draft.media.forEach(releaseMedia);
+  sessionDrafts = emptyDrafts();
+  sessionType = "post";
+  draftOwner = ownerId;
+}
+function loadDrafts(ownerId: string): Drafts {
+  if (draftOwner !== ownerId) clearSessionDrafts(ownerId);
+  return sessionDrafts;
+}
+// The lazily loaded route remains cached in the browser after leaving it;
+// release local drafts even if sign-out happens elsewhere in the app.
+supabase.auth.onAuthStateChange((event, session) => {
+  if (event === "SIGNED_OUT" || (draftOwner && session?.user.id && session.user.id !== draftOwner)) clearSessionDrafts(null);
+});
+
+function MediaPreview({ item, controls = true }: { item: MediaItem; controls?: boolean }) {
+  return item.type === "video"
+    ? <video key={item.preview} src={item.preview} controls={controls} muted={!controls} playsInline preload="metadata" aria-label="Video preview" className="composer-preview-media" />
+    : <img src={item.preview} alt={item.file.name} className="composer-preview-media" />;
+}
+
+const CROP_OPTIONS: [CropRatio, string][] = [["original", "Original"], ["square", "1:1"], ["portrait", "4:5"], ["wide", "16:9"]];
+const FILTER_OPTIONS: PhotoFilter[] = ["original", "warm", "cool", "mono", "vivid"];
+
+function PhotoEditor({ item, open, busy, onOpenChange, onEdit }: {
+  item?: MediaItem;
+  open: boolean;
+  busy: boolean;
+  onOpenChange: (value: boolean) => void;
+  onEdit: (changes: Partial<PhotoEdits>, reset?: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(value) => { if (!busy) onOpenChange(value); }}>
+      <DialogContent className="composer-editor-dialog max-w-xl rounded-2xl max-h-[90dvh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Edit photo</DialogTitle></DialogHeader>
+        {item?.type === "image" && <>
+          <div className="composer-editor-preview"><MediaPreview item={item} controls={false} />{busy && <div className="composer-editor-busy" role="status"><Loader2 className="animate-spin" size={24} /> Applying edit…</div>}</div>
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold">Crop</h3>
+            <div className="composer-edit-options composer-crop-options">
+              {CROP_OPTIONS.map(([crop, label]) => <button key={crop} type="button" aria-pressed={item.edits.crop === crop} disabled={busy} onClick={() => onEdit({crop})} className="composer-option">{label}</button>)}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold">Filters</h3>
+            <div className="composer-edit-options">
+              {FILTER_OPTIONS.map(filter => <button key={filter} type="button" aria-pressed={item.edits.filter === filter} disabled={busy} onClick={() => onEdit({filter})} className="composer-option capitalize">{filter}</button>)}
+            </div>
+          </div>
+          <div className="composer-editor-actions">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => onEdit({rotation: (item.edits.rotation + 90) % 360})}><RotateCw size={17} /> Rotate 90°</Button>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => onEdit({}, true)}>Reset</Button>
+            <Button type="button" disabled={busy} onClick={() => onOpenChange(false)}><Check size={17} /> Done</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">The edited photo is what will be shared. Reset restores your original.</p>
+        </>}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const CreateComposer = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const ownerId = user?.id || "";
   const createPost = useCreatePost();
   const { list: closeFriends } = useCloseFriends();
+  const { data: profile } = useQuery({
+    queryKey: ["create-profile", ownerId], enabled: !!ownerId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select("display_name,username,avatar_url").eq("id", ownerId).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const [drafts, setDrafts] = useState(() => loadDrafts(ownerId));
+  const [contentType, setContentType] = useState<ContentType>(() => sessionType);
   const [showCloseFriends, setShowCloseFriends] = useState(false);
-  const [audience, setAudience] = useState<"public" | "close_friends">("public");
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const [step, setStep] = useState(1);
-  const [contentType, setContentType] = useState<"post" | "reel">("post");
-  const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
-  const [caption, setCaption] = useState("");
-  const [activeMediaId, setActiveMediaId] = useState<string | null>(null);
+  const [showEditor, setShowEditor] = useState(false);
+  const [showExit, setShowExit] = useState(false);
   const [editingPhoto, setEditingPhoto] = useState(false);
-  const activeMedia = mediaItems.find(item => item.id === activeMediaId) ?? mediaItems[0];
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const submitting = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const draft = drafts[contentType];
+  const activeIndex = Math.max(0, draft.media.findIndex(item => item.id === draft.activeId));
+  const active = draft.media[activeIndex];
+  const isReel = contentType === "reel";
+  const isBusy = createPost.isPending || editingPhoto;
+  const canShare = !isBusy
+    && draft.caption.length <= MAX_CAPTION
+    && (draft.audience !== "close_friends" || (!closeFriends.isError && !closeFriends.isLoading))
+    && (isReel ? draft.media.length === 1 && draft.media[0].type === "video" : hasDraft(draft));
 
-  const validateFile = (file: File): boolean => {
-    if (file.size > MAX_FILE_SIZE) {
-      toast({
-        title: "File too large",
-        description: `${file.name} exceeds 50MB limit`,
-        variant: "destructive",
-      });
-      return false;
-    }
-    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
-      toast({
-        title: "Invalid file type",
-        description: `${file.name} must be an image or video`,
-        variant: "destructive",
-      });
-      return false;
-    }
-    return true;
+  useEffect(() => {
+    if (draftOwner === ownerId) { sessionDrafts = drafts; sessionType = contentType; }
+  }, [drafts, contentType, ownerId]);
+  useEffect(() => {
+    if (!Object.values(drafts).some(hasDraft)) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [drafts]);
+
+  const updateDraft = (update: (current: Draft) => Draft, type = contentType) => {
+    setDrafts(current => ({ ...current, [type]: update(current[type]) }));
   };
 
-  const handleFilesAdd = useCallback((files: FileList | File[]) => {
-    const fileArray = Array.from(files);
-    const remainingSlots = (contentType === "reel" ? 1 : MAX_FILES) - mediaItems.length;
-
-    if (fileArray.length > remainingSlots) {
-      toast({
-        title: "Too many files",
-        description: `Maximum ${MAX_FILES} files allowed.`,
-        variant: "destructive",
-      });
+  function addFiles(files: FileList | File[]) {
+    if (isBusy) return;
+    const valid: File[] = [];
+    let error = "";
+    for (const file of Array.from(files)) {
+      if (file.size > MAX_FILE_SIZE) { error = "Each file must be 50 MB or smaller."; continue; }
+      if (isReel ? !file.type.startsWith("video/") : !file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+        error = isReel ? "A reel needs a video file." : "Choose a photo or video file."; continue;
+      }
+      valid.push(file);
     }
-
-    const filesToAdd = fileArray.slice(0, Math.max(0, remainingSlots)).filter(file => validateFile(file) && (contentType !== "reel" || file.type.startsWith("video/")));
-
-    filesToAdd.forEach((file) => {
-      const id = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setMediaItems((prev) => [
-          ...prev,
-          {
-            id,
-            file,
-            originalFile: file,
-            originalPreview: reader.result as string,
-            edits: { ...DEFAULT_PHOTO_EDITS },
-            preview: reader.result as string,
-            type: file.type.startsWith("video/") ? "video" : "image",
-          },
-        ]);
-      };
-      reader.readAsDataURL(file);
+    if (error) toast({ title: "Some files weren't added", description: error, variant: "destructive" });
+    const available = isReel ? 1 : MAX_FILES - draft.media.length;
+    if (valid.length > available) toast({ title: isReel ? "Choose one video for a reel" : "Up to 10 photos or videos per post", variant: "destructive" });
+    const selected = valid.slice(0, Math.max(available, 0));
+    if (!selected.length) return;
+    const added: MediaItem[] = selected.map(file => {
+      const url = URL.createObjectURL(file);
+      return { id: crypto.randomUUID(), type: file.type.startsWith("video/") ? "video" : "image", originalFile: file, originalPreview: url, file, preview: url, edits: {...DEFAULT_PHOTO_EDITS} };
     });
-  }, [mediaItems.length, contentType]);
+    updateDraft(current => {
+      if (isReel) {
+        current.media.forEach(releaseMedia);
+        return { ...current, media: added, activeId: added[0].id };
+      }
+      const accepted = added.slice(0, MAX_FILES - current.media.length);
+      added.slice(accepted.length).forEach(releaseMedia);
+      return { ...current, media: [...current.media, ...accepted], activeId: accepted[0]?.id || current.activeId };
+    });
+  }
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files) handleFilesAdd(files);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
+  function removeActive() {
+    if (!active || isBusy) return;
+    const removed = active;
+    releaseMedia(removed);
+    updateDraft(current => {
+      const remaining = current.media.filter(item => item.id !== removed.id);
+      return { ...current, media: remaining, activeId: remaining[Math.min(activeIndex, remaining.length - 1)]?.id ?? null };
+    });
+  }
 
-  const removeMedia = (id: string) => {
-    setMediaItems((prev) => prev.filter((item) => item.id !== id));
-  };
+  function moveActive(delta: number) {
+    if (!active || isBusy) return;
+    updateDraft(current => {
+      const index = current.media.findIndex(item => item.id === active.id), target = index + delta;
+      if (index < 0 || target < 0 || target >= current.media.length) return current;
+      const reordered = [...current.media];
+      [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+      return { ...current, media: reordered };
+    });
+  }
 
-  const applyPhotoEdits = async (changes: Partial<PhotoEdits>, reset = false) => {
-    if (!activeMedia || activeMedia.type !== "image" || editingPhoto) return;
-    const item = activeMedia;
-    const edits: PhotoEdits = reset ? { ...DEFAULT_PHOTO_EDITS } : { ...item.edits, ...changes };
+  async function applyPhotoEdit(changes: Partial<PhotoEdits>, reset = false) {
+    if (!active || active.type !== "image" || isBusy) return;
+    const item = active, type = contentType;
+    const edits = reset ? { ...DEFAULT_PHOTO_EDITS } : { ...item.edits, ...changes };
     setEditingPhoto(true);
     try {
       const original = edits.crop === "original" && edits.rotation % 360 === 0 && edits.filter === "original";
       const result = original ? { file: item.originalFile, preview: item.originalPreview } : await renderPostPhoto(item.originalFile, edits);
-      setMediaItems(current => current.map(media => media.id === item.id ? { ...media, ...result, edits } : media));
-    } catch { toast({ title: "Couldn't edit this photo", description: "The original photo is still available.", variant: "destructive" }); }
-    finally { setEditingPhoto(false); }
-  };
-
-  const handleSubmit = async () => {
-    if (editingPhoto || (!caption.trim() && mediaItems.length === 0)) return;
-    if (caption.length > 5000 || (contentType === "reel" && (mediaItems.length !== 1 || mediaItems[0].type !== "video"))) {
-      toast({ title: "Check your post", description: "A reel needs one video. Captions must be 5,000 characters or fewer.", variant: "destructive" });
-      return;
-    }
-
-    setIsUploading(true);
-    setUploadProgress(0);
-
-    try {
-      const files = mediaItems.map((item) => item.file);
-      createPost.mutate(
-        { caption, files: files.length > 0 ? files : undefined, isReel: contentType === "reel", audience },
-        {
-          onSuccess: () => {
-            setCaption("");
-            setMediaItems([]);
-            setUploadProgress(100);
-            navigate(contentType === "reel" ? "/reels" : "/");
-          },
-          onError: () => {
-            setIsUploading(false);
-            setUploadProgress(0);
-          },
-        }
-      );
+      const preview = original ? item.originalPreview : URL.createObjectURL(result.file);
+      if (!mounted.current || draftOwner !== ownerId) { if (preview !== item.originalPreview) URL.revokeObjectURL(preview); return; }
+      if (item.preview !== item.originalPreview) URL.revokeObjectURL(item.preview);
+      updateDraft(current => ({ ...current, media: current.media.map(media => media.id === item.id ? { ...media, file: result.file, preview, edits } : media) }), type);
     } catch {
-      setIsUploading(false);
-      setUploadProgress(0);
-    }
-  };
+      toast({ title: "Couldn't edit this photo", description: "Your previous version is still available.", variant: "destructive" });
+    } finally { setEditingPhoto(false); }
+  }
 
-  const canProceed = () => {
-    switch (step) {
-      case 1:
-        return true;
-      case 2:
-        return mediaItems.length > 0 || contentType === "post";
-      case 3:
-        return !editingPhoto;
-      case 4:
-        return true;
-      case 5:
-        return !editingPhoto && caption.length <= 5000 && (caption.trim().length > 0 || mediaItems.length > 0);
-      default:
-        return false;
-    }
+  const close = () => {
+    if (isBusy) return;
+    if (hasDraft(draft)) setShowExit(true);
+    else navigate("/");
   };
+  function clearDraft(type: ContentType) {
+    drafts[type].media.forEach(releaseMedia);
+    const cleared = emptyDraft();
+    sessionDrafts = { ...sessionDrafts, [type]: cleared };
+    setDrafts(current => ({ ...current, [type]: cleared }));
+  }
+  function submit() {
+    if (!canShare || submitting.current) return;
+    submitting.current = true;
+    const type = contentType;
+    createPost.mutate({ caption: draft.caption, files: draft.media.length ? draft.media.map(item => item.file) : undefined, isReel, audience: draft.audience }, {
+      onSuccess: () => {
+        if (draftOwner !== ownerId) return;
+        clearDraft(type);
+        if (mounted.current) navigate(type === "reel" ? "/reels" : "/");
+      },
+      onSettled: () => { submitting.current = false; },
+    });
+  }
 
-  const handleNext = () => {
-    if (step < 5) {
-      // Skip edit step if no media
-      if (step === 2 && mediaItems.length === 0) {
-        setStep(4);
-      } else {
-        setStep(step + 1);
-      }
-    } else {
-      handleSubmit();
-    }
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault(); setDragging(false);
+    addFiles(event.dataTransfer.files);
   };
-
-  const handleBack = () => {
-    if (step > 1) {
-      // Skip edit step if no media
-      if (step === 4 && mediaItems.length === 0) {
-        setStep(2);
-      } else {
-        setStep(step - 1);
-      }
-    } else {
-      navigate(-1);
-    }
-  };
-
-  const acceptedTypes = contentType === "reel" ? "video/*" : "image/*,video/*";
+  const displayName = profile?.display_name || profile?.username || user?.user_metadata?.display_name || "You";
+  const pickerLabel = isReel ? (active ? "Replace video" : "Add video") : "Add photos or videos";
+  const mediaFull = !isReel && draft.media.length >= MAX_FILES;
 
   return (
-    <MainLayout>
-      <div className="min-h-screen bg-background pb-24">
-        {/* Header */}
-        <div className="sticky top-0 z-40 bg-background/80 backdrop-blur-xl border-b border-border">
-          <div className="flex items-center justify-between h-14 px-4 max-w-screen-xl mx-auto">
-            <button
-              onClick={handleBack}
-              className="p-2 -ml-2 rounded-full hover:bg-muted transition-colors"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <h1 className="font-semibold text-lg">Create</h1>
-            <div className="w-9" />
+    <MainLayout showHeader={false} showBottomNav={false}>
+      <div className="prangon-create-page">
+        <header className="composer-topbar" data-liquid-floating="true">
+          <div className="composer-topbar-inner">
+            <button type="button" className="composer-icon-control" onClick={close} disabled={isBusy} aria-label="Close composer"><X size={23} /></button>
+            <h1>Create {isReel ? "reel" : "post"}</h1>
+            <Button type="button" disabled={!canShare} onClick={submit} className="composer-share">
+              {createPost.isPending ? <><Loader2 size={18} className="animate-spin" /> Sharing…</> : "Share"}
+            </Button>
           </div>
-        </div>
+        </header>
+        <div className="composer-content">
+          <div className="composer-type-switch" aria-label="Content type">
+            <button type="button" disabled={isBusy} aria-pressed={!isReel} onClick={() => setContentType("post")}><ImagePlus size={19} /> Post</button>
+            <button type="button" disabled={isBusy} aria-pressed={isReel} onClick={() => setContentType("reel")}><Film size={19} /> Reel</button>
+          </div>
 
-        {/* Progress */}
-        <div className="px-4 py-3 border-b border-border">
-          <div className="flex justify-between items-center mb-2 max-w-md mx-auto">
-            {STEPS.map((s) => (
-              <div
-                key={s.id}
-                className={cn(
-                  "w-10 h-10 rounded-full flex items-center justify-center text-xs font-medium transition-all",
-                  step === s.id
-                    ? "bg-primary text-primary-foreground"
-                    : step > s.id
-                    ? "bg-primary/20 text-primary"
-                    : "bg-muted text-muted-foreground"
-                )}
-              >
-                {step > s.id ? <Check className="h-4 w-4" /> : s.id}
+          <section className="composer-panel composer-text-panel" data-glass="solid" aria-label="Caption">
+            <div className="composer-author">
+              <Avatar className="h-11 w-11 shrink-0"><AvatarImage src={profile?.avatar_url || undefined} alt="" /><AvatarFallback>{displayName.charAt(0).toUpperCase()}</AvatarFallback></Avatar>
+              <div className="min-w-0"><strong className="block truncate text-sm">{displayName}</strong><span className="text-xs text-muted-foreground">{draft.audience === "close_friends" ? "Close Friends" : "Public audience"}</span></div>
+            </div>
+            <label htmlFor="composer-caption" className="sr-only">Caption</label>
+            <textarea id="composer-caption" name="caption" data-glass="off" maxLength={MAX_CAPTION} value={draft.caption} disabled={isBusy} onChange={event => updateDraft(current => ({ ...current, caption: event.target.value }))} placeholder={isReel ? "Add a caption for your reel…" : "What's on your mind?"} className="composer-caption" />
+            <span className="composer-character-count">{draft.caption.length.toLocaleString()} / {MAX_CAPTION.toLocaleString()}</span>
+          </section>
+
+          <section className="composer-panel composer-media-panel" data-glass="solid" aria-label="Media">
+            <div className="composer-section-heading"><h2>{isReel ? "Video" : "Photos and videos"}</h2><span>{draft.media.length} / {isReel ? 1 : MAX_FILES}</span></div>
+            <input ref={fileInputRef} type="file" className="sr-only" aria-label={pickerLabel} accept={isReel ? "video/*" : "image/*,video/*"} multiple={!isReel} disabled={isBusy || mediaFull} onChange={event => { if (event.target.files) addFiles(event.target.files); event.target.value = ""; }} />
+            {!active ? (
+              <div className={cn("composer-dropzone", dragging && "composer-drop-active")} onDragOver={event => { event.preventDefault(); if (!isBusy) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={handleDrop}>
+                <button type="button" disabled={isBusy} onClick={() => fileInputRef.current?.click()}>
+                  <span className="composer-picker-icon">{isReel ? <Video size={26} /> : <ImagePlus size={26} />}</span>
+                  <strong>{pickerLabel}</strong><small>{isReel ? "Choose one video" : "Up to 10 files · 50 MB each"}</small>
+                </button>
               </div>
-            ))}
-          </div>
-          <p className="text-sm text-center text-muted-foreground">
-            {STEPS[step - 1].description}
-          </p>
-        </div>
-
-        {/* Content */}
-        <div className="p-4 max-w-2xl mx-auto">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={step}
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.2 }}
-            >
-              {/* Step 1: Type Selection */}
-              {step === 1 && (
-                <div className="space-y-4">
-                  <button
-                    onClick={() => setContentType("post")}
-                    className={cn(
-                      "w-full p-6 rounded-2xl flex items-center gap-4 transition-all",
-                      contentType === "post"
-                        ? "bg-primary/10 border-2 border-primary"
-                        : "bg-muted hover:bg-muted/80"
-                    )}
-                  >
-                    <div className="p-3 rounded-xl bg-background">
-                      <FileImage className="h-8 w-8 text-primary" />
-                    </div>
-                    <div className="text-left">
-                      <h3 className="font-semibold text-lg">Post</h3>
-                      <p className="text-sm text-muted-foreground">
-                        Share photos, videos, or text with your audience
-                      </p>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => { setContentType("reel"); setMediaItems(prev => prev.filter(item => item.type === "video").slice(0, 1)); setActiveMediaId(null); }}
-                    className={cn(
-                      "w-full p-6 rounded-2xl flex items-center gap-4 transition-all",
-                      contentType === "reel"
-                        ? "bg-primary/10 border-2 border-primary"
-                        : "bg-muted hover:bg-muted/80"
-                    )}
-                  >
-                    <div className="p-3 rounded-xl bg-background">
-                      <Film className="h-8 w-8 text-primary" />
-                    </div>
-                    <div className="text-left">
-                      <h3 className="font-semibold text-lg">Reel</h3>
-                      <p className="text-sm text-muted-foreground">
-                        Create short-form video content
-                      </p>
-                    </div>
-                  </button>
+            ) : (
+              <div onDragOver={event => event.preventDefault()} onDrop={handleDrop}>
+                <div className="composer-active-preview"><MediaPreview item={active} /></div>
+                <div className="composer-media-toolbar">
+                  {active.type === "image" && <Button type="button" variant="outline" disabled={isBusy} onClick={() => setShowEditor(true)}><Pencil size={17} /> Edit photo</Button>}
+                  <Button type="button" variant="ghost" disabled={isBusy || mediaFull} onClick={() => fileInputRef.current?.click()}><Plus size={17} /> {isReel ? "Replace video" : "Add media"}</Button>
+                  <button type="button" className="composer-icon-control composer-remove" disabled={isBusy} aria-label="Remove selected media" onClick={removeActive}><Trash2 size={19} /></button>
                 </div>
-              )}
-
-              {/* Step 2: Media Selection */}
-              {step === 2 && (
-                <div className="space-y-4">
-                  {mediaItems.length > 0 ? (
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-3 gap-2">
-                        {mediaItems.map((item) => (
-                          <div
-                            key={item.id}
-                            className="relative aspect-square rounded-xl overflow-hidden bg-muted group"
-                          >
-                            {item.type === "video" ? (
-                              <video
-                                src={item.preview}
-                                className="w-full h-full object-cover"
-                                muted
-                              />
-                            ) : (
-                              <img
-                                src={item.preview}
-                                alt="Preview"
-                                className="w-full h-full object-cover"
-                              />
-                            )}
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="icon"
-                              className="absolute top-1 right-1 h-9 w-9 rounded-full bg-background/90"
-                              aria-label="Remove media"
-                              onClick={() => removeMedia(item.id)}
-                            >
-                              <X className="h-4 w-4" />
-                            </Button>
-                            <div className="absolute bottom-2 left-2 bg-background/80 backdrop-blur-sm rounded-full p-1.5">
-                              {item.type === "video" ? (
-                                <Video className="h-3 w-3" />
-                              ) : (
-                                <ImageIcon className="h-3 w-3" />
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                        {mediaItems.length < (contentType === "reel" ? 1 : MAX_FILES) && (
-                          <button
-                            onClick={() => fileInputRef.current?.click()}
-                            className="aspect-square rounded-xl border-2 border-dashed border-border hover:border-primary/50 flex flex-col items-center justify-center gap-1 transition-colors"
-                          >
-                            <Plus className="h-6 w-6 text-muted-foreground" />
-                            <span className="text-xs text-muted-foreground">Add</span>
-                          </button>
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground text-center">
-                        {mediaItems.length}/{contentType === "reel" ? 1 : MAX_FILES} files added
-                      </p>
-                    </div>
-                  ) : (
-                    <div
-                      onClick={() => fileInputRef.current?.click()}
-                      className="cursor-pointer border-2 border-dashed border-border rounded-2xl p-12 flex flex-col items-center gap-4 hover:border-primary/50 transition-colors"
-                    >
-                      <div className="p-4 rounded-full bg-muted">
-                        {contentType === "reel" ? (
-                          <Video className="h-10 w-10 text-muted-foreground" />
-                        ) : (
-                          <ImageIcon className="h-10 w-10 text-muted-foreground" />
-                        )}
-                      </div>
-                      <div className="text-center">
-                        <p className="font-medium">
-                          Tap to add {contentType === "reel" ? "video" : "photos or videos"}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {contentType === "reel" ? "One video" : `Up to ${MAX_FILES} files`}, 50MB each
-                        </p>
-                      </div>
-                      <Button variant="outline" className="rounded-full">
-                        Select from gallery
-                      </Button>
-                    </div>
-                  )}
-
-                  {contentType === "post" && mediaItems.length === 0 && (
-                    <p className="text-xs text-center text-muted-foreground">
-                      Or skip to create a text-only post
-                    </p>
-                  )}
-
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept={acceptedTypes}
-                    onChange={handleInputChange}
-                    className="hidden"
-                    multiple={contentType !== "reel"}
-                  />
-                </div>
-              )}
-
-              {/* Step 3: real, non-destructive photo editor; the displayed export is uploaded. */}
-              {step === 3 && activeMedia && (
-                <div className="space-y-4">
-                  <div className="overflow-hidden rounded-xl bg-muted flex items-center justify-center min-h-48 max-h-[55dvh]">
-                    {activeMedia.type === "video" ? (
-                      <video src={activeMedia.preview} className="block max-h-[55dvh] w-full object-contain" controls playsInline />
-                    ) : (
-                      <img src={activeMedia.preview} alt="Edit preview" className="block max-h-[55dvh] w-full object-contain" />
-                    )}
+                {draft.media.length > 1 && <>
+                  <div className="composer-thumbnails" aria-label="Media order">
+                    {draft.media.map((item, index) => <button key={item.id} type="button" disabled={isBusy} className="composer-thumbnail" aria-label={`Select media ${index + 1}`} aria-pressed={item.id === active.id} onClick={() => updateDraft(current => ({...current,activeId:item.id}))}>{item.type === "video" ? <video src={item.preview} muted preload="metadata" playsInline /> : <img src={item.preview} alt="" />}<span>{index + 1}</span></button>)}
+                    {!mediaFull && <button type="button" className="composer-thumbnail composer-thumbnail-add" disabled={isBusy} aria-label="Add more media" onClick={() => fileInputRef.current?.click()}><Plus size={23} /></button>}
                   </div>
-                  {activeMedia.type === "image" ? (
-                    <div className="space-y-4" aria-busy={editingPhoto}>
-                      <div>
-                        <p className="font-medium text-sm mb-2">Crop</p>
-                        <div className="grid grid-cols-4 gap-1">
-                          {([["original","Original"],["square","1:1"],["portrait","4:5"],["wide","16:9"]] as [CropRatio,string][]).map(([crop,label]) => (
-                            <Button key={crop} type="button" size="sm" variant={activeMedia.edits.crop === crop ? "default" : "outline"} disabled={editingPhoto} aria-pressed={activeMedia.edits.crop === crop} onClick={() => void applyPhotoEdits({ crop })}>{label}</Button>
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <p className="font-medium text-sm mb-2">Filters</p>
-                        <div className="flex flex-wrap gap-2">
-                          {(["original","warm","cool","mono","vivid"] as PhotoFilter[]).map(filter => <Button key={filter} type="button" size="sm" variant={activeMedia.edits.filter === filter ? "default" : "outline"} className="capitalize" aria-pressed={activeMedia.edits.filter === filter} disabled={editingPhoto} onClick={() => void applyPhotoEdits({ filter })}>{filter}</Button>)}
-                        </div>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button type="button" variant="outline" disabled={editingPhoto} onClick={() => void applyPhotoEdits({ rotation: (activeMedia.edits.rotation + 90) % 360 })}>Rotate 90°</Button>
-                        <Button type="button" variant="ghost" disabled={editingPhoto} onClick={() => void applyPhotoEdits({}, true)}>Reset photo</Button>
-                      </div>
-                      <p className="text-xs text-muted-foreground" role="status">{editingPhoto ? "Applying edits…" : "Edits are saved to the photo that will be uploaded."}</p>
-                    </div>
-                  ) : <p className="text-sm text-muted-foreground">Preview your video. Video is uploaded unchanged; photo filters and cropping are not supported for video.</p>}
-                  {mediaItems.length > 1 && (
-                    <div className="flex gap-2 overflow-x-auto pb-2" aria-label="Select media to edit">
-                      {mediaItems.map((item, index) => (
-                        <button type="button" key={item.id} disabled={editingPhoto} aria-label={`Edit media ${index+1}`} aria-pressed={activeMedia.id === item.id} onClick={() => setActiveMediaId(item.id)} className={cn("shrink-0 w-16 h-16 rounded-lg overflow-hidden", activeMedia.id === item.id ? "ring-2 ring-primary" : "opacity-60")}>
-                          {item.type === "video" ? <video src={item.preview} className="w-full h-full object-cover" muted /> : <img src={item.preview} alt="" className="w-full h-full object-cover" />}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Step 4: Caption */}
-              {step === 4 && (
-                <div className="space-y-4">
-                  <Textarea
-                    placeholder={contentType === "reel" ? "Describe your reel..." : "What's on your mind?"}
-                    value={caption}
-                    onChange={(e) => setCaption(e.target.value)}
-                    className="min-h-40 resize-none rounded-xl border-border/50 focus:border-primary bg-muted/30"
-                  />
-                  <p className={cn(
-                    "text-xs text-right",
-                    caption.length > 4500 ? "text-amber-500" : "text-muted-foreground",
-                    caption.length > 5000 && "text-destructive"
-                  )}>
-                    {caption.length}/5,000
-                  </p>
-
-                </div>
-              )}
-
-              {/* Step 5: review the actual uploaded content; don't promise an unsupported audience restriction. */}
-              {step === 5 && (
-                <div className="space-y-4">
-                  <fieldset className="space-y-2"><legend className="text-sm font-semibold mb-2">Who can see this?</legend>
-                    <label className="rounded-xl border p-3 flex gap-3 items-center cursor-pointer">
-                      <Globe className="h-5 w-5 shrink-0" /><span className="min-w-0 flex-1"><strong className="text-sm">Public</strong><span className="block text-xs text-muted-foreground">Visible to your public audience.</span></span>
-                      <input type="radio" name="audience" value="public" checked={audience === "public"} onChange={() => setAudience("public")} className="accent-primary h-4 w-4" />
-                    </label>
-                    <label className="rounded-xl border p-3 flex gap-3 items-center cursor-pointer">
-                      <Star className="h-5 w-5 shrink-0 text-emerald-600" fill="currentColor" /><span className="min-w-0 flex-1"><strong className="text-sm">Close Friends</strong><span className="block text-xs text-muted-foreground">Only people in your list. {closeFriends.data?.length ?? 0} selected.</span></span>
-                      <input type="radio" name="audience" value="close_friends" checked={audience === "close_friends"} onChange={() => setAudience("close_friends")} disabled={closeFriends.isError || closeFriends.isLoading} className="accent-emerald-600 h-4 w-4" />
-                    </label>
-                    <button type="button" onClick={() => setShowCloseFriends(true)} className="inline-flex text-sm font-medium text-emerald-600 dark:text-emerald-400 py-2">Manage Close Friends</button>
-                  </fieldset>
-                  {/* Preview */}
-                  {mediaItems.length > 0 && (
-                    <div className="mt-6 p-4 rounded-xl bg-muted/30 border border-border/50">
-                      <p className="text-xs text-muted-foreground mb-2">Preview</p>
-                      <div className="flex items-start gap-3">
-                        <div className="w-16 h-16 rounded-lg overflow-hidden bg-muted shrink-0">
-                          {mediaItems[0].type === "video" ? (
-                            <video src={mediaItems[0].preview} className="w-full h-full object-cover" muted />
-                          ) : (
-                            <img src={mediaItems[0].preview} alt="" className="w-full h-full object-cover" />
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm line-clamp-2">{caption || "No caption"}</p>
-
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </motion.div>
-          </AnimatePresence>
-
-          {/* Upload Progress */}
-          <AnimatePresence>
-            {isUploading && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="mt-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Uploading...</span>
-                    <span className="font-medium">{uploadProgress}%</span>
-                  </div>
-                  <Progress value={uploadProgress} className="h-2" />
-                </div>
-              </motion.div>
+                  <div className="composer-order-tools"><span>Media {activeIndex + 1} of {draft.media.length}</span><button type="button" className="composer-order-button" disabled={isBusy || activeIndex === 0} onClick={() => moveActive(-1)} aria-label="Move selected media earlier"><ArrowLeft size={16} /> Earlier</button><button type="button" className="composer-order-button" disabled={isBusy || activeIndex === draft.media.length - 1} onClick={() => moveActive(1)} aria-label="Move selected media later">Later <ArrowRight size={16} /></button></div>
+                </>}
+              </div>
             )}
-          </AnimatePresence>
+          </section>
+
+          <fieldset className="composer-panel composer-audience" data-glass="solid">
+            <legend className="sr-only">Who can see this?</legend>
+            <div className="composer-section-heading"><h2>Who can see this?</h2></div>
+            <label className="composer-audience-row">
+              <span className="composer-audience-icon"><Globe size={21} /></span><span className="flex-1 min-w-0"><strong>Public</strong><small>Visible to your public audience.</small></span>
+              <input name="audience" type="radio" value="public" checked={draft.audience === "public"} disabled={isBusy} onChange={() => updateDraft(current => ({...current,audience:"public"}))} />
+            </label>
+            <label className="composer-audience-row">
+              <span className="composer-audience-icon composer-close-friends"><Star size={20} fill="currentColor" /></span><span className="flex-1 min-w-0"><strong>Close Friends</strong><small>Only people in your list.{closeFriends.data ? ` ${closeFriends.data.length} selected.` : ""}</small></span>
+              <input name="audience" type="radio" value="close_friends" checked={draft.audience === "close_friends"} disabled={isBusy || closeFriends.isError || closeFriends.isLoading} onChange={() => updateDraft(current => ({...current,audience:"close_friends"}))} />
+            </label>
+            {closeFriends.isError ? <button type="button" className="composer-manage" onClick={() => closeFriends.refetch()}>Couldn't load Close Friends. Try again.</button> : <button type="button" className="composer-manage" disabled={isBusy} onClick={() => setShowCloseFriends(true)}>Manage Close Friends <ArrowRight size={16} /></button>}
+          </fieldset>
+          {createPost.isPending && <p className="composer-submit-status" role="status"><Loader2 size={17} className="animate-spin" /> Sharing your {isReel ? "reel" : "post"}… Keep Prangon open.</p>}
+          {!createPost.isPending && isReel && !active && <p className="composer-form-hint">Add a video to share a reel.</p>}
         </div>
 
-        {/* Bottom Actions */}
-        <div className="fixed bottom-20 left-0 right-0 p-4 bg-background border-t border-border">
-          <div className="flex gap-3 max-w-2xl mx-auto">
-            <Button
-              variant="outline"
-              className="flex-1 rounded-xl h-12"
-              onClick={handleBack}
-              disabled={isUploading || editingPhoto}
-            >
-              {step === 1 ? "Cancel" : (
-                <>
-                  <ArrowLeft className="h-4 w-4 mr-1" />
-                  Back
-                </>
-              )}
-            </Button>
-            <Button
-              className="flex-1 rounded-xl h-12"
-              disabled={!canProceed() || createPost.isPending || isUploading || editingPhoto}
-              onClick={handleNext}
-            >
-              {createPost.isPending || isUploading ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                  Posting...
-                </>
-              ) : step === 5 ? (
-                "Share"
-              ) : (
-                <>
-                  Next
-                  <ArrowRight className="h-4 w-4 ml-1" />
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
+        <PhotoEditor item={active} open={showEditor} busy={editingPhoto} onOpenChange={setShowEditor} onEdit={applyPhotoEdit} />
+        <Dialog open={showCloseFriends} onOpenChange={setShowCloseFriends}><DialogContent className="max-w-lg max-h-[86dvh] overflow-y-auto"><DialogHeader><DialogTitle>Manage Close Friends</DialogTitle></DialogHeader><CloseFriendsList /></DialogContent></Dialog>
+        <Dialog open={showExit} onOpenChange={setShowExit}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Leave this draft?</DialogTitle></DialogHeader><p className="text-sm text-muted-foreground">Keep it for this session or discard the current {isReel ? "reel" : "post"} draft.</p><div className="grid gap-2"><Button onClick={() => { sessionDrafts = drafts; sessionType = contentType; navigate("/"); }}>Keep draft</Button><Button variant="outline" onClick={() => { clearDraft(contentType); navigate("/"); }}>Discard this draft</Button><Button variant="ghost" onClick={() => setShowExit(false)}>Keep editing</Button></div></DialogContent></Dialog>
       </div>
-      <Dialog open={showCloseFriends} onOpenChange={setShowCloseFriends}>
-        <DialogContent className="max-w-lg max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>Manage Close Friends</DialogTitle></DialogHeader><CloseFriendsList /></DialogContent>
-      </Dialog>
     </MainLayout>
   );
 };
 
+const Create = () => {
+  const { user } = useAuth();
+  return <CreateComposer key={user?.id || "signed-out"} />;
+};
 export default Create;

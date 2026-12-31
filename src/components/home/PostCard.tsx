@@ -28,6 +28,8 @@ import { useRecordPostView } from "@/hooks/usePostViews";
 import { ReactionTrayButton } from "./ReactionTrayButton";
 import { getReactionMeta } from "@/hooks/usePostReactions";
 import { MessageCircle, Share2, Bookmark, Star } from "lucide-react";
+import { resolveProfileTheme, themeVars } from "@/lib/profileThemes";
+import "@/components/profile/ProfileThemes.css";
 
 interface PostCardProps {
   id: string;
@@ -90,11 +92,9 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
   const isLiked = !!reactionData?.myReaction;
   const myReaction = (reactionData?.myReaction as any) || null;
 
-  // Verified theme logic - only verified + theme != default
-  const theme = (author.profileTheme as any) || 'default';
-  const isGold = author.isVerified && theme === 'yellow';
-  const isPlatinum = author.isVerified && theme === 'mono';
-  const isNitro = author.isVerified && theme === 'nitro';
+  // Profile appearance is cosmetic, not a role or verification badge.
+  const appearance=resolveProfileTheme(author.profileTheme,!!author.isVerified);
+  const theme=appearance.id;
 
   const handleReact = (key: any) => {
     if (key && !myReaction) {
@@ -146,17 +146,7 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
 
   return (
     <>
-      <article className={cn(
-        "prangon-post group relative w-full min-w-0 max-w-full rounded-[26px] border bg-card transition-shadow duration-200 animate-fade-in overflow-hidden",
-        // Default
-        !isGold && !isPlatinum && !isNitro && "border-border/60 hover:border-border/80",
-        // Gold - subtle premium NO GLOW
-        isGold && "border-amber-200/60 dark:border-amber-800/30 bg-card hover:border-amber-300/50",
-        // Platinum - cool chrome NO GLOW
-        isPlatinum && "border-zinc-300/50 dark:border-zinc-700/50 bg-card hover:border-zinc-400/50",
-        // Nitro - mono + animated white ring vibe, simple no heavy glow
-        isNitro && "border-zinc-800/50 dark:border-white/15 bg-card dark:bg-zinc-900/50 hover:border-zinc-700 dark:hover:border-white/20 shadow-[0_0_0_1px_rgba(255,255,255,0.05),0_4px_20px_rgba(0,0,0,0.08)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_8px_24px_rgba(0,0,0,0.4)]"
-      )}>
+      <article className="prangon-post group relative w-full min-w-0 max-w-full rounded-[26px] border bg-card border-border/60 hover:border-border/80 transition-shadow duration-200 animate-fade-in overflow-hidden" data-profile-theme={theme} style={themeVars(appearance)}>
         {/* Theme accent line removed to keep it clean - only avatar + name shows theme */}
 
         {/* Header */}
@@ -164,11 +154,8 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
           <div className="flex items-center gap-3 cursor-pointer group/avatar min-w-0 flex-1 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" role="button" tabIndex={0} aria-label={`View ${author.name}’s profile`} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); handleProfileClick(); } }} onClick={handleProfileClick}>
             <div className="relative">
               <Avatar className={cn(
-                "h-12 w-12 shrink-0 ring-1 transition-all duration-200 group-hover/avatar:scale-[1.03]",
-                !isGold && !isPlatinum && !isNitro && "ring-border/50 group-hover/avatar:ring-border",
-                isGold && "ring-2 ring-amber-400",
-                isPlatinum && "ring-2 ring-zinc-300 dark:ring-zinc-600 shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_black] dark:shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_white]",
-                isNitro && "ring-2 ring-white dark:ring-white shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_black] dark:shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_white] nitro-avatar-ring !p-[2px]"
+                "h-12 w-12 shrink-0 profile-cosmetic-ring ring-1 ring-border/50 transition-all duration-200 group-hover/avatar:scale-[1.03]",
+                theme==="nitro"&&"nitro-avatar-ring !p-[2px]"
               )}>
                 <AvatarImage src={author.avatar || undefined} alt={author.name} className="object-cover" />
                 <AvatarFallback className="bg-muted text-muted-foreground"><span className="text-sm font-semibold">{author.name.charAt(0).toUpperCase() || "?"}</span></AvatarFallback>
@@ -178,12 +165,8 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
             <div className="min-w-0 flex flex-col gap-0.5">
               <div className="flex min-w-0 max-w-full items-center gap-1.5 flex-wrap">
                 <span className={cn(
-                  "font-semibold text-[15px] leading-tight min-w-0 max-w-full truncate group-hover/avatar:text-primary transition-colors tracking-tight",
-                  authorEffects.hasRainbowName ? "bg-gradient-to-r from-red-500 via-yellow-500 via-green-500 via-blue-500 to-purple-500 bg-clip-text text-transparent" : "",
-                  !isGold && !isPlatinum && !isNitro && !authorEffects.hasRainbowName && "text-foreground",
-                  isGold && "bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-400 bg-clip-text text-transparent",
-                  isPlatinum && "bg-gradient-to-r from-zinc-700 via-zinc-500 to-zinc-300 dark:from-zinc-200 dark:via-white dark:to-zinc-400 bg-clip-text text-transparent",
-                  isNitro && "text-zinc-900 dark:text-white"
+                  "font-semibold text-[15px] leading-tight min-w-0 max-w-full truncate transition-colors tracking-tight",
+                  authorEffects.hasRainbowName ? "bg-gradient-to-r from-red-500 via-yellow-500 via-green-500 via-blue-500 to-purple-500 bg-clip-text text-transparent" : "profile-cosmetic-name"
                 )}>{author.name}</span>
                 {author.isVerified && <VerifiedBadge size="sm" theme={theme} />}
                 {authorEffects.hasCustomBadge && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-gradient-to-r from-violet-500 to-purple-600 text-[8px] text-white font-bold shadow-sm">★</span>}

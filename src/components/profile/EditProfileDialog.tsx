@@ -11,29 +11,22 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
-import { UserCircle, Camera, Image as ImageIcon, Loader2, Trash2, Lock, Unlock } from "lucide-react";
+import { UserCircle, Camera, Image as ImageIcon, Loader2, Trash2, Lock, RotateCcw, Check } from "lucide-react";
 import { countries, getCountryFlag } from "@/lib/countries";
 import { ImageCropDialog } from "@/components/circles/ImageCropDialog";
 import { validateFileUpload } from "@/lib/validation";
 import { uploadToCloudinary, isCloudinaryConfigured } from "@/lib/cloudinary";
 import { SocialLinksEditor } from "./SocialLinksEditor";
 import { SocialLinksMap } from "./SocialLinks";
+import { PROFILE_THEMES, getProfileTheme, resolveProfileTheme, themeVars, type ProfileThemeId } from "@/lib/profileThemes";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import "./ProfileThemes.css";
 
 interface EditProfileDialogProps {
   profile: any;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
-
-const NITRO_PIN_ENC = "c2hvaGFpbDA5";
-const NITRO_TRIAL_PIN = "nitro24";
-const NITRO_TRIAL_PIN_ENC = "bml0cm8yNA==";
-const getNitroPin = () => {
-  try { return atob(NITRO_PIN_ENC); } catch { return ""; }
-};
-const getTrialPin = () => {
-  try { return atob(NITRO_TRIAL_PIN_ENC); } catch { return NITRO_TRIAL_PIN; }
-};
 
 export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDialogProps) => {
   const { user } = useAuth();
@@ -42,111 +35,18 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
   const [username, setUsername] = useState(profile?.username || "");
   const [bio, setBio] = useState(profile?.bio || "");
   const [country, setCountry] = useState(profile?.country || "");
-  const [profileTheme, setProfileTheme] = useState<'default' | 'yellow' | 'mono' | 'nitro'>((profile as any)?.profile_theme || 'default');
-  const isVerified = !!profile?.is_verified;
+  const isVerified=!!profile?.is_verified;
+  const [profileTheme,setProfileTheme]=useState<ProfileThemeId>(resolveProfileTheme(profile?.profile_theme,isVerified).id);
 
-  const [isNitroUnlocked, setIsNitroUnlocked] = useState(false);
-  const [isPermanentUnlocked, setIsPermanentUnlocked] = useState(false);
-  const [nitroTrial, setNitroTrial] = useState<any>(null);
-  const [trialCountdown, setTrialCountdown] = useState<string>("");
-  const [showNitroPinDialog, setShowNitroPinDialog] = useState(false);
-  const [nitroPinInput, setNitroPinInput] = useState("");
-  const [checkingTrial, setCheckingTrial] = useState(false);
-
-  React.useEffect(() => {
-    if (!profile) return;
-    if (profile.display_name) setDisplayName(profile.display_name);
-    if (profile.username) setUsername(profile.username);
-    if (profile.bio !== undefined) setBio(profile.bio || "");
-    if (profile.country) setCountry(profile.country);
-    if ((profile as any)?.profile_theme) setProfileTheme((profile as any).profile_theme);
-    if (profile.social_links && typeof profile.social_links === 'object') {
-      setSocialLinks(profile.social_links as any);
-    }
-    if ((profile as any)?.profile_theme === 'nitro') setIsNitroUnlocked(true);
-  }, [profile?.id, profile?.display_name, profile?.username, profile?.bio, profile?.country, (profile as any)?.profile_theme, profile?.social_links]);
-
-  // Keep existing localStorage for backward compat + fetch global DB state
-  React.useEffect(() => {
-    if (!user?.id) return;
-    const unlocked = localStorage.getItem(`nitro_unlocked_${user.id}`) === 'true';
-    if (unlocked) {
-      setIsNitroUnlocked(true);
-      setIsPermanentUnlocked(true);
-    }
-    // Fetch global permanent + trial + trigger global expiry cleanup
-    const fetchNitroStatus = async () => {
-      try {
-        setCheckingTrial(true);
-        // Try global cleanup (security definer, will revert all expired)
-        try { await (supabase as any).rpc('revert_expired_nitro_trials'); } catch {}
-        const [{ data: perm }, { data: trial }] = await Promise.all([
-          supabase.from("nitro_permanent_unlocks").select("*").eq("user_id", user.id).maybeSingle(),
-          supabase.from("nitro_trials").select("*").eq("user_id", user.id).maybeSingle()
-        ]);
-        if (perm) {
-          setIsPermanentUnlocked(true);
-          setIsNitroUnlocked(true);
-        }
-        if (trial) {
-          setNitroTrial(trial);
-          // HARDCODED 24h check - cannot bypass
-          const startedAt = new Date(trial.started_at).getTime();
-          const nowMs = Date.now();
-          const hardExpired = nowMs - startedAt >= 24 * 60 * 60 * 1000;
-          const isExpired = hardExpired || new Date(trial.expires_at) < new Date() || trial.is_expired;
-          if (!isExpired && !perm) {
-            setIsNitroUnlocked(true);
-          } else if (isExpired && !perm) {
-            // Restore to old setup (current setup before trial) + delete GIF
-            const prevTheme = trial.previous_theme || 'default';
-            const prevCover = trial.previous_cover_url;
-            const isGif = profile?.cover_photo_url?.toLowerCase().includes('.gif');
-            const updateData: any = { profile_theme: prevTheme };
-            if (isGif) {
-              // Restore old banner if it wasn't GIF, else NULL - back to old setup
-              if (prevCover && !prevCover.toLowerCase().includes('.gif')) {
-                updateData.cover_photo_url = prevCover;
-              } else {
-                updateData.cover_photo_url = null;
-              }
-            }
-            await supabase.from("profiles").update(updateData).eq("id", user.id);
-            await supabase.from("nitro_trials").update({ is_expired: true }).eq("user_id", user.id);
-            setProfileTheme(prevTheme as any);
-            setIsNitroUnlocked(false);
-            queryClient.invalidateQueries({ queryKey: ["profile"] });
-            queryClient.invalidateQueries({ queryKey: ["current-profile"] });
-            toast({ title: "Trial expired", description: `Back to old setup: ${prevTheme} theme, GIF banner deleted` });
-          }
-        }
-      } catch {}
-      setCheckingTrial(false);
-    };
-    fetchNitroStatus();
-  }, [user?.id, profile?.id]);
-
-  // Countdown for trial
-  React.useEffect(() => {
-    if (!nitroTrial || isPermanentUnlocked) return;
-    const isExpired = new Date(nitroTrial.expires_at) < new Date() || nitroTrial.is_expired;
-    if (isExpired) return;
-    const updateCountdown = () => {
-      const now = new Date().getTime();
-      const exp = new Date(nitroTrial.expires_at).getTime();
-      const diff = exp - now;
-      if (diff <= 0) {
-        setTrialCountdown("Expired");
-        return;
-      }
-      const h = Math.floor(diff / (1000 * 60 * 60));
-      const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      setTrialCountdown(`${h}h ${m}m left`);
-    };
-    updateCountdown();
-    const iv = setInterval(updateCountdown, 60000);
-    return () => clearInterval(iv);
-  }, [nitroTrial, isPermanentUnlocked]);
+  React.useEffect(()=>{
+    if(!open||!profile)return;
+    setDisplayName(profile.display_name||"");
+    setUsername(profile.username||"");
+    setBio(profile.bio||"");
+    setCountry(profile.country||"");
+    setProfileTheme(resolveProfileTheme(profile.profile_theme,!!profile.is_verified).id);
+    setSocialLinks(profile.social_links&&typeof profile.social_links==="object"?profile.social_links:{});
+  },[open,profile?.id,profile?.display_name,profile?.username,profile?.bio,profile?.country,profile?.profile_theme,profile?.is_verified,profile?.social_links]);
 
   const [socialLinks, setSocialLinks] = useState<SocialLinksMap>(
     (profile?.social_links && typeof profile.social_links === "object") ? profile.social_links : {}
@@ -164,103 +64,27 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
   const [bannerUploading, setBannerUploading] = useState(false);
   const [removeBanner, setRemoveBanner] = useState(false);
 
+  React.useEffect(()=>{
+    if(!open)return;
+    setAvatarPreview(null);setBannerPreview(null);setAvatarBlob(null);setBannerBlob(null);setRemoveBanner(false);
+  },[open,profile?.id]);
+
   // 2-in-1: single banner, GIF only visible on Nitro
   const currentAvatarUrl = avatarPreview || profile?.avatar_url;
   const currentBannerUrl = removeBanner ? null : (bannerPreview || profile?.cover_photo_url);
   const isGifBanner = currentBannerUrl?.toLowerCase().includes('.gif');
   const isGifHiddenOnTheme = isGifBanner && profileTheme !== 'nitro';
 
-  const handleThemeSelect = (themeId: 'default' | 'yellow' | 'mono' | 'nitro') => {
-    if (themeId === 'nitro') {
-      if (!isVerified) {
-        toast({ title: "Verified only", description: "Nitro is only for verified profiles", variant: "destructive" });
-        return;
-      }
-      if (!isNitroUnlocked) {
-        setShowNitroPinDialog(true);
-        return;
-      }
-    }
-    setProfileTheme(themeId);
-  };
-
-  const handleNitroPinSubmit = async () => {
-    const pin = nitroPinInput.trim();
-    const masterPin = getNitroPin();
-    const trialPin = getTrialPin();
-    const trialPinPlain = NITRO_TRIAL_PIN;
-
-    // Master PIN - permanent global - works even after trial used
-    if (pin === masterPin) {
-      setIsNitroUnlocked(true);
-      setIsPermanentUnlocked(true);
-      if (user?.id) {
-        localStorage.setItem(`nitro_unlocked_${user.id}`, 'true');
-        // Global permanent record - keep current system untouched but add global
-        try {
-          await supabase.from("nitro_permanent_unlocks").upsert({ user_id: user.id, unlocked_via: 'pin' }, { onConflict: 'user_id' });
-          // If they had trial before, mark it expired so it doesn't interfere - trial stays in DB for once-in-lifetime check but permanent wins
-          await supabase.from("nitro_trials").update({ is_expired: true }).eq("user_id", user.id);
-        } catch {}
-      }
-      setProfileTheme('nitro');
-      setShowNitroPinDialog(false);
-      setNitroPinInput("");
-      toast({ title: "Unlocked! ⚡ Permanent", description: "Permanent access - even if you used trial before, you now have full Nitro" });
-      return;
-    }
-
-    // Trial PIN - 24h one-time per verified user, global
-    if (pin.toLowerCase() === trialPin.toLowerCase() || pin.toLowerCase() === trialPinPlain.toLowerCase()) {
-      if (!isVerified) {
-        toast({ title: "Verified only", description: "Nitro trial is only for verified profiles", variant: "destructive" });
-        return;
-      }
-      if (isPermanentUnlocked) {
-        toast({ title: "You already have permanent Nitro", description: "No need for trial" });
-        setShowNitroPinDialog(false);
-        setNitroPinInput("");
-        return;
-      }
-      // Check if already used trial (once in lifetime)
-      try {
-        const { data: existingTrial } = await supabase.from("nitro_trials").select("*").eq("user_id", user?.id).maybeSingle();
-        if (existingTrial) {
-          toast({ title: "Trial already used", description: "You can try nitro24 only once in a lifetime", variant: "destructive" });
-          setShowNitroPinDialog(false);
-          setNitroPinInput("");
-          return;
-        }
-        // Create trial - global visible
-        const now = new Date();
-        const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-        const prevTheme = profileTheme !== 'nitro' ? profileTheme : (profile as any)?.profile_theme || 'default';
-        const { error } = await supabase.from("nitro_trials").insert({
-          user_id: user?.id,
-          code: 'nitro24',
-          started_at: now.toISOString(),
-          expires_at: expires.toISOString(),
-          previous_theme: prevTheme,
-          previous_cover_url: profile?.cover_photo_url || null,
-        });
-        if (error) throw error;
-        setNitroTrial({ user_id: user?.id, started_at: now.toISOString(), expires_at: expires.toISOString(), previous_theme: prevTheme, is_expired: false });
-        setIsNitroUnlocked(true);
-        setProfileTheme('nitro');
-        setShowNitroPinDialog(false);
-        setNitroPinInput("");
-        toast({ title: "Trial unlocked! ⚡ 24h", description: "Nitro visible to everyone for 24 hours. GIF banner will be removed after expiry." });
-      } catch (e: any) {
-        toast({ title: "Trial failed", description: e.message, variant: "destructive" });
-      }
-      return;
-    }
-
-    toast({ title: "Incorrect PIN", variant: "destructive" });
+  const appearance=getProfileTheme(profileTheme);
+  const handleThemeSelect=(themeId:ProfileThemeId)=>{
+    const option=getProfileTheme(themeId);
+    if(option.verifiedOnly&&!isVerified)return;
+    setProfileTheme(option.id);
   };
 
   const updateProfileMutation = useMutation({
     mutationFn: async () => {
+      if(!user?.id||user.id!==profile?.id)throw new Error("You can only update your own profile");
       let avatar_url = profile?.avatar_url;
       let cover_photo_url = profile?.cover_photo_url;
 
@@ -307,17 +131,20 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
         cover_photo_url,
         social_links: socialLinks as any,
       };
-      if (isVerified) updateData.profile_theme = profileTheme;
-      const { error } = await supabase.from("profiles").update(updateData).eq("id", user?.id);
-      if (error) throw error;
+      updateData.profile_theme = resolveProfileTheme(profileTheme,isVerified).id;
+      const { data,error } = await supabase.from("profiles").update(updateData).eq("id", user.id).select("id,profile_theme").single();
+      if(error)throw error;
+      if(data?.profile_theme!==updateData.profile_theme)throw new Error("The selected theme could not be saved.");
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["profile"] });
       queryClient.invalidateQueries({ queryKey: ["current-profile"] });
+      for(const key of ["posts","personalized-feed","user-posts","pinned-posts","saved-posts"])queryClient.invalidateQueries({queryKey:[key]});
       toast({ title: "Profile updated!" });
       onOpenChange(false);
     },
     onError: (error: any) => {
+      setAvatarUploading(false);setBannerUploading(false);
       toast({ title: "Update failed", description: error.message, variant: "destructive" });
     },
   });
@@ -379,6 +206,7 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
         <DialogContent className="max-w-lg max-h-[90vh] p-0 gap-0 rounded-[24px]">
           <DialogHeader className="p-6 pb-3">
             <DialogTitle>Edit Profile</DialogTitle>
+            <DialogDescription>Update your details and choose a profile theme.</DialogDescription>
           </DialogHeader>
           <ScrollArea className="max-h-[70vh] px-6">
             <div className="space-y-6 pb-6">
@@ -425,84 +253,51 @@ export const EditProfileDialog = ({ profile, open, onOpenChange }: EditProfileDi
                 <div><Label>Country</Label>
                   <Select value={country} onValueChange={setCountry}><SelectTrigger><SelectValue placeholder="Select country" /></SelectTrigger><SelectContent>{countries.map((c) => (<SelectItem key={c.code} value={c.name}><span className="flex items-center gap-2">{getCountryFlag(c.code)} {c.name}</span></SelectItem>))}</SelectContent></Select>
                 </div>
-                {isVerified && (
-                  <div className="rounded-[18px] border border-zinc-200 dark:border-zinc-800 bg-gradient-to-br from-zinc-50 via-white to-zinc-50 dark:from-zinc-900 dark:via-black dark:to-zinc-900 p-4 space-y-4">
-                    <div className="flex items-center gap-2">
-                      <div className="h-7 w-7 rounded-full bg-black text-white flex items-center justify-center shadow-sm text-xs">⚡</div>
-                      <div><div className="text-sm font-semibold">Verified Themes</div><div className="text-[11px] text-muted-foreground">Themes only for verified users</div></div>
+                <section className="rounded-2xl border border-border p-3.5 space-y-3" aria-label="Profile themes">
+                  <div className="flex items-start justify-between gap-2">
+                    <div><h3 className="font-semibold text-sm">Profile themes</h3><p className="text-xs text-muted-foreground mt-0.5">Preview a look, then save to apply it everywhere.</p></div>
+                    <Button type="button" variant="ghost" size="sm" onClick={()=>setProfileTheme("default")} disabled={profileTheme==="default"} className="shrink-0 h-9 px-2 text-xs gap-1"><RotateCcw className="h-3.5 w-3.5"/>Reset to default</Button>
+                  </div>
+
+                  <div data-profile-theme={profileTheme} style={themeVars(appearance)} className="rounded-xl overflow-hidden border profile-cosmetic-banner bg-card">
+                    <div className="h-[78px] relative profile-cosmetic-cover">
+                      {currentBannerUrl&&!isGifHiddenOnTheme&&<img src={currentBannerUrl} alt="" className="absolute inset-0 w-full h-full object-cover"/>}
+                      <span className="absolute top-2 right-2 bg-background/80 px-2 py-1 text-[10px] font-semibold rounded-full text-foreground">Live preview</span>
                     </div>
-                    <div className="rounded-[14px] bg-background/80 border border-border/50 p-3">
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-xs font-medium">Live Preview</span>
-                        {profileTheme !== 'default' && <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary text-primary-foreground">{profileTheme}</span>}
+                    <div className="px-3 pb-3 flex items-end gap-3 relative -mt-5">
+                      <div className={`profile-cosmetic-ring rounded-full bg-background p-0.5 shrink-0 ${profileTheme==="nitro"?"nitro-avatar-ring":""}`}>
+                        <Avatar className="h-11 w-11"><AvatarImage src={currentAvatarUrl||""} alt=""/><AvatarFallback className="bg-muted"><UserCircle className="h-7 w-7"/></AvatarFallback></Avatar>
                       </div>
-                      <div className={"rounded-xl overflow-hidden border transition-all " + (profileTheme === 'yellow' ? "border-amber-300 bg-gradient-to-br from-amber-50 to-yellow-50" : profileTheme === 'mono' ? "border-zinc-400 bg-zinc-100" : profileTheme === 'nitro' ? "border-zinc-800 bg-black" : "border-border bg-muted/30")}>
-                        <div className={"h-[68px] w-full relative " + (profileTheme === 'yellow' ? "bg-gradient-to-br from-amber-100 to-yellow-50" : profileTheme === 'mono' ? "bg-zinc-200" : profileTheme === 'nitro' ? "bg-black" : "bg-muted")}>
-                          <div className="absolute -bottom-6 left-4 flex items-end gap-3">
-                            <div className={"rounded-full bg-background p-0.5 shadow-md " + (profileTheme === 'yellow' ? "ring-2 ring-amber-400" : profileTheme === 'mono' ? "ring-2 ring-white shadow-[0_0_0_3px_black]" : profileTheme === 'nitro' ? "nitro-avatar-ring !p-[2px]" : "ring-2 ring-background")}>
-                              <div className="h-12 w-12 rounded-full bg-muted" />
-                            </div>
-                            <div className={"text-[14px] font-bold " + (profileTheme === 'yellow' ? "text-amber-600" : profileTheme === 'nitro' ? "text-white" : "text-foreground")}>{displayName || "Your Name"}</div>
-                          </div>
-                        </div>
-                        <div className="pt-8 pb-3 px-4">
-                          {profileTheme === 'nitro' && <div className="text-[10px] text-white/60">GIF cover • Animated white ring • B&W badge</div>}
-                        </div>
+                      <div className="min-w-0 flex-1 pt-6">
+                        <div className="flex items-center gap-1 min-w-0"><span className="profile-cosmetic-name font-semibold text-sm truncate">{displayName||"Your name"}</span>{isVerified&&<VerifiedBadge size="sm" theme={profileTheme}/>}</div>
+                        <span className="text-xs text-muted-foreground">{appearance.label}</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 mt-3">
-                        {[
-                          { id: 'default', label: 'Default', sub: 'Normal', locked: false },
-                          { id: 'yellow', label: 'Gold', sub: 'Premium', locked: false },
-                          { id: 'mono', label: 'Platinum', sub: 'Mono', locked: false },
-                          { id: 'nitro', label: 'Nitro', sub: isPermanentUnlocked ? 'Unlocked' : nitroTrial && !nitroTrial.is_expired && new Date(nitroTrial.expires_at) > new Date() ? trialCountdown || 'Trial active' : isNitroUnlocked ? 'Unlocked' : 'Locked', locked: !isNitroUnlocked },
-                        ].map((t) => (
-                          <button key={t.id} type="button" onClick={() => handleThemeSelect(t.id as any)} className={"relative rounded-xl border p-3 text-left transition-all " + (profileTheme === t.id ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border hover:border-primary/50")}>
-                            <div className="flex items-center gap-1.5">
-                              <div className="text-xs font-medium">{t.label}</div>
-                              {t.id === 'nitro' && (isNitroUnlocked ? <Unlock className="h-3 w-3 text-green-600" /> : <Lock className="h-3 w-3 text-zinc-500" />)}
-                            </div>
-                            <div className="text-[10px] text-muted-foreground">{t.sub}</div>
-                            {profileTheme === t.id && <div className="absolute top-2 right-2 h-4 w-4 rounded-full bg-primary text-white flex items-center justify-center text-[10px]">✓</div>}
-                            {t.locked && t.id === 'nitro' && <div className="absolute inset-0 bg-background/60 backdrop-blur-[0.5px] rounded-xl flex items-center justify-center"><Lock className="h-4 w-4" /></div>}
-                          </button>
-                        ))}
-                      </div>
-                      {profileTheme === 'nitro' && isNitroUnlocked && (
-                        <div className="mt-3 space-y-2">
-                          <div className="text-[11px] p-2 rounded-lg bg-black text-white text-center">⚡ Nitro: GIF banner • B&W badge • Animated ring {isPermanentUnlocked ? '(Permanent)' : nitroTrial ? `• Trial ${trialCountdown}` : ''}</div>
-                          {nitroTrial && !isPermanentUnlocked && (
-                            <div className="text-[10px] p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-center">Trial visible globally • After 24h theme reverts to {nitroTrial.previous_theme || 'default'} and GIF banner deleted from DB</div>
-                          )}
-                        </div>
-                      )}
                     </div>
                   </div>
-                )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {PROFILE_THEMES.map(t=>{
+                      const locked=t.verifiedOnly&&!isVerified;
+                      const selected=profileTheme===t.id;
+                      return(
+                        <button key={t.id} type="button" aria-pressed={selected} aria-label={locked?`${t.label} theme (verified users only)`:`${t.label} theme`} onClick={()=>handleThemeSelect(t.id)} disabled={locked}
+                          className={`rounded-xl border text-left p-2.5 min-w-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${selected?"border-primary ring-1 ring-primary bg-primary/5":"border-border hover:border-primary/40"} ${locked?"opacity-65 cursor-not-allowed":""}`}>
+                          <div className="flex rounded-lg overflow-hidden h-7 mb-2 border border-border/40">{t.swatch.map((color,index)=><span key={index} className="flex-1" style={{backgroundColor:color}}/>)}</div>
+                          <div className="flex items-center gap-1"><span className="text-xs font-semibold truncate">{t.label}</span>{locked?<Lock className="h-3 w-3 ml-auto shrink-0"/>:selected?<Check className="text-primary ml-auto shrink-0 h-4 w-4"/>:null}</div>
+                          <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">{locked?"Verified users only":t.description}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="rounded-xl bg-muted/65 p-2.5 text-[11px] text-muted-foreground">
+                    Nitro and the new color themes are free for everyone. Changing or removing a theme does not change verification, roles or account perks.
+                  </div>
+                </section>
                 <SocialLinksEditor value={socialLinks} onChange={setSocialLinks} />
               </div>
             </div>
           </ScrollArea>
           <div className="p-6 pt-3 flex justify-end gap-2 border-t"><Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>Cancel</Button><Button onClick={() => updateProfileMutation.mutate()} disabled={isSaving}>{isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}Save</Button></div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={showNitroPinDialog} onOpenChange={(o) => { setShowNitroPinDialog(o); if (!o) setNitroPinInput(""); }}>
-        <DialogContent className="max-w-sm rounded-[20px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Lock className="h-4 w-4" /> Locked Theme</DialogTitle>
-            <DialogDescription>Authentication required</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div>
-              <Label>PIN</Label>
-              <Input type="password" value={nitroPinInput} onChange={(e) => setNitroPinInput(e.target.value)} placeholder="••••••••" onKeyDown={(e) => { if (e.key === 'Enter') handleNitroPinSubmit(); }} autoFocus />
-            </div>
-            {checkingTrial && <div className="text-[11px] text-muted-foreground flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Checking status...</div>}
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => { setShowNitroPinDialog(false); setNitroPinInput(""); }}>Cancel</Button>
-              <Button onClick={handleNitroPinSubmit}><Unlock className="h-4 w-4 mr-1" /> Unlock</Button>
-            </div>
-          </div>
         </DialogContent>
       </Dialog>
 

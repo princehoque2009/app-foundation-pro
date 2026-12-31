@@ -107,6 +107,7 @@ const PostView = () => {
             username: post.profiles?.username || "user",
             isVerified: post.profiles?.is_verified || false,
             userId: post.user_id,
+            profileTheme:post.profiles?.profile_theme,
           }}
           visibility={post.visibility}
           content={post.caption || ""}

@@ -221,7 +221,7 @@ export const VerificationRequest = () => {
                 <div className="text-[11px] text-muted-foreground">Only for verified users - make your profile stand out</div>
               </div>
             </div>
-            <div className="pl-[52px] grid grid-cols-3 gap-2">
+            <div className="pl-[52px] grid grid-cols-2 gap-2">
               <div className="rounded-lg border border-amber-300 bg-gradient-to-br from-amber-100 to-yellow-50 p-2 text-center">
                 <div className="h-8 w-8 mx-auto rounded-full bg-white shadow-sm ring-2 ring-amber-400 mb-1"></div>
                 <div className="text-[10px] font-medium">Gold</div>
@@ -232,16 +232,11 @@ export const VerificationRequest = () => {
                 <div className="text-[10px] font-medium">Platinum</div>
                 <div className="text-[8px] text-muted-foreground">Mono + white ring</div>
               </div>
-              <div className="rounded-lg border border-zinc-800 bg-black p-2 text-center">
-                <div className="h-8 w-8 mx-auto rounded-full bg-zinc-800 border-2 border-white shadow-[0_0_8px_white] mb-1 animate-pulse"></div>
-                <div className="text-[10px] font-medium text-white">Nitro</div>
-                <div className="text-[8px] text-white/60">GIF banner • Exclusive</div>
-              </div>
             </div>
             <div className="pl-[52px] space-y-1">
               <div className="flex gap-2 text-[11px]"><span className="text-amber-600">•</span><span><b>Gold:</b> Amber gradient name, premium shadow, exclusive border</span></div>
               <div className="flex gap-2 text-[11px]"><span className="text-amber-600">•</span><span><b>Platinum:</b> Black & white aesthetic, white glowing ring</span></div>
-              <div className="flex gap-2 text-[11px]"><span className="text-amber-600">•</span><span><b>Nitro:</b> GIF banner support, animated white ring, B&W badge - most exclusive</span></div>
+              <div className="text-[11px] text-muted-foreground">Nitro and the new color themes are available to everyone.</div>
             </div>
           </div>
 
@@ -305,7 +300,7 @@ export const VerificationRequest = () => {
             <Zap className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <div className="text-[12px] font-medium">Themes only for verified users</div>
-              <div className="text-[11px] text-white/70 leading-relaxed">Gold, Platinum and Nitro themes are exclusive to verified accounts. Nitro is the most exclusive with GIF banner, animated ring and special badge. Stand out from 99% of users.</div>
+              <div className="text-[11px] text-white/70 leading-relaxed">Gold and Platinum remain verified-account themes. Nitro and the new color themes are free for all accounts; choosing them does not grant verification or premium privileges.</div>
             </div>
           </div>
         </CardContent>

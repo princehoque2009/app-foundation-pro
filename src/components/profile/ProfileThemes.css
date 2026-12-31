@@ -1,0 +1,41 @@
+/* Shared cosmetic theme tokens. Profile, edit preview and feed use identical
+   palettes; text contrast follows the app's light/dark setting. */
+[data-profile-theme] {
+  --cosmetic-cover: var(--cosmetic-cover-light);
+  --cosmetic-accent: var(--cosmetic-accent-light);
+  --cosmetic-name: var(--cosmetic-name-light);
+}
+.dark [data-profile-theme] {
+  --cosmetic-cover: var(--cosmetic-cover-dark);
+  --cosmetic-accent: var(--cosmetic-accent-dark);
+  --cosmetic-name: var(--cosmetic-name-dark);
+}
+[data-profile-theme] .profile-cosmetic-cover { background: var(--cosmetic-cover); }
+[data-profile-theme] .profile-cosmetic-name { color: var(--cosmetic-name); }
+[data-profile-theme]:not([data-profile-theme="default"]) .profile-cosmetic-ring:not(.nitro-avatar-ring) {
+  box-shadow: 0 0 0 2px var(--cosmetic-accent), 0 0 0 5px hsl(var(--background));
+}
+[data-profile-theme]:not([data-profile-theme="default"]) .profile-cosmetic-banner {
+  border-color: var(--cosmetic-accent);
+  border-color: color-mix(in srgb,var(--cosmetic-accent) 45%,hsl(var(--border)));
+}
+.prangon-post[data-profile-theme]:not([data-profile-theme="default"]) {
+  border-color: var(--cosmetic-accent);
+  border-color: color-mix(in srgb,var(--cosmetic-accent) 34%,hsl(var(--border)));
+}
+.prangon-post[data-profile-theme]:not([data-profile-theme="default"]) .profile-cosmetic-ring:not(.nitro-avatar-ring) {
+  box-shadow: 0 0 0 2px var(--cosmetic-accent);
+}
+/* Existing Nitro signature animation is preserved without requiring verified
+   status. Respect reduced motion and avoid luminance-dependent text colors. */
+@media (prefers-reduced-motion: reduce) {
+  [data-profile-theme="nitro"] .nitro-avatar-ring,
+  [data-profile-theme="nitro"] .nitro-avatar-ring::before,
+  [data-profile-theme="nitro"] .nitro-avatar-ring::after { animation:none!important; }
+}
+
+/* Video captions remain white for contrast on footage. A theme-colored
+   avatar ring carries the profile look into the reel feed. */
+.reels-author[data-profile-theme]:not([data-profile-theme="default"]) .profile-cosmetic-ring {
+  box-shadow: 0 0 0 2px var(--cosmetic-accent-dark) !important;
+}
