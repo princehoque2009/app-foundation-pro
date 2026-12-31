@@ -95,7 +95,7 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
   };
 
   return (
-    <div className="bg-card rounded-2xl border border-border/40 shadow-sm overflow-hidden">
+    <div className="pc-circle-composer bg-card rounded-2xl border border-border/40 shadow-sm overflow-hidden">
       {/* Compact row */}
       <div className="flex items-center gap-3 p-3">
         <Avatar className="h-10 w-10 shrink-0">

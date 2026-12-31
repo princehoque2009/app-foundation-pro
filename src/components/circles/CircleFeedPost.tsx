@@ -154,7 +154,7 @@ export const CircleFeedPost = ({ post, circle, userId, isAdmin, onDelete, poster
 
   return (
     <>
-      <div className="bg-card rounded-2xl border border-border/40 shadow-sm overflow-hidden">
+      <div className="pc-feed-post bg-card rounded-2xl border border-border/40 shadow-sm overflow-hidden">
         {/* Header */}
         <div className="flex items-center gap-2.5 p-4 pb-2">
           <Avatar className="h-10 w-10 shrink-0 cursor-pointer" onClick={handleProfileClick}>
