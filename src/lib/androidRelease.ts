@@ -1,11 +1,11 @@
 // Generated metadata for the actual apksigner-verified release.
 export const androidRelease = Object.freeze({
   enabled: true,
-  version: "1.1.1",
+  version: "1.2.0",
   url: "/downloads/prangon.apk",
-  filename: "Prangon-Native-Preview-1.1.1.apk",
-  bytes: 123687,
-  sha256: "2d6339f7ddc77aebdf782458d131965f68afd0b6ecc9385037fa57936dc1fc78",
+  filename: "Prangon-Native-Preview-1.2.0.apk",
+  bytes: 172839,
+  sha256: "d1519df471e33400ae8a67fa6a5786e00329e78f92bcdbcbb32ed63f1fb9b2e7",
 });
 const isHtml = (response: Response) => /text\/html|application\/json/.test(response.headers.get("content-type") || "");
 const isZip = (bytes: Uint8Array) => bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;

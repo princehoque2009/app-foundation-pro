@@ -12,7 +12,7 @@ T="$ANDROID_HOME/build-tools/35.0.0"; PLATFORM="$ANDROID_HOME/platforms/android-
 rm -rf .build; mkdir -p .build/{classes,generated,dex} release
 "$T/aapt2" compile --dir app/src/main/res -o .build/resources.zip
 "$T/aapt2" link -o .build/base.apk -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 35 \
-  --version-code "${PRANGON_VERSION_CODE:-3}" --version-name "${PRANGON_VERSION_NAME:-1.1.1}" --java .build/generated --auto-add-overlay -R .build/resources.zip
+  --version-code "${PRANGON_VERSION_CODE:-4}" --version-name "${PRANGON_VERSION_NAME:-1.2.0}" --java .build/generated --auto-add-overlay -R .build/resources.zip
 "$JAVA_HOME/bin/javac" -source 8 -target 8 -classpath "$PLATFORM" -d .build/classes $(find app/src/main/java .build/generated -name '*.java')
 "$JAVA_HOME/bin/jar" cf .build/classes.jar -C .build/classes .
 "$T/d8" --release --min-api 23 --lib "$PLATFORM" --output .build/dex .build/classes.jar

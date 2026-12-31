@@ -198,7 +198,7 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
         {/* Media */}
         {mediaItems && mediaItems.length > 0 ? (
           <div className="prangon-post-media relative bg-muted/30 cursor-pointer overflow-hidden select-none border border-border/40" onDoubleClick={handleDoubleTap} onContextMenu={(e) => e.preventDefault()}>
-            <MediaCarousel media={mediaItems} onDoubleClick={handleDoubleTap} priority={priority} />
+            <MediaCarousel media={mediaItems} priority={priority} />
             <AnimatePresence>{showHeartAnimation && <motion.div initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 1.8, opacity: 0 }} transition={{ duration: 0.5, ease: "easeOut" }} className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"><span className="text-7xl drop-shadow-2xl">{getReactionMeta(myReaction || "love").emoji}</span></motion.div>}</AnimatePresence>
           </div>
         ) : (image || video) && (

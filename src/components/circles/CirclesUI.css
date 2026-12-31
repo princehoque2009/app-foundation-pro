@@ -265,3 +265,53 @@
 .pc-create-visibility .pc-create-check{color:hsl(var(--primary))}
 .pc-create-error{font-size:12px;color:hsl(var(--destructive));margin:10px 2px 0}
 @media(max-width:600px){.pc-create-sheet{left:0;top:auto;bottom:0;transform:none;width:100%;max-height:calc(100dvh - 10px);border-radius:27px 27px 0 0;border-bottom:0}.pc-create-grip{display:block;width:36px;height:4px;margin:8px auto 0;border-radius:4px;background:hsl(var(--foreground)/.23);flex:none}.pc-create-header{padding-top:5px}}
+
+/* A small number of glass control surfaces; feed rows remain opaque and cheap
+   to composite. Solid fallback keeps contrast in unsupported webviews. */
+.prangon-circles{
+  --pc-glass-solid:hsl(var(--card));
+  --pc-glass:hsl(var(--card)/.48);
+  --pc-glass-edge:hsl(0 0% 100%/.75);
+  --pc-glass-selected:hsl(0 0% 100%/.76);
+  --pc-glass-shadow:0 2px 7px hsl(var(--foreground)/.055),inset 0 1px 0 var(--pc-glass-edge),0 0 0 1px hsl(var(--foreground)/.10);
+}
+.dark .prangon-circles{
+  --pc-glass-solid:hsl(0 0% 17%);
+  --pc-glass:hsl(0 0% 22%/.42);
+  --pc-glass-edge:hsl(0 0% 100%/.14);
+  --pc-glass-selected:hsl(0 0% 100%/.15);
+  --pc-glass-shadow:0 2px 7px #0003,inset 0 1px 0 var(--pc-glass-edge),0 0 0 1px hsl(0 0% 100%/.12);
+}
+.prangon-circles :is(.pc-search,.pc-tabs,.pc-filter-row,.pc-filter-toggle,.pc-icon,.pc-post-filter select){
+  background:var(--pc-glass-solid);
+  box-shadow:var(--pc-glass-shadow);
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .prangon-circles :is(.pc-search,.pc-tabs,.pc-filter-row,.pc-filter-toggle,.pc-icon,.pc-post-filter select){
+    background:var(--pc-glass);
+    backdrop-filter:blur(13px) saturate(1.22);
+    -webkit-backdrop-filter:blur(13px) saturate(1.22);
+  }
+}
+.prangon-circles .pc-tabs button[aria-pressed=true]{
+  background:var(--pc-glass-selected);
+  color:hsl(var(--foreground));
+  box-shadow:0 2px 5px #00000012,inset 0 1px 0 var(--pc-glass-edge),0 0 0 1px hsl(var(--foreground)/.09);
+}
+.prangon-circles .pc-filter-toggle[aria-expanded=true]{
+  background:hsl(var(--primary)/.20);
+}
+.prangon-circles .pc-search:focus-within{border-color:hsl(var(--primary)/.65);box-shadow:0 0 0 2px hsl(var(--primary)/.11)}
+.prangon-circles .pc-inside-top>button:last-child:not(.pc-back){
+  background:var(--pc-glass-solid)!important;box-shadow:var(--pc-glass-shadow)!important;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .prangon-circles .pc-inside-top>button:last-child:not(.pc-back){
+    background:var(--pc-glass)!important;backdrop-filter:blur(13px) saturate(1.22)!important;-webkit-backdrop-filter:blur(13px) saturate(1.22)!important;
+  }
+}
+@media(prefers-reduced-transparency:reduce){
+  .prangon-circles :is(.pc-search,.pc-tabs,.pc-filter-row,.pc-filter-toggle,.pc-icon,.pc-post-filter select,.pc-inside-top>button:last-child:not(.pc-back)){
+    background:var(--pc-glass-solid)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important
+  }
+}

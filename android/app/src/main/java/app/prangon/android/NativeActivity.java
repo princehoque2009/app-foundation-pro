@@ -22,6 +22,9 @@ public final class NativeActivity extends Activity {
     private final ExecutorService imageIo=Executors.newFixedThreadPool(3);
     private final Map<String,android.graphics.Bitmap> imageCache=Collections.synchronizedMap(new LinkedHashMap<String,Bitmap>(32,.75f,true){protected boolean removeEldestEntry(Map.Entry<String,Bitmap> e){return size()>35;}});
     private SupabaseApi api;
+    private NativeMessenger messenger;
+    private NativeMedia media;
+    private NativeSocialExtrasDialog extras;
     private LinearLayout root,header,nav,content;
     private FrameLayout body;
     private ScrollView scroll;
@@ -64,6 +67,7 @@ public final class NativeActivity extends Activity {
         });
         root.requestApplyInsets();
         api=new SupabaseApi(new SecureSessionStore(this));
+        media=new NativeMedia(this,api,io);extras=new NativeSocialExtrasDialog(this,api,io);
         if(api.signedIn())validateAndOpen();else loginScreen();
     }
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -107,7 +111,9 @@ public final class NativeActivity extends Activity {
                 else{panel.removeAllViews();add(panel,label("Couldn't verify your account",22,text,true));gap(panel,12);add(panel,label("Check your connection and try again.",14,secondary,false));gap(panel,14);add(panel,button("Retry",true,this::validateAndOpen));gap(panel,8);add(panel,button("Back to sign in",false,()->{api.clear();loginScreen();}));}
             });}});
     }
+    private void closeMessenger(){if(messenger!=null){messenger.close();messenger=null;}}
     private void loginScreen(){
+        closeMessenger();if(media!=null)media.clear();if(extras!=null)extras.clear();imageCache.clear();
         generation++;root.removeAllViews();ScrollView sv=new ScrollView(this);sv.setFillViewport(true);sv.setVerticalScrollBarEnabled(false);
         LinearLayout box=column();box.setPadding(dp(26),dp(48),dp(26),dp(24));box.setGravity(Gravity.CENTER_VERTICAL);sv.addView(box,new ScrollView.LayoutParams(-1,-2));root.addView(sv,new LinearLayout.LayoutParams(-1,-1));
         TextView mark=label("P",40,Color.WHITE,true);mark.setGravity(Gravity.CENTER);mark.setBackground(bg(accent,24,0));box.addView(mark,new LinearLayout.LayoutParams(dp(70),dp(70)));
@@ -120,14 +126,14 @@ public final class NativeActivity extends Activity {
         content=null;
     }
     private void showTab(String t){
-        tab=t;detailTitle=null;composeCircle=null;generation++;root.removeAllViews();
+        closeMessenger();tab=t;detailTitle=null;composeCircle=null;generation++;root.removeAllViews();
         header=row();header.setPadding(dp(18),dp(13),dp(15),dp(11));TextView mark=label("P",21,Color.WHITE,true);mark.setGravity(Gravity.CENTER);mark.setBackground(bg(accent,11,0));header.addView(mark,new LinearLayout.LayoutParams(dp(37),dp(37)));hgap(header,11);
         TextView title=label(t.equals("Home")?"Prangon":t,23,text,true);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView refresh=button("Refresh",false,()->showTab(tab));header.addView(refresh,new LinearLayout.LayoutParams(-2,dp(42)));
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
         body=new FrameLayout(this);root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         nav=row();nav.setPadding(dp(10),dp(6),dp(10),dp(8));nav.setBackground(bg(card,0,border));
-        for(String name:new String[]{"Home","Circles","Create","Inbox","Profile"}){
+        for(String name:new String[]{"Home","Circles","Chats","Inbox","Profile"}){
             LinearLayout item=column();item.setGravity(Gravity.CENTER);item.setMinimumHeight(dp(57));item.setPadding(dp(4),dp(5),dp(4),dp(3));
             boolean selected=name.equals(t);
             Glyph glyph=new Glyph(name,selected?accent:secondary);item.addView(glyph,new LinearLayout.LayoutParams(dp(24),dp(24)));gap(item,4);TextView l=label(name,10,selected?accent:secondary,true);l.setGravity(Gravity.CENTER);add(item,l);
@@ -135,6 +141,7 @@ public final class NativeActivity extends Activity {
             nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));
         }
         root.addView(nav,new LinearLayout.LayoutParams(-1,-2));
+        if("Chats".equals(t)){header.setVisibility(View.GONE);content=null;scroll=null;messenger=new NativeMessenger(this,api,()->showTab("Home"),()->{api.clear();loginScreen();message("Please sign in again.");});body.addView(messenger.view(),new FrameLayout.LayoutParams(-1,-1));messenger.start();return;}
         newScroll();
         switch(t){case "Home":home(null);break;case "Circles":circles();break;case "Create":compose(null);break;case "Inbox":inbox();break;default:profile(api.userId());}
     }
@@ -147,7 +154,7 @@ public final class NativeActivity extends Activity {
     private void home(String cursor){
         if(cursor==null){loading();}
         task(()->api.feed(cursor),posts->{
-            if(cursor==null){content.removeAllViews();LinearLayout composer=surface(content);add(composer,label("Share something new",17,text,true));gap(composer,10);add(composer,button("Create a post",false,()->showTab("Create")));gap(content,2);add(content,label("Latest posts",18,text,true));gap(content,12);}
+            if(cursor==null){content.removeAllViews();add(content,media.entryRow());gap(content,11);LinearLayout composer=surface(content);add(composer,label("Share something new",17,text,true));gap(composer,10);LinearLayout actions=row();actions.addView(button("Create a post",true,()->{detail("Create post");compose(null);}),new LinearLayout.LayoutParams(0,dp(46),1));hgap(actions,8);actions.addView(button("Notes",false,extras::openNotes),new LinearLayout.LayoutParams(0,dp(46),1));add(composer,actions);gap(content,2);add(content,label("Latest posts",18,text,true));gap(content,12);}
             if(posts.length()==0&&cursor==null)empty("You're all caught up","New public posts will appear here.");
             for(int i=0;i<posts.length();i++)postCard(posts.getJSONObject(i),true);
             if(posts.length()==20){String next=str(posts.getJSONObject(posts.length()-1),"created_at");TextView more=button("Load more",false,()->{View last=content.getChildAt(content.getChildCount()-1);content.removeView(last);home(next);});add(content,more);}
@@ -221,24 +228,26 @@ public final class NativeActivity extends Activity {
         });
     }
     private byte[] readPhoto(Uri uri)throws Exception{try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){if(in==null)throw new IOException("Photo unavailable");byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>20*1024*1024)throw new IOException("Photo exceeds 20 MB");out.write(b,0,n);}return out.toByteArray();}}
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==PHOTO_REQUEST&&result==RESULT_OK&&data!=null&&data.getData()!=null&&photoPreview!=null){Uri photo=data.getData();String mime=getContentResolver().getType(photo);if(!Arrays.asList("image/jpeg","image/png","image/webp","image/gif").contains(mime)){message("Choose JPG, PNG, WebP or GIF.");return;}selectedPhoto=photo;selectedMime=mime;photoLabel.setText("Photo selected · ready to publish");photoPreview.setVisibility(View.VISIBLE);imageIo.execute(()->{try{byte[] b=readPhoto(photo);BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(b,0,b.length,o);o.inSampleSize=Math.max(1,Math.max(o.outWidth,o.outHeight)/800);o.inJustDecodeBounds=false;Bitmap bm=BitmapFactory.decodeByteArray(b,0,b.length,o);runOnUiThread(()->{if(photo.equals(selectedPhoto)&&photoPreview!=null)photoPreview.setImageBitmap(bm);});}catch(Exception ex){runOnUiThread(()->message("Couldn't preview photo"));}});}}
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(media!=null&&media.handleActivityResult(request,result,data))return;if(request==PHOTO_REQUEST&&result==RESULT_OK&&data!=null&&data.getData()!=null&&photoPreview!=null){Uri photo=data.getData();String mime=getContentResolver().getType(photo);if(!Arrays.asList("image/jpeg","image/png","image/webp","image/gif").contains(mime)){message("Choose JPG, PNG, WebP or GIF.");return;}selectedPhoto=photo;selectedMime=mime;photoLabel.setText("Photo selected · ready to publish");photoPreview.setVisibility(View.VISIBLE);imageIo.execute(()->{try{byte[] b=readPhoto(photo);BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(b,0,b.length,o);o.inSampleSize=Math.max(1,Math.max(o.outWidth,o.outHeight)/800);o.inJustDecodeBounds=false;Bitmap bm=BitmapFactory.decodeByteArray(b,0,b.length,o);runOnUiThread(()->{if(photo.equals(selectedPhoto)&&photoPreview!=null)photoPreview.setImageBitmap(bm);});}catch(Exception ex){runOnUiThread(()->message("Couldn't preview photo"));}});}}
     private void inbox(){loading();task(()->api.notifications(),rows->{content.removeAllViews();LinearLayout head=row();head.addView(label("Notifications",20,text,true),new LinearLayout.LayoutParams(0,-2,1));head.addView(button("Mark all read",false,()->task(()->{api.markAllRead();return true;},ok->inbox(),null)),new LinearLayout.LayoutParams(-2,-2));add(content,head);gap(content,12);
         for(int i=0;i<rows.length();i++){JSONObject n=rows.getJSONObject(i);LinearLayout c=surface(content);add(c,label(str(n,"title"),15,text,true));gap(c,5);JSONObject actor=n.optJSONObject("from_user");add(c,label((actor!=null?display(actor)+" · ":"")+str(n,"message"),14,secondary,false));gap(c,6);add(c,label((n.optBoolean("is_read")?"":"New · ")+date(n),11,n.optBoolean("is_read")?secondary:accent,true));c.setOnClickListener(v->{task(()->{api.markRead(str(n,"id"));return true;},ok->openAlert(n),null);});}if(rows.length()==0)empty("You're all caught up","New activity will appear here.");},()->inbox());}
-    private void openAlert(JSONObject notification){String url=str(notification,"action_url");try{Uri u=Uri.parse(url);if(u.getScheme()!=null||u.getAuthority()!=null)throw new Exception();List<String> path=u.getPathSegments();if(path.size()==2&&path.get(0).equals("post")){String id=SupabaseApi.uuid(path.get(1));detail("Post");loading();task(()->api.postDetail(id),p->{content.removeAllViews();postCard(p,true);},null);return;}if(path.size()==2&&path.get(0).equals("profile")){String id=SupabaseApi.uuid(path.get(1));detail("Profile");profile(id);return;}if(path.size()==1&&path.get(0).equals("circles")){String id=u.getQueryParameter("circle");if(id!=null){task(()->api.circleDetail(id),g->openCircle(g,false),null);return;}showTab("Circles");return;}}catch(Exception ignored){}
+    private void openAlert(JSONObject notification){String url=str(notification,"action_url");try{Uri u=Uri.parse(url);if(u.getScheme()!=null||u.getAuthority()!=null)throw new Exception();List<String> path=u.getPathSegments();if(path.size()==2&&path.get(0).equals("post")){String id=SupabaseApi.uuid(path.get(1));detail("Post");loading();task(()->api.postDetail(id),p->{content.removeAllViews();postCard(p,true);},null);return;}if(path.size()==2&&path.get(0).equals("profile")){String id=SupabaseApi.uuid(path.get(1));detail("Profile");profile(id);return;}if(path.size()==1&&path.get(0).equals("messages")){String friend=u.getQueryParameter("friend");if(u.getQueryParameter("call")!=null){message("Native voice and video calls are not supported yet.");return;}showTab("Chats");if(friend!=null)messenger.openFriend(SupabaseApi.uuid(friend));return;}if(path.size()==1&&path.get(0).equals("circles")){String id=u.getQueryParameter("circle");if(id!=null){task(()->api.circleDetail(id),g->openCircle(g,false),null);return;}showTab("Circles");return;}}catch(Exception ignored){}
         new AlertDialog.Builder(this).setTitle(str(notification,"title")).setMessage(str(notification,"message")+"\n\nThis alert has been marked read. Its detailed screen is not part of the native preview yet.").setPositiveButton("OK",null).show();}
     private void profile(String id){loading();task(()->new Object[]{api.profile(id),api.profilePosts(id)},data->{content.removeAllViews();JSONObject p=(JSONObject)data[0];JSONArray posts=(JSONArray)data[1];LinearLayout hero=surface(content);LinearLayout who=row();View a=avatarView(display(p),str(p,"avatar_url"));who.addView(a,new LinearLayout.LayoutParams(dp(72),dp(72)));hgap(who,14);LinearLayout name=column();add(name,label(display(p),22,text,true));gap(name,6);add(name,label("@"+str(p,"username"),14,secondary,false));who.addView(name,new LinearLayout.LayoutParams(0,-2,1));add(hero,who);gap(hero,12);if(!str(p,"bio").isEmpty())add(hero,label(str(p,"bio"),14,text,false));gap(hero,13);add(hero,label(p.optInt("followers_count",0)+" followers   ·   "+p.optInt("following_count",0)+" following",13,secondary,true));
-        if(id.equals(api.userId())){gap(hero,14);add(hero,button("Edit profile",false,()->editProfile(p)));gap(hero,8);add(hero,button("Sign out",false,()->new AlertDialog.Builder(this).setTitle("Sign out?").setNegativeButton("Cancel",null).setPositiveButton("Sign out",(d,w)->{task(()->{api.logout();return true;},ok->{imageCache.clear();loginScreen();},null);}).show()));}
-        gap(hero,12);add(hero,label("Native preview • 1.1.1\nChat, calls, private media, stories, account themes and closed-app push are not yet supported here.",12,secondary,false));add(content,label("Public posts",18,text,true));gap(content,10);for(int i=0;i<posts.length();i++)postCard(posts.getJSONObject(i),true);if(posts.length()==0)empty("No public posts","Posts appear here once shared.");},()->profile(id));}
+        if(id.equals(api.userId())){gap(hero,14);add(hero,button("Edit profile",false,()->editProfile(p)));gap(hero,8);add(hero,button("Close Friends",false,extras::openCloseFriends));gap(hero,8);add(hero,button("My notes",false,extras::openNotes));gap(hero,8);add(hero,button("Sign out",false,()->new AlertDialog.Builder(this).setTitle("Sign out?").setNegativeButton("Cancel",null).setPositiveButton("Sign out",(d,w)->{task(()->{api.logout();return true;},ok->{imageCache.clear();loginScreen();},null);}).show()));}
+        gap(hero,12);add(hero,label("Native preview • 1.2.0\nVoice/video calls, chat attachments, private media, account themes and closed-app push are not yet supported here.",12,secondary,false));add(content,label("Public posts",18,text,true));gap(content,10);for(int i=0;i<posts.length();i++)postCard(posts.getJSONObject(i),true);if(posts.length()==0)empty("No public posts","Posts appear here once shared.");},()->profile(id));}
     private void editProfile(JSONObject p){LinearLayout fields=column();fields.setPadding(dp(20),dp(8),dp(20),dp(10));EditText name=input("Display name",false);name.setText(str(p,"display_name"));add(fields,name);gap(fields,10);EditText bio=input("Bio",false);bio.setText(str(p,"bio"));bio.setSingleLine(false);bio.setMinLines(3);add(fields,bio);AlertDialog d=new AlertDialog.Builder(this).setTitle("Edit profile").setView(fields).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();d.show();d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String n=name.getText().toString().trim(),b=bio.getText().toString();if(n.isEmpty()||n.length()>60||b.length()>500){message("Enter a name and shorter bio.");return;}task(()->{api.patch("profiles",SupabaseApi.json("display_name",n,"bio",b),"id","eq."+SupabaseApi.uuid(api.userId()));return true;},ok->{d.dismiss();profile(api.userId());},null);});}
     @Override protected void onResume(){
         super.onResume();
-        if(api!=null&&api.signedIn()&&body!=null&&content!=null){
+        if(messenger!=null)messenger.resume();
+        if(api!=null&&api.signedIn()&&body!=null&&body.isAttachedToWindow()){
             final int g=generation;
             io.execute(()->{try{api.validateActiveAccount();}catch(SupabaseApi.ApiError ex){if(ex.status==401||ex.status==403)runOnUiThread(()->{if(g==generation&&!isFinishing()){api.clear();loginScreen();message(ex.getMessage());}});}catch(Exception ignored){}});
         }
     }
-    @Override public void onBackPressed(){if(detailTitle!=null)showTab(tab);else if(!"Home".equals(tab)&&api.signedIn())showTab("Home");else super.onBackPressed();}
-    @Override protected void onDestroy(){io.shutdownNow();imageIo.shutdownNow();imageCache.clear();super.onDestroy();}
+    @Override protected void onPause(){if(messenger!=null)messenger.pause();if(media!=null)media.pause();super.onPause();}
+    @Override public void onBackPressed(){if(messenger!=null&&messenger.back())return;if(detailTitle!=null)showTab(tab);else if(!"Home".equals(tab)&&api.signedIn())showTab("Home");else super.onBackPressed();}
+    @Override protected void onDestroy(){closeMessenger();if(media!=null)media.close();if(extras!=null)extras.clear();io.shutdownNow();imageIo.shutdownNow();imageCache.clear();super.onDestroy();}
     /** Native vector nav icons (Canvas strokes, no web fonts/images). */
     private final class Glyph extends View {
         private final String name;private final Paint p=new Paint(3);
@@ -248,6 +257,7 @@ public final class NativeActivity extends Activity {
             switch(name){
                 case "Home":x.moveTo(3,11);x.lineTo(12,3);x.lineTo(21,11);x.moveTo(5,10);x.lineTo(5,21);x.lineTo(10,21);x.lineTo(10,15);x.lineTo(14,15);x.lineTo(14,21);x.lineTo(19,21);x.lineTo(19,10);canvas.drawPath(x,p);break;
                 case "Circles":canvas.drawCircle(9,8,3,p);canvas.drawCircle(17,9,2.5f,p);canvas.drawRoundRect(3,13,15,21,4,4,p);x.moveTo(16,14);x.cubicTo(22,14,22,17,22,20);canvas.drawPath(x,p);break;
+                case "Chats":canvas.drawRoundRect(3,3,21,17,6,6,p);x.moveTo(7,17);x.lineTo(7,21);x.lineTo(12,17);canvas.drawPath(x,p);canvas.drawLine(7,9,17,9,p);canvas.drawLine(7,12,14,12,p);break;
                 case "Create":canvas.drawRoundRect(3,3,21,21,6,6,p);canvas.drawLine(12,7,12,17,p);canvas.drawLine(7,12,17,12,p);break;
                 case "Inbox":x.moveTo(5,16);x.lineTo(6,14);x.lineTo(6,10);x.cubicTo(6,3,18,3,18,10);x.lineTo(18,14);x.lineTo(19,16);x.close();canvas.drawPath(x,p);canvas.drawLine(10,20,14,20,p);break;
                 default:canvas.drawCircle(12,8,4,p);canvas.drawRoundRect(4,14,20,22,5,5,p);

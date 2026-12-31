@@ -14,8 +14,16 @@ Working preview scope:
 - Circles browse, public membership join, circle posts, member posting.
 - Profile public posts and own display name/bio edits.
 - Inbox notification list/read/read-all, routing to supported native screens.
+- Native direct-text chat, existing web protocol-compatible encrypted message
+  content, conversation/contact list, history, read markers, foreground
+  polling and idempotent send confirmation. Not end-to-end encrypted.
+- 24-hour notes with audience, emoji/music-title metadata and reactions; own
+  Close Friends list management.
+- Public active story and public reel browsing, native photo/video viewing,
+  story views and reel likes; publish public photo stories.
 
-Not yet implemented: encrypted messenger/notes, calling, stories/reels video,
+Not yet implemented: voice/video calling, group chats, chat attachments,
+video-story creation, reel creation,
 private/close-friends media, profile-theme fidelity, Google/signup/recovery
 flows, and native closed-app FCM delivery. The existing full website remains
 available; this APK never silently opens site screens. Native UI preview
@@ -31,10 +39,10 @@ export PRANGON_KEYSTORE=/private/signing-key.p12
 ./build-native-preview.sh
 ```
 Signed release: release/prangon.apk (package app.prangon.android, versionCode
-3, versionName 1.1.1). The original signing key must be reused for updates.
+4, versionName 1.2.0). The original signing key must be reused for updates.
 No signing credential belongs in source control.
 
 Native UI and API Java compile with the official SDK; signature and manifest
-are statically verified, and API request contracts/rollback were verified with
-a mock transport (no production data writes). No physical Android device or
+are statically verified, and core, direct chat, notes, Close Friends and media API contracts/rollback
+were verified with a mock transport (no production data writes). No physical Android device or
 KVM emulator was available to perform real install/scroll/render tests.

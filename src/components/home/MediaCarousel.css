@@ -1,0 +1,27 @@
+/* Native compositor scrolling instead of JS drag + exit/enter fades. */
+.prangon-carousel-track {
+  display:flex; width:100%; min-width:0; overflow-x:auto; overflow-y:hidden;
+  scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none;
+  aspect-ratio:4/5; max-height:var(--prangon-post-media-max,min(560px,66svh));
+  background:hsl(var(--muted)/.48); direction:ltr; touch-action:pan-x pan-y pinch-zoom;
+}
+.prangon-carousel-track::-webkit-scrollbar {display:none}
+.prangon-carousel-track:focus-visible {outline:2px solid hsl(var(--primary));outline-offset:-2px}
+.prangon-carousel-slide {flex:0 0 100%;width:100%;min-width:0;height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:grid;place-items:center;overflow:hidden}
+.prangon-carousel-photo {display:block;width:100%;height:100%;min-height:0;object-fit:contain;pointer-events:none;user-select:none}
+.prangon-carousel-slide .prangon-post-video {max-height:100%;min-height:0;width:100%;height:100%;background:#000}
+.prangon-carousel-slide .prangon-post-video video {height:100%;width:100%;max-height:100%;object-fit:contain}
+.prangon-carousel-status {display:grid;place-items:center;width:100%;min-height:96px;color:hsl(var(--muted-foreground));font-size:13px;text-align:center}
+.prangon-carousel-arrow,.prangon-carousel-count,.prangon-carousel-dots {position:absolute;z-index:2; background:#1119;color:#fff;border:1px solid #ffffff38;box-shadow:0 1px 5px #0002;}
+.prangon-carousel-arrow {top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.prangon-carousel-prev {left:8px}.prangon-carousel-next{right:8px}
+.prangon-carousel-arrow:hover {background:#111c}
+.prangon-carousel-count {top:9px;right:9px;border-radius:999px;padding:3px 8px;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
+.prangon-carousel-dots {bottom:9px;left:50%;transform:translateX(-50%);display:flex;align-items:center;border-radius:999px;padding:0 3px;max-width:calc(100% - 22px);overflow-x:auto;scrollbar-width:none;}
+.prangon-carousel-dots button {width:24px;height:30px;flex:none;display:grid;place-items:center;}
+.prangon-carousel-dots button span {width:6px;height:6px;border-radius:99px;background:#ffffff80}
+.prangon-carousel-dots button[aria-current=true] span {width:13px;background:#fff}
+.prangon-carousel-dots button:focus-visible,.prangon-carousel-arrow:focus-visible {outline:2px solid white;outline-offset:-3px}
+.prangon-carousel-single > .prangon-carousel-status {aspect-ratio:4/3;max-height:var(--prangon-post-media-max,min(560px,66svh))}
+.prangon-carousel-photo-wrap{width:100%;height:100%;min-height:0;overflow:hidden}
+@media(pointer:fine){.prangon-carousel-track{cursor:grab}.prangon-carousel-track:active{cursor:grabbing}}
