@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,6 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { formatDistanceToNow } from "date-fns";
 import { Send, MessageCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import "@/components/home/CommentsDialog.css";
 import { motion } from "framer-motion";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
@@ -75,12 +75,13 @@ export const CircleCommentsDialog = ({ postId, circleId, open, onOpenChange }: C
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[85vh] flex flex-col p-0 gap-0 rounded-2xl overflow-hidden">
+      <DialogContent className="max-w-md flex flex-col p-0 gap-0 rounded-2xl overflow-hidden prangon-comments-dialog">
         <DialogHeader className="px-4 py-3 border-b border-border shrink-0">
           <DialogTitle className="text-center font-semibold text-sm">Comments</DialogTitle>
+          <DialogDescription className="sr-only">Read and add comments. Scroll the comment list for earlier comments.</DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 px-4 py-4 min-h-[200px]">
+        <div role="region" aria-label="Comments list" tabIndex={0} className="prangon-comments-scroll px-4 py-4">
           {isLoading ? (
             <div className="text-center py-12 text-muted-foreground text-sm">Loading…</div>
           ) : !comments || comments.length === 0 ? (
@@ -130,9 +131,9 @@ export const CircleCommentsDialog = ({ postId, circleId, open, onOpenChange }: C
               ))}
             </div>
           )}
-        </ScrollArea>
+        </div>
 
-        <form onSubmit={handleSubmit} className="flex items-center gap-2 px-4 py-3 border-t border-border">
+        <form onSubmit={handleSubmit} className="flex items-center gap-2 px-4 py-3 border-t border-border shrink-0">
           <Avatar className="h-8 w-8 shrink-0">
             <AvatarImage src={myProfile?.avatar_url || ""} />
             <AvatarFallback className="text-xs bg-primary/10 text-primary">

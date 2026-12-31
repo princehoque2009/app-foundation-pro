@@ -1,0 +1,34 @@
+/* The comments list itself must be the scroll container. A percentage-height
+   Radix viewport nested in a max-height-only flex dialog has no definite
+   block size on some mobile engines and can grow beyond the clipped panel. */
+.prangon-comments-dialog {
+  max-height: 85vh;
+  max-height: 85dvh;
+  min-height: 0;
+}
+
+.prangon-comments-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y pinch-zoom;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.prangon-comments-scroll:focus-visible {
+  outline: 2px solid hsl(var(--primary) / .6);
+  outline-offset: -2px;
+}
+
+.prangon-comments-mentions {
+  max-height: 10rem;
+  max-height: min(10rem, 22dvh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y pinch-zoom;
+  -webkit-overflow-scrolling: touch;
+}
