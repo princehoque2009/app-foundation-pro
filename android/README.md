@@ -39,7 +39,7 @@ export PRANGON_KEYSTORE=/private/signing-key.p12
 ./build-native-preview.sh
 ```
 Signed release: release/prangon.apk (package app.prangon.android, versionCode
-4, versionName 1.2.0). The original signing key must be reused for updates.
+5, versionName 1.2.1). The original signing key must be reused for updates.
 No signing credential belongs in source control.
 
 Native UI and API Java compile with the official SDK; signature and manifest

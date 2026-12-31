@@ -42,34 +42,78 @@ public final class NativeActivity extends Activity {
     private interface Work<T>{T run()throws Exception;}
     private interface Result<T>{void accept(T value)throws Exception;}
 
+    private String startupStage="activity";
+    private boolean opened;
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);
+        // Never restore old WebView/TWA activity state into this native UI.
+        super.onCreate(null);
+        try{startNative();}catch(RuntimeException|LinkageError ex){startupFailed(ex);}
+    }
+    private void startNative(){
+        opened=false;startupStage="palette";
         dark=(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         bg=dark?0xff121216:0xfff7f6f5;card=dark?0xff202024:Color.WHITE;text=dark?0xfff2f1f1:0xff252226;
         secondary=dark?0xffa5a3ae:0xff756e75;border=dark?0xff343239:0xffe8e3e2;soft=dark?0xff29272d:0xfff0eded;
         accentSoft=dark?0xff42242d:0xffffe7ea;
+        startupStage="window";
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
-        if(Build.VERSION.SDK_INT>=30){
-            getWindow().setDecorFitsSystemWindows(false);
-            WindowInsetsController c=getWindow().getInsetsController();
-            if(c!=null)c.setSystemBarsAppearance(dark?0:WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
-        }else getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|(Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));
+        getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|(Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));
+        startupStage="root";
         root=column();root.setBackgroundColor(bg);setContentView(root);
-        if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,insets)->{
-            android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-            android.graphics.Insets keyboard=insets.getInsets(WindowInsets.Type.ime());
-            int full=getWindowManager().getCurrentWindowMetrics().getBounds().height();
-            int alreadyResized=root.getHeight()>0?Math.max(0,full-root.getHeight()):0;
-            int bottom=Math.max(safe.bottom,keyboard.bottom-alreadyResized);
-            root.setPadding(safe.left,safe.top,safe.right,bottom);
-            return WindowInsets.CONSUMED;
-        });
-        root.requestApplyInsets();
+        configureInsets();
+        startupStage="account";
+        // Optional media/chat classes are intentionally loaded only when used.
+        // A bad keystore or restored session cannot prevent the login UI.
         api=new SupabaseApi(new SecureSessionStore(this));
-        media=new NativeMedia(this,api,io);extras=new NativeSocialExtrasDialog(this,api,io);
+        startupStage="sign-in";
         if(api.signedIn())validateAndOpen();else loginScreen();
+        opened=true;
     }
+    private void configureInsets(){
+        if(Build.VERSION.SDK_INT>=35){
+            // Android 15 enforces edge-to-edge. Isolate newer APIs from
+            // the launch verifier on Android 6–10 and avoid window metrics.
+            try{Api30Insets.apply(root,getWindow(),dark);}catch(RuntimeException|LinkageError e){
+                android.util.Log.w("PrangonStartup","Modern insets unavailable: "+e.getClass().getSimpleName());root.setFitsSystemWindows(true);
+            }
+        }else root.setFitsSystemWindows(true);
+    }
+    private static final class Api30Insets {
+        static void apply(View root,Window window,boolean dark){
+            window.setDecorFitsSystemWindows(false);
+            WindowInsetsController c=window.getInsetsController();
+            if(c!=null)c.setSystemBarsAppearance(dark?0:WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            root.setOnApplyWindowInsetsListener((v,insets)->{
+                try{
+                    android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                    android.graphics.Insets keyboard=insets.getInsets(WindowInsets.Type.ime());
+                    // adjustResize and Android 15 edge-to-edge: use the
+                    // consumed IME inset only once, never subtract window size.
+                    v.setPadding(safe.left,safe.top,safe.right,Math.max(safe.bottom,keyboard.bottom));
+                }catch(RuntimeException|LinkageError ignored){v.setFitsSystemWindows(true);}
+                return WindowInsets.CONSUMED;
+            });
+            root.requestApplyInsets();
+        }
+    }
+    private void startupFailed(Throwable error){
+        opened=false;generation++;
+        String code="1.2.1 · Android API "+Build.VERSION.SDK_INT+" · "+startupStage+" · "+error.getClass().getSimpleName();
+        android.util.Log.e("PrangonStartup",code);
+        // Don't expose tokens, exception messages or arbitrary device details.
+        try{
+            closeMessenger();if(media!=null){media.close();media=null;}if(extras!=null){extras.clear();extras=null;}
+        }catch(RuntimeException|LinkageError ignored){}
+        ScrollView safe=new ScrollView(this);safe.setFillViewport(true);LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(32,48,32,32);box.setGravity(Gravity.CENTER_VERTICAL);safe.addView(box);setContentView(safe);
+        TextView title=new TextView(this);title.setText("Prangon couldn't start");title.setTextSize(24);box.addView(title);
+        TextView description=new TextView(this);description.setText("Try again. If this keeps happening, reset only the saved sign-in on this device. Your account and posts are not deleted.");description.setPadding(0,16,0,16);box.addView(description);
+        TextView diagnostic=new TextView(this);diagnostic.setText(code);diagnostic.setTextIsSelectable(true);box.addView(diagnostic);
+        Button retry=new Button(this);retry.setText("Try again");retry.setOnClickListener(v->{try{startNative();}catch(RuntimeException|LinkageError e){startupFailed(e);}});box.addView(retry);
+        Button reset=new Button(this);reset.setText("Reset local sign-in");reset.setOnClickListener(v->{try{if(api!=null)api.clear();else getSharedPreferences("native-auth-v1",MODE_PRIVATE).edit().clear().commit();startNative();}catch(RuntimeException|LinkageError e){startupFailed(e);}});box.addView(reset);
+    }
+    private NativeMedia media(){if(media==null)media=new NativeMedia(this,api,io);return media;}
+    private NativeSocialExtrasDialog extras(){if(extras==null)extras=new NativeSocialExtrasDialog(this,api,io);return extras;}
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
     private LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.HORIZONTAL);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
@@ -91,7 +135,7 @@ public final class NativeActivity extends Activity {
     private String date(JSONObject j){String s=str(j,"created_at");return s.length()>=10?s.substring(0,10):"";}
     private void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private <T> void task(Work<T> work,Result<T> result,Runnable retry){
-        final int g=generation;io.execute(()->{try{T data=work.run();runOnUiThread(()->{if(g!=generation||isFinishing())return;try{result.accept(data);}catch(Exception e){failure(e,retry);}});}catch(Exception ex){runOnUiThread(()->{if(g==generation&&!isFinishing())failure(ex,retry);});}});
+        final int g=generation;io.execute(()->{try{T data=work.run();runOnUiThread(()->{if(g!=generation||isFinishing())return;try{result.accept(data);}catch(Exception e){failure(e,retry);}catch(LinkageError e){startupStage="screen";startupFailed(e);}});}catch(Exception ex){runOnUiThread(()->{if(g==generation&&!isFinishing())failure(ex,retry);});}});
     }
     private void failure(Exception e,Runnable retry){
         if(e instanceof SupabaseApi.ApiError&&((SupabaseApi.ApiError)e).status==401){api.clear();loginScreen();message("Please sign in again.");return;}
@@ -105,7 +149,7 @@ public final class NativeActivity extends Activity {
         generation++;root.removeAllViews();content=null;
         LinearLayout panel=column();panel.setGravity(Gravity.CENTER);panel.setPadding(dp(24),dp(24),dp(24),dp(24));root.addView(panel,new LinearLayout.LayoutParams(-1,-1));
         ProgressBar progress=new ProgressBar(this);progress.setIndeterminateTintList(ColorStateList.valueOf(accent));panel.addView(progress,new LinearLayout.LayoutParams(dp(34),dp(34)));gap(panel,15);add(panel,label("Checking your account…",15,secondary,false));
-        int g=generation;io.execute(()->{try{api.validateActiveAccount();runOnUiThread(()->{if(g==generation&&!isFinishing())showTab("Home");});}
+        int g=generation;io.execute(()->{try{api.validateActiveAccount();runOnUiThread(()->{if(g==generation&&!isFinishing())try{startupStage="home";showTab("Home");}catch(RuntimeException|LinkageError e){startupFailed(e);}});}
             catch(Exception ex){runOnUiThread(()->{if(g!=generation||isFinishing())return;
                 if(ex instanceof SupabaseApi.ApiError&&(((SupabaseApi.ApiError)ex).status==403||((SupabaseApi.ApiError)ex).status==401)){api.clear();loginScreen();message(ex.getMessage());}
                 else{panel.removeAllViews();add(panel,label("Couldn't verify your account",22,text,true));gap(panel,12);add(panel,label("Check your connection and try again.",14,secondary,false));gap(panel,14);add(panel,button("Retry",true,this::validateAndOpen));gap(panel,8);add(panel,button("Back to sign in",false,()->{api.clear();loginScreen();}));}
@@ -154,7 +198,7 @@ public final class NativeActivity extends Activity {
     private void home(String cursor){
         if(cursor==null){loading();}
         task(()->api.feed(cursor),posts->{
-            if(cursor==null){content.removeAllViews();add(content,media.entryRow());gap(content,11);LinearLayout composer=surface(content);add(composer,label("Share something new",17,text,true));gap(composer,10);LinearLayout actions=row();actions.addView(button("Create a post",true,()->{detail("Create post");compose(null);}),new LinearLayout.LayoutParams(0,dp(46),1));hgap(actions,8);actions.addView(button("Notes",false,extras::openNotes),new LinearLayout.LayoutParams(0,dp(46),1));add(composer,actions);gap(content,2);add(content,label("Latest posts",18,text,true));gap(content,12);}
+            if(cursor==null){content.removeAllViews();try{add(content,media().entryRow());gap(content,11);}catch(RuntimeException|LinkageError unavailable){android.util.Log.w("PrangonStartup","Media entry unavailable: "+unavailable.getClass().getSimpleName());}LinearLayout composer=surface(content);add(composer,label("Share something new",17,text,true));gap(composer,10);LinearLayout actions=row();actions.addView(button("Create a post",true,()->{detail("Create post");compose(null);}),new LinearLayout.LayoutParams(0,dp(46),1));hgap(actions,8);actions.addView(button("Notes",false,()->extras().openNotes()),new LinearLayout.LayoutParams(0,dp(46),1));add(composer,actions);gap(content,2);add(content,label("Latest posts",18,text,true));gap(content,12);}
             if(posts.length()==0&&cursor==null)empty("You're all caught up","New public posts will appear here.");
             for(int i=0;i<posts.length();i++)postCard(posts.getJSONObject(i),true);
             if(posts.length()==20){String next=str(posts.getJSONObject(posts.length()-1),"created_at");TextView more=button("Load more",false,()->{View last=content.getChildAt(content.getChildCount()-1);content.removeView(last);home(next);});add(content,more);}
@@ -234,19 +278,19 @@ public final class NativeActivity extends Activity {
     private void openAlert(JSONObject notification){String url=str(notification,"action_url");try{Uri u=Uri.parse(url);if(u.getScheme()!=null||u.getAuthority()!=null)throw new Exception();List<String> path=u.getPathSegments();if(path.size()==2&&path.get(0).equals("post")){String id=SupabaseApi.uuid(path.get(1));detail("Post");loading();task(()->api.postDetail(id),p->{content.removeAllViews();postCard(p,true);},null);return;}if(path.size()==2&&path.get(0).equals("profile")){String id=SupabaseApi.uuid(path.get(1));detail("Profile");profile(id);return;}if(path.size()==1&&path.get(0).equals("messages")){String friend=u.getQueryParameter("friend");if(u.getQueryParameter("call")!=null){message("Native voice and video calls are not supported yet.");return;}showTab("Chats");if(friend!=null)messenger.openFriend(SupabaseApi.uuid(friend));return;}if(path.size()==1&&path.get(0).equals("circles")){String id=u.getQueryParameter("circle");if(id!=null){task(()->api.circleDetail(id),g->openCircle(g,false),null);return;}showTab("Circles");return;}}catch(Exception ignored){}
         new AlertDialog.Builder(this).setTitle(str(notification,"title")).setMessage(str(notification,"message")+"\n\nThis alert has been marked read. Its detailed screen is not part of the native preview yet.").setPositiveButton("OK",null).show();}
     private void profile(String id){loading();task(()->new Object[]{api.profile(id),api.profilePosts(id)},data->{content.removeAllViews();JSONObject p=(JSONObject)data[0];JSONArray posts=(JSONArray)data[1];LinearLayout hero=surface(content);LinearLayout who=row();View a=avatarView(display(p),str(p,"avatar_url"));who.addView(a,new LinearLayout.LayoutParams(dp(72),dp(72)));hgap(who,14);LinearLayout name=column();add(name,label(display(p),22,text,true));gap(name,6);add(name,label("@"+str(p,"username"),14,secondary,false));who.addView(name,new LinearLayout.LayoutParams(0,-2,1));add(hero,who);gap(hero,12);if(!str(p,"bio").isEmpty())add(hero,label(str(p,"bio"),14,text,false));gap(hero,13);add(hero,label(p.optInt("followers_count",0)+" followers   ·   "+p.optInt("following_count",0)+" following",13,secondary,true));
-        if(id.equals(api.userId())){gap(hero,14);add(hero,button("Edit profile",false,()->editProfile(p)));gap(hero,8);add(hero,button("Close Friends",false,extras::openCloseFriends));gap(hero,8);add(hero,button("My notes",false,extras::openNotes));gap(hero,8);add(hero,button("Sign out",false,()->new AlertDialog.Builder(this).setTitle("Sign out?").setNegativeButton("Cancel",null).setPositiveButton("Sign out",(d,w)->{task(()->{api.logout();return true;},ok->{imageCache.clear();loginScreen();},null);}).show()));}
-        gap(hero,12);add(hero,label("Native preview • 1.2.0\nVoice/video calls, chat attachments, private media, account themes and closed-app push are not yet supported here.",12,secondary,false));add(content,label("Public posts",18,text,true));gap(content,10);for(int i=0;i<posts.length();i++)postCard(posts.getJSONObject(i),true);if(posts.length()==0)empty("No public posts","Posts appear here once shared.");},()->profile(id));}
+        if(id.equals(api.userId())){gap(hero,14);add(hero,button("Edit profile",false,()->editProfile(p)));gap(hero,8);add(hero,button("Close Friends",false,()->extras().openCloseFriends()));gap(hero,8);add(hero,button("My notes",false,()->extras().openNotes()));gap(hero,8);add(hero,button("Sign out",false,()->new AlertDialog.Builder(this).setTitle("Sign out?").setNegativeButton("Cancel",null).setPositiveButton("Sign out",(d,w)->{task(()->{api.logout();return true;},ok->{imageCache.clear();loginScreen();},null);}).show()));}
+        gap(hero,12);add(hero,label("Native preview • 1.2.1\nVoice/video calls, chat attachments, private media, account themes and closed-app push are not yet supported here.",12,secondary,false));add(content,label("Public posts",18,text,true));gap(content,10);for(int i=0;i<posts.length();i++)postCard(posts.getJSONObject(i),true);if(posts.length()==0)empty("No public posts","Posts appear here once shared.");},()->profile(id));}
     private void editProfile(JSONObject p){LinearLayout fields=column();fields.setPadding(dp(20),dp(8),dp(20),dp(10));EditText name=input("Display name",false);name.setText(str(p,"display_name"));add(fields,name);gap(fields,10);EditText bio=input("Bio",false);bio.setText(str(p,"bio"));bio.setSingleLine(false);bio.setMinLines(3);add(fields,bio);AlertDialog d=new AlertDialog.Builder(this).setTitle("Edit profile").setView(fields).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();d.show();d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String n=name.getText().toString().trim(),b=bio.getText().toString();if(n.isEmpty()||n.length()>60||b.length()>500){message("Enter a name and shorter bio.");return;}task(()->{api.patch("profiles",SupabaseApi.json("display_name",n,"bio",b),"id","eq."+SupabaseApi.uuid(api.userId()));return true;},ok->{d.dismiss();profile(api.userId());},null);});}
     @Override protected void onResume(){
         super.onResume();
         if(messenger!=null)messenger.resume();
-        if(api!=null&&api.signedIn()&&body!=null&&body.isAttachedToWindow()){
+        if(opened&&api!=null&&api.signedIn()&&body!=null&&body.isAttachedToWindow()){
             final int g=generation;
             io.execute(()->{try{api.validateActiveAccount();}catch(SupabaseApi.ApiError ex){if(ex.status==401||ex.status==403)runOnUiThread(()->{if(g==generation&&!isFinishing()){api.clear();loginScreen();message(ex.getMessage());}});}catch(Exception ignored){}});
         }
     }
     @Override protected void onPause(){if(messenger!=null)messenger.pause();if(media!=null)media.pause();super.onPause();}
-    @Override public void onBackPressed(){if(messenger!=null&&messenger.back())return;if(detailTitle!=null)showTab(tab);else if(!"Home".equals(tab)&&api.signedIn())showTab("Home");else super.onBackPressed();}
+    @Override public void onBackPressed(){if(!opened){super.onBackPressed();return;}if(messenger!=null&&messenger.back())return;if(detailTitle!=null)showTab(tab);else if(!"Home".equals(tab)&&api.signedIn())showTab("Home");else super.onBackPressed();}
     @Override protected void onDestroy(){closeMessenger();if(media!=null)media.close();if(extras!=null)extras.clear();io.shutdownNow();imageIo.shutdownNow();imageCache.clear();super.onDestroy();}
     /** Native vector nav icons (Canvas strokes, no web fonts/images). */
     private final class Glyph extends View {

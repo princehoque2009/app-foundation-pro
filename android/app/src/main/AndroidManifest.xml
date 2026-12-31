@@ -8,5 +8,8 @@
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|uiMode">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
+        <!-- Keep explicit launches from shortcuts created before the native rewrite. -->
+        <activity-alias android:name=".MainActivity" android:targetActivity=".NativeActivity" android:exported="true" />
+        <activity-alias android:name="com.google.androidbrowserhelper.trusted.LauncherActivity" android:targetActivity=".NativeActivity" android:exported="true" />
     </application>
 </manifest>
