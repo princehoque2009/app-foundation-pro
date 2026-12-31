@@ -50,9 +50,10 @@ interface PostCardProps {
   comments: number;
   timestamp: string;
   visibility?: string | null;
+  priority?: boolean;
 }
 
-export const PostCard = ({ id, author, content, image, video, mediaItems, likes, comments, timestamp, visibility }: PostCardProps) => {
+export const PostCard = ({ id, author, content, image, video, mediaItems, likes, comments, timestamp, visibility, priority = false }: PostCardProps) => {
   const resolvedImage = useCloseFriendsMedia(image);
   const resolvedVideo = useCloseFriendsMedia(video);
   const isCloseFriends = visibility === "close_friends" || isCloseFriendsMedia(image) || isCloseFriendsMedia(video);
@@ -197,14 +198,14 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
         {/* Media */}
         {mediaItems && mediaItems.length > 0 ? (
           <div className="prangon-post-media relative bg-muted/30 cursor-pointer overflow-hidden select-none border border-border/40" onDoubleClick={handleDoubleTap} onContextMenu={(e) => e.preventDefault()}>
-            <MediaCarousel media={mediaItems} onDoubleClick={handleDoubleTap} />
+            <MediaCarousel media={mediaItems} onDoubleClick={handleDoubleTap} priority={priority} />
             <AnimatePresence>{showHeartAnimation && <motion.div initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 1.8, opacity: 0 }} transition={{ duration: 0.5, ease: "easeOut" }} className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"><span className="text-7xl drop-shadow-2xl">{getReactionMeta(myReaction || "love").emoji}</span></motion.div>}</AnimatePresence>
           </div>
         ) : (image || video) && (
           <div className="prangon-post-media relative bg-muted/30 cursor-pointer overflow-hidden select-none border border-border/40" onDoubleClick={handleDoubleTap} onContextMenu={(e) => e.preventDefault()}>
             {image && resolvedImage.url && <>
               {!isImageLoaded && <div className="prangon-post-placeholder w-full shimmer rounded-none" />}
-              <img src={resolvedImage.url} alt="Post" className={cn("prangon-post-image w-full object-contain transition-opacity duration-300", isImageLoaded ? "opacity-100" : "opacity-0 h-0")} loading="lazy" onLoad={() => setIsImageLoaded(true)} onError={() => setIsImageLoaded(true)} draggable={false} />
+              <img src={resolvedImage.url} alt="Post" className={cn("prangon-post-image w-full object-contain transition-opacity duration-300", isImageLoaded ? "opacity-100" : "opacity-0 h-0")} loading={priority ? "eager" : "lazy"} decoding="async" fetchPriority={priority ? "high" : "low"} onLoad={() => setIsImageLoaded(true)} onError={() => setIsImageLoaded(true)} draggable={false} />
             </>}
             {video && resolvedVideo.url && <PrangonVideoPlayer src={resolvedVideo.url} className="prangon-post-video w-full" compact />}
             {(resolvedImage.loading || resolvedVideo.loading) && <div className="prangon-post-placeholder shimmer" />}
@@ -229,14 +230,14 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
         <div className="prangon-post-actions p-2.5 sm:px-4 pt-3">
           <div className="prangon-post-actions-row">
               <ReactionTrayButton currentReaction={myReaction} count={likeCount} onReact={handleReact} disabled={toggleReaction.isPending} />
-              <Button variant="ghost" size="sm" className="h-9 gap-1.5 rounded-full px-3 text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-all" aria-label={comments ? `Comments (${comments})` : "Comment"} onClick={() => setShowComments(true)}>
+              <Button variant="ghost" size="sm" className="prangon-post-action-control h-11 w-full min-w-0 px-2 text-muted-foreground hover:text-foreground" aria-label={comments ? `Comments (${comments})` : "Comment"} onClick={() => setShowComments(true)}>
                 <MessageCircle className="h-[20px] w-[20px]" strokeWidth={1.75} />
                 {comments > 0 && <span className="text-[13px] font-semibold tabular-nums">{compactCount(comments)}</span>}
               </Button>
-              <Button variant="ghost" size="sm" className="h-9 rounded-full px-3 text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-all" aria-label="Share post" onClick={handleShare}>
+              <Button variant="ghost" size="sm" className="prangon-post-action-control h-11 w-full min-w-0 px-2 text-muted-foreground hover:text-foreground" aria-label="Share post" onClick={handleShare}>
                 <Share2 className="h-[19px] w-[19px]" strokeWidth={1.75} />
               </Button>
-            <Button variant="ghost" size="sm" className="h-9 w-9 rounded-full hover:bg-muted/80 transition-all" aria-label={isSaved ? "Remove saved post" : "Save post"} aria-pressed={!!isSaved} onClick={() => { if (isSaved) unsavePost.mutate(id); else savePost.mutate(id); }} disabled={savePost.isPending || unsavePost.isPending}>
+            <Button variant="ghost" size="sm" className="prangon-post-action-control h-11 w-full min-w-0 px-2 text-muted-foreground hover:text-foreground" aria-label={isSaved ? "Remove saved post" : "Save post"} aria-pressed={!!isSaved} onClick={() => { if (isSaved) unsavePost.mutate(id); else savePost.mutate(id); }} disabled={savePost.isPending || unsavePost.isPending}>
               <Bookmark className={cn("h-[19px] w-[19px] transition-all", isSaved ? "fill-primary text-primary" : "text-muted-foreground")} strokeWidth={isSaved ? 2 : 1.75} />
             </Button>
           </div>

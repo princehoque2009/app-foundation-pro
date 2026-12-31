@@ -153,7 +153,7 @@ export const ReactionTrayButton = ({
         onContextMenu={(e) => { e.preventDefault(); setTrayOpen(true); }}
         whileTap={{ scale: 0.92 }}
         className={cn(
-          "h-10 px-3 rounded-full hover:bg-muted/60 transition-all flex items-center gap-1.5",
+          "prangon-post-action-control h-11 w-full min-w-0 px-2",
           hasReacted && "text-primary"
         )}
       >

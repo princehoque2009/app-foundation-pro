@@ -1,9 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useCloseFriendsMedia } from "@/hooks/useCloseFriendsMedia";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { motion, AnimatePresence } from "framer-motion";
 import { PrangonVideoPlayer } from "@/components/video/PrangonVideoPlayer";
 
 interface MediaItem {
@@ -17,11 +16,13 @@ interface MediaCarouselProps {
   media: MediaItem[];
   onDoubleClick?: () => void;
   className?: string;
+  priority?: boolean;
 }
 
-export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarouselProps) => {
+export const MediaCarousel = ({ media, onDoubleClick, className, priority = false }: MediaCarouselProps) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isImageLoaded, setIsImageLoaded] = useState(false);
+  const pointerStartX = useRef<number | null>(null);
 
   const resolved = useCloseFriendsMedia(media?.[currentIndex]?.media_url);
   if (!media || media.length === 0 || !media[currentIndex]) return null;
@@ -51,6 +52,20 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
     }
   };
 
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    pointerStartX.current = event.clientX;
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const startX = pointerStartX.current;
+    pointerStartX.current = null;
+    if (startX === null) return;
+    const deltaX = event.clientX - startX;
+    if (deltaX < -48) handleSwipe("left");
+    else if (deltaX > 48) handleSwipe("right");
+  };
+
   return (
     <div
       className={cn(
@@ -58,22 +73,11 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
         className
       )}
       onDoubleClick={onDoubleClick}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={() => { pointerStartX.current = null; }}
     >
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={currentIndex}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="w-full min-w-0 max-w-full [touch-action:pan-y]"
-          drag={hasMultiple ? "x" : false}
-          dragConstraints={{ left: 0, right: 0 }}
-          onDragEnd={(_, info) => {
-            if (info.offset.x < -50) handleSwipe("left");
-            else if (info.offset.x > 50) handleSwipe("right");
-          }}
-        >
+      <div className="w-full min-w-0 max-w-full [touch-action:pan-y]">
           {resolved.loading ? <div className="prangon-post-placeholder shimmer" /> : resolved.unavailable ? <div className="py-16 text-center text-sm text-muted-foreground">Private media unavailable.</div> : currentMedia.media_type === "video" ? (
             <PrangonVideoPlayer
               src={resolved.url || ""}
@@ -92,9 +96,9 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
                   "prangon-post-image w-full object-contain transition-opacity duration-200 pointer-events-none select-none",
                   isImageLoaded ? "opacity-100" : "opacity-0 h-0"
                 )}
-                loading="eager"
+                loading={priority && currentIndex === 0 ? "eager" : currentIndex === 0 ? "lazy" : "eager"}
                 decoding="async"
-                fetchPriority="high"
+                fetchPriority={priority && currentIndex === 0 ? "high" : currentIndex === 0 ? "low" : "auto"}
                 onLoad={() => setIsImageLoaded(true)}
                 onError={() => setIsImageLoaded(true)}
                 draggable={false}
@@ -102,8 +106,7 @@ export const MediaCarousel = ({ media, onDoubleClick, className }: MediaCarousel
               />
             </>
           )}
-        </motion.div>
-      </AnimatePresence>
+      </div>
 
       {/* Navigation Arrows */}
       {hasMultiple && (

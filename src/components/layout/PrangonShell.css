@@ -119,8 +119,21 @@
 .prangon-post-caption { overflow-wrap: anywhere; }
 .prangon-caption-more { display: none; }
 .prangon-post-caption button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: start; }
-.prangon-post-actions-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(44px, .75fr) minmax(44px, .75fr); align-items: center; gap: 2px; }
-.prangon-post-actions-row > button, .prangon-post-actions-row > div > button { width: 100%; padding-inline: 3px; min-height: 44px; min-width: 44px; white-space: nowrap; display: flex; align-items: center; justify-content: center; }
+.prangon-post-actions-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 6px; }
+.prangon-post-action-control,
+.prangon-post-actions-row > button,
+.prangon-post-actions-row > div > button {
+  width: 100%; height: 44px; min-height: 44px; min-width: 0; padding-inline: 6px;
+  white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid hsl(var(--border) / .48); border-radius: 9999px;
+  background: hsl(var(--muted) / .48); transition: background-color 180ms ease, border-color 180ms ease, transform 180ms cubic-bezier(.2,.8,.2,1);
+}
+.prangon-post-action-control:hover,
+.prangon-post-actions-row > button:hover,
+.prangon-post-actions-row > div > button:hover { background: hsl(var(--muted) / .78); border-color: hsl(var(--border) / .8); }
+.prangon-post-action-control:active,
+.prangon-post-actions-row > button:active,
+.prangon-post-actions-row > div > button:active { transform: scale(.96); }
 .prangon-post-actions-row > div { min-width: 0; }
 .prangon-post-actions-row button svg { flex-shrink: 0; }
 .prangon-post-actions-row .prangon-reaction-tray { width: max-content; max-width: calc(100vw - 40px); gap: 2px; padding: 4px; }
