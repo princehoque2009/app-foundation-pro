@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+import { encryptText } from "@/lib/chatCrypto";
 import { pushConversationActivity } from "@/lib/push";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -46,6 +48,8 @@ export const StoryViewer = ({
   const [progress, setProgress] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [replyText, setReplyText] = useState("");
+  const replySendingRef = useRef(false);
+  const [replySending, setReplySending] = useState(false);
   const [showViewers, setShowViewers] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [flyingReaction, setFlyingReaction] = useState<string | null>(null);
@@ -465,11 +469,12 @@ export const StoryViewer = ({
                     <Button
                       size="icon"
                       className="rounded-full h-10 w-10 bg-coral-gradient text-white"
+                      disabled={replySending}
                       onClick={async (e) => {
                         e.stopPropagation();
                         const value = replyText.trim();
-                        if (!value || !user?.id || !currentStory) return;
-                        setReplyText("");
+                        if (!value || !user?.id || !currentStory || replySendingRef.current) return;
+                        replySendingRef.current=true;setReplySending(true);
                         try {
                           const { data: convId, error: convErr } = await supabase.rpc(
                             "get_or_create_direct_conversation" as any,
@@ -479,14 +484,16 @@ export const StoryViewer = ({
                           const { error: messageError } = await supabase.from("messages").insert({
                             conversation_id: convId as unknown as string,
                             sender_id: user.id,
-                            content: value,
+                            content: await encryptText(convId as unknown as string,value),
                             reply_to_story_id: currentStory.id,
                           } as any);
                           if (messageError) throw messageError;
+                          setReplyText(previous=>previous.trim()===value?"":previous);
                           void pushConversationActivity(convId as unknown as string);
                         } catch (err) {
                           console.error("Story reply failed", err);
-                        }
+                          toast.error("Could not send reply. Please try again.");
+                        } finally { replySendingRef.current=false;setReplySending(false); }
                       }}
                     >
                       <Send className="h-4 w-4" />

@@ -68,53 +68,9 @@ export const useConversations = () => {
 
   const createConversation = useMutation({
     mutationFn: async (otherUserId: string) => {
-      try {
-        // Check if conversation already exists
-        const { data: existing }: any = await supabase
-          .from("conversation_participants" as any)
-          .select("conversation_id")
-          .eq("user_id", user?.id);
-
-        if (existing) {
-          for (const conv of existing) {
-            const { data: otherParticipant }: any = await supabase
-              .from("conversation_participants" as any)
-              .select("user_id")
-              .eq("conversation_id", conv.conversation_id)
-              .eq("user_id", otherUserId)
-              .maybeSingle();
-
-            if (otherParticipant) {
-              return conv.conversation_id;
-            }
-          }
-        }
-
-        // Create new conversation
-        const { data: conversation, error: convError }: any = await supabase
-          .from("conversations" as any)
-          .insert({})
-          .select()
-          .single();
-
-        if (convError) throw convError;
-        if (!conversation) throw new Error("Failed to create conversation");
-
-        // Add participants
-        const { error: participantsError } = await supabase
-          .from("conversation_participants" as any)
-          .insert([
-            { conversation_id: conversation.id, user_id: user?.id },
-            { conversation_id: conversation.id, user_id: otherUserId },
-          ]);
-
-        if (participantsError) throw participantsError;
-
-        return conversation.id;
-      } catch (error) {
-        console.error("Error creating conversation:", error);
-        throw error;
-      }
+      const {data,error}=await supabase.rpc("get_or_create_direct_conversation",{p_other_user:otherUserId});
+      if(error||!data)throw error||new Error("Conversation could not be opened");
+      return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["conversations"] });
