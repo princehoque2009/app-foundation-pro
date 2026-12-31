@@ -31,6 +31,7 @@ test {
  classpath+=files(fileTree(layout.buildDirectory.dir('test-aars')){include '*.jar'})
  testLogging{events 'passed','failed','skipped';exceptionFormat 'full'}
  maxHeapSize='768m'
+ jvmArgs '--add-opens=java.base/java.io=ALL-UNNAMED'
  systemProperty 'robolectric.enabledSdks', (findProperty('testSdks') ?: '23,26,30,35').toString()
  systemProperty 'prangon.music.dir', file('../app/src/main/assets/music').absolutePath
  if(findProperty('previewDir')){systemProperty 'prangon.preview.dir',findProperty('previewDir').toString();systemProperty 'preview.dir',findProperty('previewDir').toString();systemProperty 'prangon.editor.preview.dir',findProperty('previewDir').toString()}
