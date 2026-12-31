@@ -46,7 +46,7 @@ export const PanelActionCards = ({
             <Card
               className={cn(
                 "p-4 transition-all",
-                !action.disabled && "cursor-pointer hover:bg-muted/50 hover:shadow-md",
+                !action.disabled && "cursor-pointer hover:bg-muted/50 ",
                 action.disabled && "opacity-50"
               )}
               onClick={action.disabled ? undefined : action.onClick}
@@ -96,13 +96,12 @@ export const PanelActionCards = ({
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: index * 0.05 }}
-          whileHover={{ scale: action.disabled ? 1 : 1.02 }}
           whileTap={{ scale: action.disabled ? 1 : 0.98 }}
         >
           <Card
             className={cn(
               "p-4 h-full transition-all relative overflow-hidden",
-              !action.disabled && "cursor-pointer hover:bg-muted/50 hover:shadow-md",
+              !action.disabled && "cursor-pointer hover:bg-muted/50 ",
               action.disabled && "opacity-50"
             )}
             onClick={action.disabled ? undefined : action.onClick}

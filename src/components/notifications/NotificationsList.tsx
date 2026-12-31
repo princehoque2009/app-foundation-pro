@@ -3,9 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNotifications } from "@/hooks/useNotifications";
+import { useViewedNotifications } from "@/hooks/useViewedNotifications";
+import { useRef,useState } from "react";
 import {
   Heart, MessageCircle, UserPlus, Eye, Bell, UserCircle, AtSign, Settings, Send,
-  CheckCircle, Star, Users, Megaphone, ThumbsUp, Reply, PhoneIncoming,
+  Star, Users, Megaphone, ThumbsUp, Reply, PhoneIncoming,
 } from "lucide-react";
 import { formatDistanceToNow, isToday, isThisWeek } from "date-fns";
 import { useNavigate } from "react-router-dom";
@@ -97,7 +99,7 @@ type Notification = ReturnType<typeof useNotifications>["notifications"][number]
 
 // Stable component identity prevents rows from remounting on query refresh.
 const NotificationItem = ({ notification, onSelect }: { notification: Notification; onSelect: (notification: Notification) => void }) => (
-    <div data-notification-id={notification.id}>
+    <div data-notification-id={notification.id} data-unread={!notification.is_read}>
       <button
         className={cn(
           "w-full flex items-start gap-3 p-3 rounded-2xl transition-colors text-left hover:bg-muted/50",
@@ -169,11 +171,13 @@ const EmptyState = ({ message }: { message: string }) => (
 
 
 export const NotificationsList = () => {
-  const { notifications, isLoading, isError, refetch, unreadCount, markAsRead, markAllAsRead } = useNotifications();
+  const { notifications, isLoading, isError, refetch, unreadCount,userId,markViewed } = useNotifications();
+  const [tab,setTab]=useState("all");const list=useRef<HTMLDivElement>(null);
+  const viewed=useViewedNotifications(list,userId,notifications.filter(n=>!n.is_read).map(n=>n.id),tab,(owner,ids)=>markViewed.mutateAsync({owner,ids}));
   const navigate = useNavigate();
 
   const handleNotificationClick = (notification: Notification) => {
-    markAsRead.mutate(notification.id);
+    viewed(notification.id);
     if (typeof notification.action_url === "string" && /^\/(?![\/\\])/.test(notification.action_url)) {
       navigate(notification.action_url);
     }
@@ -208,22 +212,13 @@ export const NotificationsList = () => {
 
 
   return (
-    <div className="space-y-3">
-      {/* Header actions */}
+    <div ref={list} className="space-y-3">
+      {/* Only viewed notifications are marked read. */}
       <div className="flex min-h-11 items-center justify-between gap-2 px-1">
           <Badge variant={unreadCount > 0 ? "default" : "secondary"} className="px-2.5 py-0.5 rounded-full text-xs">
             {unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
           </Badge>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => markAllAsRead.mutate()}
-            disabled={markAllAsRead.isPending || unreadCount === 0}
-            className="text-xs text-primary"
-          >
-            <CheckCircle className="h-3.5 w-3.5 mr-1" />
-            Mark all read
-          </Button>
+
       </div>
 
       {notifications.length === 0 ? (
@@ -237,7 +232,7 @@ export const NotificationsList = () => {
           </p>
         </div>
       ) : (
-        <Tabs defaultValue="all" className="w-full">
+        <Tabs value={tab} onValueChange={setTab} className="w-full">
           <TabsList className="lg-bar w-full grid grid-cols-4 h-11 rounded-2xl p-1 gap-1">
             <TabsTrigger
               value="all"

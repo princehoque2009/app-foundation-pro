@@ -2,7 +2,8 @@ import { MapPin, Calendar, User, Link2, Mail, Shield, Heart, Sparkles } from "lu
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { format, formatDistanceToNow } from "date-fns";
-import { getCountryName, getCountryFlag } from "@/lib/countries";
+import { getCountryName } from "@/lib/countries";
+import { CountryFlag } from "./CountryFlag";
 import type { SocialLinksMap } from "./SocialLinks";
 
 interface ProfileAboutSectionProps {
@@ -108,7 +109,7 @@ export const ProfileAboutSection = ({
               <MapPin className="h-4 w-4 text-muted-foreground" />
               <span className="text-muted-foreground">From</span>
               <span className="text-foreground flex items-center gap-1.5">
-                <span className="text-base">{getCountryFlag(country)}</span>
+                <CountryFlag country={country} />
                 {getCountryName(country)}
               </span>
             </div>

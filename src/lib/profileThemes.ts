@@ -11,7 +11,7 @@ const themes = [
     swatch:["#f8e9e7","#ff746e","#f4f0ef"],
   },
   {
-    id:"nitro",label:"Nitro",description:"Monochrome · animated ring",verifiedOnly:false,
+    id:"nitro",label:"Nitro",description:"Monochrome · crisp contrast ring",verifiedOnly:false,
     coverLight:"linear-gradient(135deg,#101319,#30343b,#080a0c)",coverDark:"linear-gradient(135deg,#101319,#30343b,#080a0c)",
     accentLight:"#252b34",accentDark:"#f4f6fa",nameLight:"#1b2028",nameDark:"#f3f4f8",
     swatch:["#0b0d10","#4b5059","#e9ecf0"],

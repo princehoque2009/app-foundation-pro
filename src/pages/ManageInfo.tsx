@@ -65,7 +65,7 @@ const ManageInfo = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Seo title="Manage Your Information — Prangon" description="Access, download, edit or delete the personal information Prangon holds about your account." path="/manage-info" />
+      <Seo title="Manage Your Information on Prangon" description="Access, download, edit or delete the personal information Prangon holds about your account." path="/manage-info" />
       {/* Header */}
       <div className="sticky top-0 z-40 bg-background/80 backdrop-blur-xl border-b border-border">
         <div className="flex items-center h-14 px-4 max-w-screen-xl mx-auto">

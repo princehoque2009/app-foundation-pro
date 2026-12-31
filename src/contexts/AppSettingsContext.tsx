@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { isNativeAndroid } from "@/lib/platform";
+import { createContext, useContext, useEffect, useState, useRef, useCallback, ReactNode } from "react";
+import { supabase, fetchPublicStartupSettings } from "@/integrations/supabase/client";
+import { StartupRequestError, startupDeadline, retryStartup } from "@/lib/startupRequests";
 import { toast } from "@/hooks/use-toast";
 
 export interface AppSettings {
@@ -53,50 +53,30 @@ export const AppSettingsProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [startupError, setStartupError] = useState(false);
 
-  const fetchSettings = async () => {
-    try {
-      const { data, error } = await supabase
-        .from("app_settings")
-        .select("setting_key, setting_value");
-
-      if (error) {
-        if (isNativeAndroid) setStartupError(true);
-        console.error("Error fetching app settings:", error);
-        setLoading(false);
-        return;
-      }
-
-      if (data) {
-        setStartupError(false);
-        const newSettings: AppSettings = { ...DEFAULT_SETTINGS };
-        
-        data.forEach((setting) => {
-          const key = setting.setting_key as keyof AppSettings;
-          const value = setting.setting_value;
-          
-          if (key in newSettings) {
-            if (typeof DEFAULT_SETTINGS[key] === "boolean") {
-              (newSettings[key] as boolean) = value === true || value === "true";
-            } else if (typeof DEFAULT_SETTINGS[key] === "number") {
-              (newSettings[key] as number) = typeof value === "number" ? value : parseInt(String(value), 10) || DEFAULT_SETTINGS[key] as number;
-            }
+  const alive=useRef(true),pending=useRef<Promise<void>|null>(null),queued=useRef(false);
+  const fetchSettings=useCallback((refresh=false):Promise<void>=>{
+    if(pending.current){if(refresh)queued.current=true;return pending.current;}
+    const work=async()=>{
+      do {
+        queued.current=false;
+        try{
+          let rows:Awaited<ReturnType<typeof fetchPublicStartupSettings>>;
+          try{rows=await startupDeadline(undefined,5500,fetchPublicStartupSettings);}catch(e){
+            if(!retryStartup(0,e)&&!(e instanceof TypeError))throw e;
+            await new Promise(resolve=>setTimeout(resolve,250));rows=await startupDeadline(undefined,5500,fetchPublicStartupSettings);
           }
-        });
-        
-        setSettings(newSettings);
-      }
-    } catch (err) {
-      if (isNativeAndroid) setStartupError(true);
-      console.error("Failed to fetch app settings:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Initial fetch
-  useEffect(() => {
-    fetchSettings();
-  }, []);
+          if(!rows.some(r=>r.setting_key==="maintenance_mode"&&(r.setting_value===true||r.setting_value===false||r.setting_value==="true"||r.setting_value==="false")))throw new StartupRequestError("Could not verify maintenance status");
+          const next:AppSettings={...DEFAULT_SETTINGS};
+          for(const row of rows){const key=row.setting_key as keyof AppSettings,value=row.setting_value;if(!(key in next))continue;if(typeof DEFAULT_SETTINGS[key]==="boolean"){if(value===true||value===false||value==="true"||value==="false")(next[key] as boolean)=value===true||value==="true";}else if(typeof DEFAULT_SETTINGS[key]==="number"){const n=Number(value);if(Number.isFinite(n))(next[key] as number)=n;}}
+          if(alive.current){setSettings(next);setStartupError(false);}
+        }catch{if(alive.current)setStartupError(true);}
+        finally{if(alive.current)setLoading(false);}
+      }while(queued.current&&alive.current);
+    };
+    const started=work().finally(()=>{pending.current=null;});pending.current=started;return started;
+  },[]);
+  // Public settings can start alongside auth; do not wait for encrypted/native session.
+  useEffect(()=>{alive.current=true;void fetchSettings();return()=>{alive.current=false;};},[fetchSettings]);
 
   // Real-time subscription for immediate updates
   useEffect(() => {
@@ -110,9 +90,8 @@ export const AppSettingsProvider = ({ children }: { children: ReactNode }) => {
           table: "app_settings",
         },
         (payload) => {
-          console.log("App settings changed:", payload);
           // Immediately refetch to ensure consistency
-          fetchSettings();
+          void fetchSettings(true);
           
           // Show toast for important changes
           if (payload.new && typeof payload.new === "object" && "setting_key" in payload.new) {
@@ -135,7 +114,7 @@ export const AppSettingsProvider = ({ children }: { children: ReactNode }) => {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [fetchSettings]);
 
   const isFeatureEnabled = (feature: keyof AppSettings): boolean => {
     const value = settings[feature];
@@ -148,7 +127,7 @@ export const AppSettingsProvider = ({ children }: { children: ReactNode }) => {
         settings,
         loading,
         startupError,
-        refetch: fetchSettings,
+        refetch: () => fetchSettings(true),
         isFeatureEnabled,
       }}
     >
@@ -164,7 +143,7 @@ export const useAppSettings = () => {
     return {
       settings: DEFAULT_SETTINGS,
       loading: false,
-      startupError: false,
+      startupError: true,
       refetch: async () => {},
       isFeatureEnabled: () => true,
     };

@@ -88,7 +88,7 @@ export const SocialLinksDisplay = ({ links, className, size = "md" }: Props) => 
             rel="noreferrer noopener"
             aria-label={p.label}
             className={cn(
-              "rounded-full text-white flex items-center justify-center transition-transform hover:scale-110 active:scale-95 shadow-sm",
+              "rounded-full text-white flex items-center justify-center transition-transform active:scale-95 shadow-sm",
               `bg-gradient-to-br ${p.gradient}`,
               iconSize
             )}

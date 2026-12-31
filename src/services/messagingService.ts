@@ -142,9 +142,9 @@ export const sendMediaMessage = async (
   await set(newMessageRef, message);
   
   // Update chat list
-  const mediaText = mediaType === "image" ? "📷 Photo" : 
-                    mediaType === "video" ? "🎥 Video" :
-                    mediaType === "audio" ? "🎵 Audio" : "📎 File";
+  const mediaText = mediaType === "image" ? "Photo" : 
+                    mediaType === "video" ? "Video" :
+                    mediaType === "audio" ? "Audio" : "File";
   await updateChatList(chatId, senderId, receiverId, mediaText);
   
   return newMessageRef.key!;

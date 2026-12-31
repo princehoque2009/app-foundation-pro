@@ -149,7 +149,7 @@ export const AdminSupport = ({initialFilter}:{initialFilter?:string}) => {
           </Card>
         ) : (
           tickets?.map((ticket) => (
-            <Card key={ticket.id} className="border-0 shadow-sm hover:shadow-md transition-shadow">
+            <Card key={ticket.id} className="border-0 shadow-sm transition-shadow">
               <CardContent className="p-4">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 space-y-3">

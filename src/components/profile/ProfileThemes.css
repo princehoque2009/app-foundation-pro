@@ -26,8 +26,7 @@
 .prangon-post[data-profile-theme]:not([data-profile-theme="default"]) .profile-cosmetic-ring:not(.nitro-avatar-ring) {
   box-shadow: 0 0 0 2px var(--cosmetic-accent);
 }
-/* Existing Nitro signature animation is preserved without requiring verified
-   status. Respect reduced motion and avoid luminance-dependent text colors. */
+/* Nitro remains free and monochrome; its signature ring is static. */
 @media (prefers-reduced-motion: reduce) {
   [data-profile-theme="nitro"] .nitro-avatar-ring,
   [data-profile-theme="nitro"] .nitro-avatar-ring::before,
@@ -42,11 +41,6 @@
 
 /* Prangon Originals: four authored textures, shared between the catalog,
    edit preview and the profile. Ring treatments remain visible with user covers. */
-.profile-theme-signature {
-  border-color: color-mix(in srgb,var(--cosmetic-accent) 35%,hsl(var(--border)));
-  background: color-mix(in srgb,var(--cosmetic-accent) 8%,hsl(var(--background)));
-}
-.profile-theme-mark { width: 13px; height: 13px; border-radius:50%; background:var(--cosmetic-cover); border:1px solid var(--cosmetic-accent); }
 .theme-catalog-line { background:var(--cosmetic-accent); }
 [data-profile-theme="ocean"]:not([data-profile-theme="default"]) .profile-cosmetic-ring:not(.nitro-avatar-ring) { box-shadow:0 0 0 2px #79c8c5,0 0 0 4px hsl(var(--background)),0 0 0 5px #287d9d; }
 [data-profile-theme="rosewood"]:not([data-profile-theme="default"]) .profile-cosmetic-ring:not(.nitro-avatar-ring) { box-shadow:0 0 0 2px #d97470,0 0 0 4px hsl(var(--background)),0 0 0 5px #e9b67d; }

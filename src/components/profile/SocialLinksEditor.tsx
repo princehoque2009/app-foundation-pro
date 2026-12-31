@@ -19,7 +19,7 @@ export const SocialLinksEditor = ({ value, onChange }: Props) => {
   return (
     <div className="space-y-2">
       <Label className="text-sm font-medium">Linked accounts</Label>
-      <p className="text-xs text-muted-foreground -mt-1">Add your handles or URLs — they'll appear as icons on your profile.</p>
+      <p className="text-xs text-muted-foreground -mt-1">Add your handles or URLs. They'll appear as icons on your profile.</p>
       <div className="grid grid-cols-1 gap-2">
         {SOCIAL_PLATFORMS.map((p) => {
           const Icon = p.icon;

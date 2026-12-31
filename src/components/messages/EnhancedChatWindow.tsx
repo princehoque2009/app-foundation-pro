@@ -25,6 +25,7 @@ import {
   X,
   Reply,
   Smile,
+  Hand,
   Settings,
   User,
   BellOff,
@@ -283,7 +284,7 @@ export const EnhancedChatWindow = ({
               <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-br from-[#FF6A5A] via-[#FF3D7F] to-[#FF8A5B] flex items-center justify-center shadow-lg">
                 <Send className="h-9 w-9 text-white" />
               </div>
-              <p className="font-semibold text-foreground">Say hi 👋</p>
+              <p className="font-semibold text-foreground inline-flex items-center gap-1.5">Say hi <Hand className="h-4 w-4 text-primary" aria-hidden="true" /></p>
               <p className="text-sm mt-1">Start your conversation with {friendProfile.display_name || friendProfile.username}</p>
             </div>
           ) : (

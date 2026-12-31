@@ -73,7 +73,7 @@ const Messages = () => {
 
   // The header overlays the conversation scroll area, but its initial space is
   // always reserved. Measuring real height also handles device safe areas and
-  // text scaling without shifting when the bars temporarily hide.
+  // text scaling without shifting underneath the always-visible bar.
   useLayoutEffect(() => {
     const header = messengerHeaderRef.current;
     const panel = messengerPanelRef.current;
@@ -331,9 +331,9 @@ const Messages = () => {
 
   const renderChatsScreen = () => (
     <>
-      {/* Floating list actions stay available at every depth when idle. */}
+      {/* List actions stay available at every scroll position. */}
       <header ref={messengerHeaderRef} data-floating-bar="top" className="prangon-messenger-floating-top shrink-0 z-20 bg-background/95 backdrop-blur-md border-b border-border/60">
-        <div className="flex items-center gap-3 px-4 pt-5 pb-3">
+        <div className="messenger-header-actions flex items-center gap-3 px-4 pt-5 pb-3">
           <button
             onClick={() => navigate("/")}
             className="h-9 w-9 -ml-1 rounded-full flex items-center justify-center text-muted-foreground hover:bg-accent/60 transition-colors"
@@ -373,14 +373,16 @@ const Messages = () => {
 
         {/* Search */}
         <div className="px-4 pb-3">
-          <div className="relative flex items-center rounded-xl bg-muted/60 h-11 px-3">
+          <div className="chats-search-field relative flex items-center rounded-xl bg-muted/60 h-11 px-3">
             <Search className="h-[18px] w-[18px] text-muted-foreground shrink-0" strokeWidth={1.75} />
             <input
               ref={searchInputRef}
+              data-glass="off"
+              aria-label="Search chats"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search"
-              className="flex-1 bg-transparent border-0 outline-none px-2.5 text-[14.5px] placeholder:text-muted-foreground"
+              className="min-w-0 flex-1 bg-transparent border-0 outline-none px-2.5 text-[14.5px] placeholder:text-muted-foreground"
             />
             <button
               onClick={startVoiceSearch}
@@ -527,7 +529,7 @@ const Messages = () => {
                         )}
                       >
                         {flags.locked
-                          ? "🔒 Locked chat"
+                          ? <span className="inline-flex items-center gap-1"><Lock className="h-3 w-3 shrink-0" aria-hidden="true" /> Locked chat</span>
                           : preview?.lastMessage || `@${friend.username}`}
                       </p>
                       {hasUnread && (

@@ -1,6 +1,6 @@
 import { MainLayout } from "@/components/layout/MainLayout";
 import { motion } from "framer-motion";
-import { Zap, ArrowLeft, Gamepad2, Trophy, Target, Puzzle, Timer, Star } from "lucide-react";
+import { Zap, ArrowLeft, Gamepad2, Trophy, Target, Puzzle, Timer, Star, Flame, Gem, Rocket, Orbit, PartyPopper, CircleHelp } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
@@ -74,7 +74,7 @@ const TapChallenge = () => {
         <div className="text-center py-4">
           <p className="text-3xl font-bold text-foreground mb-1">{taps}</p>
           <p className="text-sm text-muted-foreground mb-4">
-            taps in 10 seconds {taps >= bestScore && taps > 0 ? "🎉 New Record!" : ""}
+            taps in 10 seconds {taps >= bestScore && taps > 0 && <span className="inline-flex items-center gap-1 ml-1"><PartyPopper className="h-3.5 w-3.5 text-primary" aria-hidden="true" /> New Record!</span>}
           </p>
           <Button onClick={startGame} variant="outline">
             Play Again
@@ -87,14 +87,16 @@ const TapChallenge = () => {
 
 // Mini-game: Memory Match
 const MemoryMatch = () => {
-  const emojis = ["🔥", "⭐", "💎", "🎯", "🚀", "💫"];
-  const [cards, setCards] = useState<string[]>([]);
+  const symbols = { Flame, Star, Gem, Target, Rocket, Orbit };
+  type SymbolName = keyof typeof symbols;
+  const names = Object.keys(symbols) as SymbolName[];
+  const [cards, setCards] = useState<SymbolName[]>([]);
   const [flipped, setFlipped] = useState<number[]>([]);
   const [matched, setMatched] = useState<number[]>([]);
   const [moves, setMoves] = useState(0);
 
   const initGame = useCallback(() => {
-    const shuffled = [...emojis, ...emojis].sort(() => Math.random() - 0.5);
+    const shuffled = [...names, ...names].sort(() => Math.random() - 0.5);
     setCards(shuffled);
     setFlipped([]);
     setMatched([]);
@@ -132,7 +134,7 @@ const MemoryMatch = () => {
 
       {isComplete ? (
         <div className="text-center py-4">
-          <p className="text-2xl mb-1">🎉</p>
+          <PartyPopper className="h-8 w-8 text-primary mx-auto mb-2" aria-hidden="true" />
           <p className="font-semibold text-foreground mb-1">Completed in {moves} moves!</p>
           <Button onClick={initGame} variant="outline" size="sm" className="mt-2">
             Play Again
@@ -140,20 +142,22 @@ const MemoryMatch = () => {
         </div>
       ) : (
         <div className="grid grid-cols-4 gap-2">
-          {cards.map((emoji, i) => {
+          {cards.map((symbol, i) => {
+            const SymbolIcon = symbols[symbol];
             const isFlipped = flipped.includes(i) || matched.includes(i);
             return (
               <motion.button
                 key={i}
                 whileTap={{ scale: 0.9 }}
                 onClick={() => handleFlip(i)}
+                aria-label={isFlipped ? `${symbol}${matched.includes(i) ? ", matched" : ""}` : `Hidden card ${i + 1}`}
                 className={`aspect-square rounded-xl text-lg flex items-center justify-center transition-colors font-medium ${
                   isFlipped
                     ? "bg-muted border border-border"
                     : "bg-gradient-to-br from-purple-500/20 to-pink-500/20 border border-purple-200/30 dark:border-purple-800/30"
                 }`}
               >
-                {isFlipped ? emoji : "?"}
+                {isFlipped ? <SymbolIcon className="h-6 w-6 text-primary" aria-hidden="true" /> : <CircleHelp className="h-5 w-5 text-muted-foreground" aria-hidden="true" />}
               </motion.button>
             );
           })}

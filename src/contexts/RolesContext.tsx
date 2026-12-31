@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from "react";
+import { createContext, useContext, useEffect, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { startupDeadline,startupHttpError,retryStartup,retryStartupDelay } from "@/lib/startupRequests";
 
 type AppRole = "admin" | "moderator" | "user" | "advisor" | "support";
 
@@ -20,68 +22,13 @@ const RolesContext = createContext<RolesContextType | undefined>(undefined);
 
 export const RolesProvider = ({ children }: { children: ReactNode }) => {
   const { user, loading: authLoading } = useAuth();
-  const [roles, setRoles] = useState<AppRole[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchRoles = useCallback(async () => {
-    if (!user?.id) {
-      setRoles([]);
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const { data, error } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", user.id);
-
-      if (error) {
-        console.error("Error fetching roles:", error);
-        setRoles([]);
-      } else {
-        setRoles(data?.map((r) => r.role as AppRole) || []);
-      }
-    } catch (err) {
-      console.error("Failed to fetch roles:", err);
-      setRoles([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.id]);
-
-  // Initial fetch - wait for auth to complete
-  useEffect(() => {
-    if (authLoading) return;
-    fetchRoles();
-  }, [fetchRoles, authLoading]);
-
-  // Real-time subscription for immediate role changes
-  useEffect(() => {
-    if (!user?.id) return;
-
-    const channel = supabase
-      .channel(`user-roles-${user.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "user_roles",
-          filter: `user_id=eq.${user.id}`,
-        },
-        (payload) => {
-          console.log("Role changed:", payload);
-          // Immediately refetch roles
-          fetchRoles();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user?.id, fetchRoles]);
+  const client=useQueryClient();const id=user?.id;
+  const roleQuery=useQuery({queryKey:["startup-roles",id],enabled:!!id&&!authLoading,networkMode:"always",staleTime:10000,retry:retryStartup,retryDelay:retryStartupDelay,
+    queryFn:({signal})=>startupDeadline(signal,6500,async abort=>{const {data,error,status}=await supabase.from("user_roles").select("user_id,role").eq("user_id",id!).abortSignal(abort);if(error)throw startupHttpError(status,"Could not verify account roles");const allowed=new Set<AppRole>(["admin","moderator","user","advisor","support"]);return (data??[]).filter(r=>r.user_id===id&&allowed.has(r.role as AppRole)).map(r=>r.role as AppRole);})});
+  const roles=id&&!roleQuery.isError?roleQuery.data??[]:[];const loading=!!id&&roleQuery.isLoading;
+  const fetchRoles=async()=>{if(id)await roleQuery.refetch();};
+  // An account switch cannot reuse another user's roles or late response.
+  useEffect(()=>{if(!id)return;const channel=supabase.channel(`user-roles-${id}`).on("postgres_changes",{event:"*",schema:"public",table:"user_roles",filter:`user_id=eq.${id}`},()=>{void client.invalidateQueries({queryKey:["startup-roles",id],exact:true});}).subscribe();return()=>{void supabase.removeChannel(channel);};},[client,id]);
 
   const hasRole = (role: AppRole): boolean => roles.includes(role);
   const hasAnyRole = (checkRoles: AppRole[]): boolean => 

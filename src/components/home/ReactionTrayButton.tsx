@@ -122,14 +122,13 @@ export const ReactionTrayButton = ({
                   initial={{ opacity: 0, y: 8, scale: 0.6 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{ delay: i * 0.025, type: "spring", stiffness: 460, damping: 18 }}
-                  whileHover={{ scale: 1.35, y: -6 }}
                   whileTap={{ scale: 1.1 }}
                   onClick={(e) => { e.stopPropagation(); handlePick(r.key); }}
                   title={r.label}
                   aria-label={r.label}
                   className={cn(
                     "h-10 w-10 flex items-center justify-center rounded-full text-2xl",
-                    "bg-gradient-to-br shadow-md hover:shadow-lg transition-shadow",
+                    "bg-gradient-to-br shadow-md transition-shadow",
                     r.color,
                     currentReaction === r.key && `ring-2 ring-offset-2 ring-offset-popover ${r.ring}`
                   )}

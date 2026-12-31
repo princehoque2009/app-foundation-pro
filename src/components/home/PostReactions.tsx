@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -75,12 +76,13 @@ export const PostReactions = ({
             variant="ghost"
             size="sm"
             disabled={disabled}
+            aria-label={currentReaction ? "Change reaction" : "React to post"}
             className={cn(
               "gap-1.5 h-10 px-3 rounded-full hover:bg-primary/10 transition-all",
               currentReaction && "text-primary"
             )}
           >
-            <span className="text-xl">{currentReaction || "❤️"}</span>
+            {currentReaction ? <span className="text-xl">{currentReaction}</span> : <Heart className="h-5 w-5" aria-hidden="true" />}
             {totalCount > 0 && (
               <span className="text-sm font-semibold tabular-nums">{totalCount}</span>
             )}
@@ -93,7 +95,7 @@ export const PostReactions = ({
                 key={reaction.emoji}
                 onClick={() => handleReact(reaction.emoji)}
                 className={cn(
-                  "text-2xl p-2 rounded-xl hover:bg-muted transition-all hover:scale-125",
+                  "text-2xl p-2 rounded-xl hover:bg-muted transition-all ",
                   "focus:outline-none focus:ring-2 focus:ring-primary/50",
                   currentReaction === reaction.emoji && "bg-primary/10 scale-110"
                 )}

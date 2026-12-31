@@ -167,7 +167,7 @@ const GroupChat = () => {
         id: "1",
         senderId: "demo1",
         senderName: "John",
-        text: "Hey everyone! Welcome to the group 👋",
+        text: "Hey everyone! Welcome to the group",
         timestamp: Date.now() - 3600000,
       },
       {

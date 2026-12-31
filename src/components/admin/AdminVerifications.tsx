@@ -99,7 +99,7 @@ export const AdminVerifications = ({initialFilter}:{initialFilter?:string}) => {
           </Card>
         ) : (
           visible?.map((request) => (
-            <Card key={request.id} className="border-0 shadow-sm hover:shadow-md transition-shadow">
+            <Card key={request.id} className="border-0 shadow-sm transition-shadow">
               <CardContent className="p-4">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-4">

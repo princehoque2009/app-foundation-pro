@@ -148,7 +148,7 @@ export const AdminUsers = () => {
           users?.map((profile) => {
             const role = getUserRole(profile.id);
             return (
-              <Card key={profile.id} className="border-0 shadow-sm hover:shadow-md transition-shadow">
+              <Card key={profile.id} className="border-0 shadow-sm transition-shadow">
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-4">

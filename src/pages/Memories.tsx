@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { motion, AnimatePresence } from "framer-motion";
-import { Clock, ArrowLeft, Calendar, Download, Share2, ChevronLeft, ChevronRight, Sparkles, Heart, Image as ImageIcon } from "lucide-react";
+import { Clock, ArrowLeft, Calendar, Download, Share2, ChevronLeft, ChevronRight, Sparkles, Heart, Image as ImageIcon, Star, Orbit, Feather, Camera, MessageCircle, PartyPopper, Rainbow } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,7 +15,7 @@ import { useRef, useState, useCallback } from "react";
 import html2canvas from "html2canvas";
 import { toast } from "@/hooks/use-toast";
 
-const CONFETTI_EMOJIS = ["🎉", "✨", "💫", "🌟", "🎊", "💖", "🦋", "🌈"];
+const MEMORY_DECORATIONS = [PartyPopper, Sparkles, Orbit, Star, Heart, Feather, Rainbow];
 
 const MemoryCard = ({ post, yearsAgo, date }: { post: any; yearsAgo: number; date: string }) => {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -35,7 +35,7 @@ const MemoryCard = ({ post, yearsAgo, date }: { post: any; yearsAgo: number; dat
       link.download = `prangon-memory-${yearsAgo}y-${Date.now()}.png`;
       link.href = canvas.toDataURL("image/png");
       link.click();
-      toast({ title: "Memory downloaded! 🎉", description: "Check your downloads folder." });
+      toast({ title: "Memory downloaded!", description: "Check your downloads folder." });
     } catch {
       toast({ title: "Download failed", description: "Could not capture the memory card.", variant: "destructive" });
     } finally {
@@ -68,7 +68,7 @@ const MemoryCard = ({ post, yearsAgo, date }: { post: any; yearsAgo: number; dat
 
   const hasImage = post.media_type === "image" && post.media_url;
   const hasVideo = post.media_type === "video" && post.media_url;
-  const randomEmoji = CONFETTI_EMOJIS[Math.floor(Math.random() * CONFETTI_EMOJIS.length)];
+  const MemoryDecoration = MEMORY_DECORATIONS[Math.abs(yearsAgo) % MEMORY_DECORATIONS.length];
 
   return (
     <motion.div
@@ -85,9 +85,7 @@ const MemoryCard = ({ post, yearsAgo, date }: { post: any; yearsAgo: number; dat
         }}
       >
         {/* Decorative floating shapes */}
-        <div className="absolute -top-6 -right-6 w-24 h-24 rounded-full bg-primary/10 blur-xl" />
-        <div className="absolute -bottom-8 -left-8 w-32 h-32 rounded-full bg-accent/20 blur-xl" />
-        <div className="absolute top-1/2 right-4 text-4xl opacity-10 select-none pointer-events-none">{randomEmoji}</div>
+        <MemoryDecoration className="absolute top-1/2 right-4 h-10 w-10 text-primary opacity-10 select-none pointer-events-none" aria-hidden="true" />
 
         {/* Header ribbon */}
         <div className="relative px-5 pt-5 pb-3 flex items-center justify-between">
@@ -172,7 +170,7 @@ const MemoryCard = ({ post, yearsAgo, date }: { post: any; yearsAgo: number; dat
           )}
           {(post.comments_count ?? 0) > 0 && (
             <div className="flex items-center gap-1.5">
-              <span className="text-xs text-muted-foreground">💬 {post.comments_count}</span>
+              <MessageCircle className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" /><span className="text-xs text-muted-foreground">{post.comments_count}</span>
             </div>
           )}
         </div>
@@ -279,9 +277,9 @@ const Memories = () => {
             style={{ background: "var(--gradient-coral)" }}
           >
             {/* Floating decorations */}
-            <div className="absolute top-2 left-4 text-2xl animate-bounce opacity-60">✨</div>
-            <div className="absolute bottom-3 right-6 text-2xl animate-pulse opacity-60">🦋</div>
-            <div className="absolute top-4 right-10 text-lg animate-ping opacity-30">💫</div>
+            <Sparkles className="absolute top-2 left-4 h-6 w-6 text-primary-foreground motion-safe:animate-bounce opacity-60" aria-hidden="true" />
+            <Feather className="absolute bottom-3 right-6 h-6 w-6 text-primary-foreground motion-safe:animate-pulse opacity-60" aria-hidden="true" />
+            <Orbit className="absolute top-4 right-10 h-5 w-5 text-primary-foreground opacity-30" aria-hidden="true" />
 
             <Calendar className="h-8 w-8 mx-auto mb-3 text-primary-foreground drop-shadow" />
             <p className="text-xl font-bold text-primary-foreground drop-shadow">
@@ -289,7 +287,7 @@ const Memories = () => {
             </p>
             <p className="text-sm text-primary-foreground/80 mt-1">
               {allCards.length > 0
-                ? `${allCards.length} memor${allCards.length === 1 ? "y" : "ies"} from this day ✨`
+                ? `${allCards.length} memor${allCards.length === 1 ? "y" : "ies"} from this day`
                 : "Your memories from this day will appear here"}
             </p>
           </motion.div>
@@ -307,7 +305,7 @@ const Memories = () => {
               animate={{ opacity: 1, y: 0 }}
             >
               <Card className="p-12 text-center rounded-3xl border-dashed border-2 border-border">
-                <div className="text-5xl mb-4">📸</div>
+                <Camera className="h-12 w-12 mb-4 mx-auto text-primary" aria-hidden="true" />
                 <h3 className="font-bold text-xl mb-2 text-foreground">No memories yet</h3>
                 <p className="text-muted-foreground text-sm max-w-xs mx-auto">
                   Keep posting! Your posts from this day in previous years will appear here as beautiful shareable cards.

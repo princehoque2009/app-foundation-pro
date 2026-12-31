@@ -1,7 +1,8 @@
 import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import { nativeRequest, nativeUuid, onNativeEvent, clearNativeNavigation, NativeBridgeError } from "./nativeBridge";
 
-type NativeReply = { session: unknown; user?: unknown; revision?: unknown };
+import { parseNativeAccessSnapshot, type NativeAccessSnapshot } from "./nativeAccessSnapshot";
+type NativeReply = { session: unknown; user?: unknown; revision?: unknown; accountAccess?: unknown };
 type Callback = (event: AuthChangeEvent, session: Session | null) => void | Promise<void>;
 const record = (v: unknown): v is Record<string,unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /** The bridge never transfers or duplicates a refresh token. Supabase Session
@@ -40,6 +41,8 @@ export function parseNativeSession(value: unknown, now = Date.now()): Session | 
 const error = (e:unknown) => e instanceof NativeBridgeError ? e : new NativeBridgeError("Android authentication could not be completed.");
 const unsupported = () => new NativeBridgeError("This sign-in method isn't available in this Android build. Use email and password or the website.");
 let session:Session|null=null;
+let accessSnapshot:NativeAccessSnapshot|null=null;
+export const currentNativeAccessSnapshot=(id:string)=>session?.user.id===id&&accessSnapshot?.id===id&&accessSnapshot.expiresAt>Date.now()?accessSnapshot:null;
 let initialized=false;
 let initRequest:Promise<void>|null=null;
 let refreshRequest:Promise<void>|null=null;
@@ -70,7 +73,9 @@ const install=(reply:NativeReply, source:"event"|"get"|"login"|"update"|"refresh
   if(nextRevision!==null)revision=nextRevision;
   initialized=true;
   const old=session; session=next;
-  if(!next||old?.user.id!==next.user.id){verifyAt=0; if(!next)clearNativeNavigation();}
+  if(!next||old?.user.id!==next.user.id){verifyAt=0;accessSnapshot=null;if(!next)clearNativeNavigation();}
+  accessSnapshot=parseNativeAccessSnapshot(reply.accountAccess,next?.user.id??null,nextRevision);
+  if(accessSnapshot)verifyAt=Math.max(verifyAt,accessSnapshot.checkedAt);
   if(!next&&old)emit("SIGNED_OUT");
   else if(next&&!old)emit("SIGNED_IN");
   else if(next&&old&&next.user.id!==old.user.id){emit("SIGNED_IN");}
@@ -94,7 +99,7 @@ async function refresh(force=false){
   if(!session||(!force&&session.expires_at!>Date.now()/1000+70))return;
   if(!refreshRequest){const g=authGeneration;
     refreshRequest=nativeRequest<NativeReply>("refresh",{},8000).then(r=>install(r,"refresh",g)).catch(e=>{
-      if(g===authGeneration&&session&&session.expires_at!<=Date.now()/1000){session=null;emit("SIGNED_OUT");}
+      if(g===authGeneration&&session&&session.expires_at!<=Date.now()/1000){session=null;accessSnapshot=null;emit("SIGNED_OUT");}
       throw e;
     }).finally(()=>{refreshRequest=null;});
   }
@@ -148,7 +153,7 @@ export const nativeAuth = {
   async signOut(){
     // Be fail-closed locally before native revokes the authenticated device/session.
     if(mutation)return {error:new NativeBridgeError("Finish the current authentication request first.")};
-    mutation=true;localLogout=true;++authGeneration;session=null;initialized=true;verifyAt=0;clearNativeNavigation();emit("SIGNED_OUT");
+    mutation=true;localLogout=true;++authGeneration;session=null;accessSnapshot=null;initialized=true;verifyAt=0;clearNativeNavigation();emit("SIGNED_OUT");
     try{const result=await nativeRequest<NativeReply>("logout");if(!record(result)||result.session!==null)throw new NativeBridgeError("Android logout was not confirmed. Please try again.");if(typeof result.revision==="number")revision=Math.max(revision,result.revision);return {error:null};}
     catch(e){return {error:error(e)};}
     finally{mutation=false;}

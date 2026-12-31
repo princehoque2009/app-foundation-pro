@@ -16,11 +16,11 @@ final class HybridBridge {
  private final ExecutorService worker=Executors.newSingleThreadExecutor(); private final Handler ui=new Handler(Looper.getMainLooper());
  private final AtomicLong revision=new AtomicLong(); private WebMessagePort port; private volatile long pageEpoch; private boolean closed,received,polling; private int offers;
  private final java.util.ArrayList<WebMessagePort> pendingPorts=new java.util.ArrayList<>();
- private volatile String verifiedUser=""; private volatile long verifiedAt;
+ private volatile String verifiedUser=""; private volatile long verifiedAt,verifiedEpoch=-1; private JSONObject verifiedAccess;
  interface Ready{void received();}
  private final Ready ready; private final Runnable startupReady;
  HybridBridge(Activity a,WebView w,SupabaseApi api,NativePushController push,Ready ready,Runnable startupReady){activity=a;web=w;this.api=api;this.push=push;this.ready=ready;this.startupReady=startupReady;}
- void invalidate(){pageEpoch++;received=false;polling=false;offers=0;verifiedUser="";if(port!=null){closePort(port);port=null;}for(WebMessagePort candidate:pendingPorts)closePort(candidate);pendingPorts.clear();ui.removeCallbacksAndMessages(null);}
+ void invalidate(){pageEpoch++;received=false;polling=false;offers=0;verifiedUser="";verifiedAccess=null;verifiedEpoch=-1;if(port!=null){closePort(port);port=null;}for(WebMessagePort candidate:pendingPorts)closePort(candidate);pendingPorts.clear();ui.removeCallbacksAndMessages(null);}
  private static void closePort(WebMessagePort candidate){try{candidate.close();}catch(Exception ignored){}}
  boolean readyForNavigation(){return received&&port!=null&&current();}
  boolean current(){return !closed&&HybridAssets.local(Uri.parse(web.getUrl()==null?"":web.getUrl()));}
@@ -77,10 +77,22 @@ final class HybridBridge {
  }
  private void send(long epoch,WebMessagePort destination,JSONObject payload){ui.post(()->{if(!closed&&epoch==pageEpoch&&destination==port&&current())try{destination.postMessage(new WebMessage(payload.toString()));}catch(Exception ignored){}});}
  private JSONObject sessionResult(boolean refresh,boolean verify)throws Exception{
-  if(!api.signedIn()||api.recoverySession()){if(!api.signedIn())push.clearLocal();return SupabaseApi.json("session",null,"user",null,"revision",revision.incrementAndGet());}
-  String user=api.userId();if(verify&&(!user.equals(verifiedUser)||System.currentTimeMillis()-verifiedAt>300000)){try{api.validateActiveAccount();verifiedUser=user;verifiedAt=System.currentTimeMillis();}catch(Exception e){if(e instanceof SupabaseApi.ApiError&&(((SupabaseApi.ApiError)e).status==401||((SupabaseApi.ApiError)e).status==403)){api.clear();push.clearLocal();}throw e;}}
-  JSONObject value=api.browserSession(refresh);if(value==null)push.clearLocal();
-  return SupabaseApi.json("session",value,"user",value==null?null:value.optJSONObject("user"),"revision",revision.incrementAndGet());
+  if(!api.signedIn()||api.recoverySession()){verifiedAccess=null;verifiedEpoch=-1;if(!api.signedIn())push.clearLocal();return SupabaseApi.json("session",null,"user",null,"revision",revision.incrementAndGet(),"accountAccess",null);}
+  // Resolve/refresh the native session once first. Validation then uses that
+  // token, avoiding double forced refresh if the profile check itself needed one.
+  JSONObject value=api.browserSession(refresh);if(value==null){verifiedAccess=null;verifiedEpoch=-1;push.clearLocal();return SupabaseApi.json("session",null,"user",null,"revision",revision.incrementAndGet(),"accountAccess",null);}
+  String user=api.userId();long epoch=api.browserAuthEpoch();
+  if(verify&&(!user.equals(verifiedUser)||epoch!=verifiedEpoch||System.currentTimeMillis()-verifiedAt>300000)){
+   try{JSONObject row=api.validateActiveAccount();if(!user.equals(api.userId())||epoch!=api.browserAuthEpoch()||!user.equals(row.optString("id")))throw new SupabaseApi.ApiError(401,"Sign-in changed. Please try again.");
+    verifiedUser=user;verifiedEpoch=epoch;verifiedAt=System.currentTimeMillis();verifiedAccess=SupabaseApi.json("userId",user,"isSuspended",row.optBoolean("is_suspended",false),"suspendedUntil",row.isNull("suspended_until")?null:row.optString("suspended_until"),"checkedAt",verifiedAt,"expiresAt",verifiedAt+10000L);
+   }catch(Exception e){verifiedAccess=null;verifiedEpoch=-1;if(e instanceof SupabaseApi.ApiError&&(((SupabaseApi.ApiError)e).status==401||((SupabaseApi.ApiError)e).status==403)){api.clear();push.clearLocal();}throw e;}
+  }
+  value=api.browserSession(false);if(value==null){verifiedAccess=null;push.clearLocal();}
+  long rev=revision.incrementAndGet();JSONObject access=null;
+  if(value!=null&&verifiedAccess!=null&&user.equals(api.userId())&&user.equals(value.optJSONObject("user").optString("id"))&&user.equals(verifiedUser)&&epoch==api.browserAuthEpoch()&&epoch==verifiedEpoch&&verifiedAt+10000L>System.currentTimeMillis()){
+   access=new JSONObject(verifiedAccess.toString());access.put("revision",rev);
+  }
+  return SupabaseApi.json("session",value,"user",value==null?null:value.optJSONObject("user"),"revision",rev,"accountAccess",access);
  }
  private void respond(long epoch,WebMessagePort destination,String id,String method,JSONObject a){
   if(closed||epoch!=pageEpoch)return;String previous=api.signedIn()?api.userId():"";try{
@@ -106,7 +118,7 @@ final class HybridBridge {
    clearChangedAccountCache(method,previous);
    if(epoch!=pageEpoch)return;
    send(epoch,destination,SupabaseApi.json("id",id,"ok",true,"result",result));
-   if(notify&&result instanceof JSONObject){JSONObject session=(JSONObject)result;send(epoch,destination,SupabaseApi.json("event","session","session",session.opt("session"),"revision",session.optLong("revision")));}
+   if(notify&&result instanceof JSONObject){JSONObject session=(JSONObject)result;send(epoch,destination,SupabaseApi.json("event","session","session",session.opt("session"),"revision",session.optLong("revision"),"accountAccess",session.opt("accountAccess")));}
    if("session/get".equals(method)||"login".equals(method)||"signup".equals(method)){ui.post(()->{if(epoch==pageEpoch&&current()){if(api.signedIn()&&!api.recoverySession()){push.resume();}ready.received();}});}
   }catch(Exception e){clearChangedAccountCache(method,previous);try{String detail=e instanceof SupabaseApi.ApiError||e instanceof IllegalArgumentException?e.getMessage():"Couldn't complete the request. Try again.";if(detail==null||detail.length()>240)detail="Couldn't complete the request. Try again.";if(!api.signedIn())push.clearLocal();send(epoch,destination,SupabaseApi.json("id",id,"ok",false,"error",SupabaseApi.json("message",detail,"status",e instanceof SupabaseApi.ApiError?((SupabaseApi.ApiError)e).status:400)));if(!api.signedIn()){send(epoch,destination,SupabaseApi.json("event","session","session",null,"revision",revision.incrementAndGet()));}}catch(Exception ignored){}}
  }

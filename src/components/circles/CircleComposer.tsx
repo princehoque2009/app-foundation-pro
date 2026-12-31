@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Camera, MapPin, Smile, Loader2, X, Image } from "lucide-react";
+import { Camera, MapPin, Smile, Loader2, X, Image, Frown, Angry, Laugh, Moon, PartyPopper, Brain, Heart } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,12 @@ interface CircleComposerProps {
   onPostCreated: () => void;
 }
 
-const FEELINGS = ["😊 Happy", "😢 Sad", "😡 Angry", "🤩 Excited", "😴 Tired", "🥳 Celebrating", "🤔 Thinking", "❤️ Loved"];
+const FEELINGS = [
+  { label: "Happy", Icon: Smile }, { label: "Sad", Icon: Frown },
+  { label: "Angry", Icon: Angry }, { label: "Excited", Icon: Laugh },
+  { label: "Tired", Icon: Moon }, { label: "Celebrating", Icon: PartyPopper },
+  { label: "Thinking", Icon: Brain }, { label: "Loved", Icon: Heart },
+];
 
 export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: CircleComposerProps) => {
   const [expanded, setExpanded] = useState(false);
@@ -69,7 +74,7 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
         media_type = mediaFile.type.startsWith("video") ? "video" : "image";
       }
 
-      const caption = feeling ? `${text.trim()} — ${feeling}` : text.trim();
+      const caption = feeling ? [text.trim(), `Feeling ${feeling.toLowerCase()}`].filter(Boolean).join("\n") : text.trim();
 
       const {error}=await supabase.from("community_group_posts").insert({
         group_id: circleId,
@@ -160,15 +165,16 @@ export const CircleComposer = ({ circleId, circleName, userId, onPostCreated }: 
               className="px-3 pb-2 overflow-hidden">
               
                   <div className="flex flex-wrap gap-1.5">
-                    {FEELINGS.map((f) =>
+                    {FEELINGS.map(({ label, Icon }) =>
                 <button
-                  key={f}
-                  onClick={() => {setFeeling(f);setShowFeelings(false);}}
-                  className={`px-2.5 py-1 rounded-full text-xs transition-colors ${
-                  feeling === f ? "bg-primary/10 text-primary" : "bg-muted/60 text-muted-foreground hover:bg-muted"}`
+                  key={label}
+                  aria-pressed={feeling === label}
+                  onClick={() => {setFeeling(label);setShowFeelings(false);}}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs transition-colors ${
+                  feeling === label ? "bg-primary/10 text-primary" : "bg-muted/60 text-muted-foreground hover:bg-muted"}`
                   }>
                   
-                        {f}
+                        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {label}
                       </button>
                 )}
                   </div>

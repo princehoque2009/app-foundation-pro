@@ -349,7 +349,7 @@ const ModeratorPanel = () => {
       <div className="p-4 space-y-6 max-w-screen-2xl mx-auto">
         {/* Stats Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className={`p-4 ${(stats?.pending || 0) > 0 ? "ring-2 ring-destructive/50" : ""}`}>
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-destructive/10">
@@ -362,7 +362,7 @@ const ModeratorPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-green-500/10">
@@ -375,7 +375,7 @@ const ModeratorPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-blue-500/10">
@@ -388,7 +388,7 @@ const ModeratorPanel = () => {
               </div>
             </Card>
           </motion.div>
-          <motion.div whileHover={{ scale: 1.02 }}>
+          <motion.div>
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-amber-500/10">

@@ -216,8 +216,6 @@ const Wallet = () => {
                   <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary/90 to-indigo-600" />
                   {/* Glossy shine */}
                   <div className="absolute inset-0">
-                    <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-white/10 blur-3xl" />
-                    <div className="absolute bottom-0 left-0 w-32 h-32 rounded-full bg-white/5 blur-2xl" />
                     <div className="absolute top-1/3 left-1/4 w-full h-px bg-gradient-to-r from-transparent via-white/20 to-transparent rotate-12" />
                   </div>
                   {/* Watermark */}
@@ -266,7 +264,6 @@ const Wallet = () => {
                 {hasActiveSubscription && (
                   <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
                     <Card className="p-4 border-amber-500/20 bg-gradient-to-r from-amber-500/5 via-yellow-500/5 to-orange-500/5 overflow-hidden relative">
-                      <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
                       <div className="flex items-center justify-between relative">
                         <div className="flex items-center gap-3">
                           <div className="p-2.5 rounded-xl bg-gradient-to-br from-amber-500/20 to-yellow-500/20 shadow-sm">
@@ -287,8 +284,8 @@ const Wallet = () => {
                           onClick={() => claimDaily()}
                           className="gap-1.5 rounded-xl shadow-lg"
                         >
-                          <CalendarCheck className="h-4 w-4" />
-                          {isClaiming ? "..." : canClaimToday ? "Claim" : "Claimed ✓"}
+                          {canClaimToday || isClaiming ? <CalendarCheck className="h-4 w-4" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+                          {isClaiming ? "..." : canClaimToday ? "Claim" : "Claimed"}
                         </Button>
                       </div>
                     </Card>
@@ -333,12 +330,12 @@ const Wallet = () => {
                       return (
                         <motion.div key={i} whileTap={{ scale: 0.96 }} className="min-w-[130px]">
                           <Card
-                            className={`p-3.5 cursor-pointer bg-gradient-to-br ${pack.color} relative overflow-hidden hover:shadow-md transition-all`}
+                            className={`p-3.5 cursor-pointer bg-gradient-to-br ${pack.color} relative overflow-hidden transition-all`}
                             onClick={() => { setSelectedPack(i); setView("purchase"); }}
                           >
                             {pack.label && (
                               <Badge className="absolute -top-0 right-0 text-[8px] rounded-bl-lg rounded-tr-lg rounded-tl-none rounded-br-none px-1.5 py-0.5 font-bold">
-                                {pack.label === "Most Popular" ? "⭐" : pack.label === "Best Value" ? "💎" : "👑"} {pack.label}
+                                {pack.label === "Most Popular" ? <Star className="h-2.5 w-2.5 mr-0.5" aria-hidden="true" /> : pack.label === "Best Value" ? <Gem className="h-2.5 w-2.5 mr-0.5" aria-hidden="true" /> : <Crown className="h-2.5 w-2.5 mr-0.5" aria-hidden="true" />} {pack.label}
                               </Badge>
                             )}
                             <div className={`p-1.5 rounded-lg ${pack.bgGlow} w-fit mb-2`}>
@@ -403,16 +400,16 @@ const Wallet = () => {
                     {packs.map((pack, i) => {
                       const Icon = pack.icon;
                       return (
-                        <motion.div key={i} whileTap={{ scale: 0.96 }} whileHover={{ y: -2 }}>
+                        <motion.div key={i} whileTap={{ scale: 0.96 }}>
                           <Card
                             className={`p-4 cursor-pointer transition-all relative overflow-hidden bg-gradient-to-br ${pack.color} ${
-                              selectedPack === i ? "ring-2 ring-primary shadow-lg scale-[1.02]" : "hover:shadow-md"
+                              selectedPack === i ? "ring-2 ring-primary shadow-lg scale-[1.02]" : ""
                             }`}
                             onClick={() => setSelectedPack(i)}
                           >
                             {pack.label && (
                               <Badge className="absolute -top-0 right-0 text-[8px] rounded-bl-lg rounded-tr-lg rounded-tl-none rounded-br-none px-1.5 py-0.5 font-bold">
-                                {pack.label === "Most Popular" ? "⭐" : pack.label === "Best Value" ? "💎" : "👑"} {pack.label}
+                                {pack.label === "Most Popular" ? <Star className="h-2.5 w-2.5 mr-0.5" aria-hidden="true" /> : pack.label === "Best Value" ? <Gem className="h-2.5 w-2.5 mr-0.5" aria-hidden="true" /> : <Crown className="h-2.5 w-2.5 mr-0.5" aria-hidden="true" />} {pack.label}
                               </Badge>
                             )}
                             <div className={`p-2 rounded-xl ${pack.bgGlow} backdrop-blur-sm w-fit mb-3`}>
@@ -468,7 +465,6 @@ const Wallet = () => {
 
                 {/* Payment Info */}
                 <Card className="p-4 bg-gradient-to-br from-primary/5 via-primary/3 to-transparent border-primary/20 relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-16 h-16 bg-primary/10 rounded-full blur-2xl" />
                   <div className="relative">
                     <p className="text-xs font-bold text-primary uppercase tracking-wider mb-2">Send payment to</p>
                     <p className="text-2xl font-black tracking-tight">+880 1982580534</p>
@@ -515,7 +511,7 @@ const Wallet = () => {
                             <Camera className="h-6 w-6 text-muted-foreground group-hover:text-primary transition-colors" />
                           </div>
                           <p className="text-sm font-medium text-muted-foreground">Tap to upload screenshot</p>
-                          <p className="text-xs text-muted-foreground/60 mt-0.5">Required — PNG, JPG up to 5MB</p>
+                          <p className="text-xs text-muted-foreground/60 mt-0.5">Required: PNG or JPG up to 5 MB</p>
                           <input type="file" accept="image/*" className="hidden" onChange={handleScreenshot} />
                         </label>
                       )}

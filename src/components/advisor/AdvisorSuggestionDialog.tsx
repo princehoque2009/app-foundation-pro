@@ -82,7 +82,7 @@ export const AdvisorSuggestionDialog = ({
           user_id: targetUser.id,
           from_user_id: user?.id,
           type: "advisor_suggestion",
-          title: priority === "critical" ? "🚨 Critical Advisor Suggestion" : "💡 Advisor Suggestion",
+          title: priority === "critical" ? "Critical Advisor Suggestion" : "Advisor Suggestion",
           message,
           action_url: targetType === "post" ? `/post/${targetId}` : `/profile/${targetUser.id}`,
         });

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
-import { ArrowLeft, Send, Image as ImageIcon, Smile, Loader2, Check, CheckCheck, Info, Phone, Video, PhoneMissed, Pin, X, Reply as ReplyIcon, Plus, MapPin, FileText, Timer, Lock, Star, Search as SearchIcon, Trash2, Forward as ForwardIcon, Copy as CopyIcon, Pencil, ChevronUp, ChevronDown, ArrowDown, ExternalLink } from "lucide-react";
+import { ArrowLeft, Send, Image as ImageIcon, Smile, Loader2, Check, CheckCheck, Info, Phone, Video, PhoneMissed, Pin, X, Reply as ReplyIcon, Plus, MapPin, FileText, Timer, Lock, Star, Search as SearchIcon, Trash2, Forward as ForwardIcon, Copy as CopyIcon, Pencil, ChevronUp, ChevronDown, ArrowDown, ExternalLink, Hand } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { format, isToday, isYesterday } from "date-fns";
 import { ChatInfoPanel } from "./ChatInfoPanel";
@@ -595,7 +595,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
                 </Avatar>
               </div>
               <p className="font-semibold">{friendProfile.display_name || friendProfile.username}</p>
-              <p className="text-sm text-muted-foreground mt-1">Say hi 👋 — your messages appear here.</p>
+              <p className="text-sm text-muted-foreground mt-1">Say hi <Hand className="inline-block h-3.5 w-3.5 align-text-bottom text-primary" aria-hidden="true" />! Your messages appear here.</p>
             </div>
           ) : (
             visibleMessages.map((m, i) => {
@@ -979,7 +979,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
                           toast.dismiss(t);
                           const { latitude, longitude } = pos.coords;
                           try {
-                            await sendText(`📍 My location: https://maps.google.com/?q=${latitude},${longitude}`);
+                            await sendText(`My location: https://maps.google.com/?q=${latitude},${longitude}`);
                             toast.success("Location shared");
                           } catch (error) {
                             toast.error("Couldn't send location", { description: describeError(error) });

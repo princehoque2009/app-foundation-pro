@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, memo } from "react";
 import {
   Play, Pause, Volume2, VolumeX, Volume1, Maximize, Minimize,
-  RotateCcw, Loader2, SkipForward, SkipBack,
+  RotateCcw, Loader2, SkipForward, SkipBack, Heart,
 } from "lucide-react";
 import { useCloseFriendsMedia } from "@/hooks/useCloseFriendsMedia";
 import { cn } from "@/lib/utils";
@@ -401,7 +401,7 @@ export const PrangonVideoPlayer = memo(({
             transition={{ duration: 0.4 }}
             className="absolute inset-0 flex items-center justify-center pointer-events-none z-30"
           >
-            <span className="text-7xl">❤️</span>
+            <Heart className="h-[72px] w-[72px] fill-primary text-primary drop-shadow-lg" aria-hidden="true" />
           </motion.div>
         )}
       </AnimatePresence>

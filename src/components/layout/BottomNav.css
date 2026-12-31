@@ -146,7 +146,7 @@
   border-radius: 9999px;
   background: linear-gradient(145deg, hsl(var(--primary)), hsl(var(--primary) / 0.86));
   color: hsl(var(--primary-foreground));
-  box-shadow: inset 0 1px hsl(0 0% 100% / 0.32), 0 2px 7px hsl(var(--primary) / 0.28);
+  box-shadow: inset 0 1px hsl(0 0% 100% / 0.32), 0 2px 7px hsl(0 0% 0% / 0.14);
 }
 
 .prangon-bottom-nav .pbn-item:focus-visible {
@@ -227,4 +227,18 @@
   font-weight: 750;
   line-height: 1;
   box-shadow: 0 0 0 1.5px hsl(var(--background));
+}
+
+/* Compact desktop dock: roughly 70% of the full-size tablet geometry.
+   Mobile retains the original touch target, spacing and safe-area treatment. */
+@media (min-width: 1024px) {
+  .prangon-bottom-nav { padding-bottom: max(9px, calc(env(safe-area-inset-bottom, 0px) + 4px)); }
+  .prangon-bottom-nav .pbn-glass { width: min(100%, 504px); gap: 4px; padding: 4px; }
+  .prangon-bottom-nav .pbn-item { min-height: 46px; padding: 3px 2px; gap: 2px; }
+  .prangon-bottom-nav .pbn-icon-well { flex-basis: 22px; width: 24px; }
+  .prangon-bottom-nav .pbn-icon-well > svg { width: 18px; height: 18px; }
+  .prangon-bottom-nav .pbn-avatar { width: 20px; height: 20px; font-size: 10px; }
+  .prangon-bottom-nav .pbn-label { font-size: 11px; line-height: 13px; }
+  .prangon-bottom-nav .pbn-create .pbn-icon-well { width: 24px; height: 22px; }
+  .prangon-bottom-nav .pbn-unread-badge { min-width: 13px; height: 13px; font-size: 8px; right: -6px; }
 }

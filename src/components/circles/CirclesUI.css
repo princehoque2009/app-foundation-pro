@@ -301,7 +301,7 @@
 .prangon-circles .pc-filter-toggle[aria-expanded=true]{
   background:hsl(var(--primary)/.20);
 }
-.prangon-circles .pc-search:focus-within{border-color:hsl(var(--primary)/.65);box-shadow:0 0 0 2px hsl(var(--primary)/.11)}
+.prangon-circles .pc-search:focus-within{border-color:hsl(var(--primary)/.65);box-shadow:none;outline:2px solid hsl(var(--primary));outline-offset:1px}
 .prangon-circles .pc-inside-top>button:last-child:not(.pc-back){
   background:var(--pc-glass-solid)!important;box-shadow:var(--pc-glass-shadow)!important;
 }

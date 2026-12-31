@@ -51,7 +51,7 @@ const Anniversary = () => {
     setPosterBusy(true);
     try {
       const result = await shareWrappedPoster(stats, profile);
-      if (result === "downloaded") toast({ title: "Recap saved — share it anywhere" });
+      if (result === "downloaded") toast({ title: "Recap saved! Share it anywhere." });
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) toast({ title: "Could not share recap", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
     } finally { setPosterBusy(false); }
@@ -63,7 +63,7 @@ const Anniversary = () => {
   ] : [];
   const slide = wrapSlides[step];
   return <MainLayout>
-    <Seo title="PRANGON v2.0 — Anniversary Edition" description="One year. All of us. Earn anniversary collectibles, explore your personal Prangon Wrapped and seal a private Time Capsule." path="/anniversary" />
+    <Seo title="PRANGON v2.0: Anniversary Edition" description="One year. All of us. Earn anniversary collectibles, explore your personal Prangon Wrapped and seal a private Time Capsule." path="/anniversary" />
     <div className="anniversary-page">
       <header className="anniversary-hero">
         <img src={sculpture} alt="Sculptural glass Prangon 2.0 anniversary edition" width={1536} height={1024} className="anniversary-hero-art" />
@@ -96,20 +96,20 @@ const Anniversary = () => {
       <section id="wrapped" className="edition-section edition-wrapped-section">
         <div className="edition-wrapped-art" aria-hidden="true"><span>YOUR</span><strong>20<br />26</strong><span>YEAR, REPLAYED.</span></div>
         <div className="edition-feature-copy"><span className="edition-eyebrow">A YEAR THAT COULD ONLY BE YOURS</span><h2>Prangon Wrapped</h2><p>The moments you shared. The love you received. A personal look back at your first chapter on Prangon.</p>
-          <div className="edition-mini-stats">{[[Film,stats?.posts,"Posts"],[Heart,stats?.likes,"Likes"],[MessageCircle,stats?.comments,"Comments"]].map(([Icon,value,label]) => { const StatIcon = Icon as typeof Film; return <div key={String(label)}><StatIcon /><strong>{typeof value === "number" ? value.toLocaleString() : "—"}</strong><span>{String(label)}</span></div>; })}</div>
+          <div className="edition-mini-stats">{[[Film,stats?.posts,"Posts"],[Heart,stats?.likes,"Likes"],[MessageCircle,stats?.comments,"Comments"]].map(([Icon,value,label]) => { const StatIcon = Icon as typeof Film; return <div key={String(label)}><StatIcon /><strong>{typeof value === "number" ? value.toLocaleString() : "N/A"}</strong><span>{String(label)}</span></div>; })}</div>
           <Button className="edition-primary" disabled={!stats} onClick={() => { setStep(0); setShowWrapped(true); }}>{wrapped.isLoading ? <Loader2 className="animate-spin" /> : <Sparkles />} Open my Wrapped <ArrowUpRight /></Button>
           <small>October 17, 2025 – October 16, 2026 · Based on recorded activity</small>
         </div>
       </section>
       <section id="photocard" className="edition-section edition-photocard-section">
-        <div className="edition-feature-copy"><span className="edition-eyebrow">WEAR YOUR YEAR WITH PRIDE</span><h2>Anniversary Photocard</h2><p>Your name, your numbers, your year — turned into a collectible poster. Generate your personalized photocard and share it with the people who were part of it.</p>
+        <div className="edition-feature-copy"><span className="edition-eyebrow">WEAR YOUR YEAR WITH PRIDE</span><h2>Anniversary Photocard</h2><p>Turn your name, your numbers and your year into a collectible poster. Generate your personalized photocard and share it with the people who were part of it.</p>
           <Button className="edition-primary" onClick={() => setShowPoster(true)}><ImageIcon /> Create my photocard <ArrowUpRight /></Button>
           <small>Generated on your device · Nothing is uploaded</small>
         </div>
         <div className="edition-photocard-art" aria-hidden="true"><span>v2.0</span><strong>PHOTO<br />CARD</strong><span>OCTOBER 2026</span></div>
       </section>
       <section id="capsule" className="edition-section edition-capsule-section">
-        <div className="edition-feature-copy"><span className="edition-eyebrow">FOR THE PERSON YOU’LL BECOME</span><h2>Time Capsule</h2><p>A thought. A promise. A little hope for the year ahead. Seal a letter to your future self — and meet it again on our next anniversary.</p><div className="edition-capsule-date"><LockKeyhole /><div><strong>Opens October 17, 2027</strong><span>Private. Just you and your future self.</span></div></div></div>
+        <div className="edition-feature-copy"><span className="edition-eyebrow">FOR THE PERSON YOU’LL BECOME</span><h2>Time Capsule</h2><p>A thought. A promise. A little hope for the year ahead. Seal a letter to your future self and open it on our next anniversary.</p><div className="edition-capsule-date"><LockKeyhole /><div><strong>Opens October 17, 2027</strong><span>Private. Just you and your future self.</span></div></div></div>
         <div className="edition-letter">
           {capsule.isLoading ? <Loader2 className="animate-spin" /> : capsule.data ? <><Mail className="edition-letter-icon" /><span className="edition-eyebrow">{capsule.data.message ? "DELIVERED TO YOUR FUTURE SELF" : "SEALED WITH HOPE"}</span><h3>{capsule.data.message ? "Your letter has arrived." : "See you in a year."}</h3>{capsule.data.message ? <p className="whitespace-pre-wrap">{capsule.data.message}</p> : <p>Your words are sealed. No previews, no peeking.<br />Opening on October 17, 2027.</p>}<small>Sealed {new Date(capsule.data.created_at).toLocaleDateString()}</small></> : <><label htmlFor="capsule-message">Dear future me,</label><Textarea id="capsule-message" placeholder="What do you hope to remember a year from now?" value={message} onChange={e => setMessage(e.target.value)} maxLength={2000} disabled={!clock.active} className="edition-letter-input" /><div className="edition-letter-bottom"><span>{message.length} / 2000</span><Button disabled={!clock.active || !message.trim() || capsule.isError} onClick={() => setConfirmSeal(true)}><LockKeyhole /> Seal my capsule</Button></div>{!clock.active && <p>The sealing window has closed.</p>}</>}
           {(capsule.error || seal.error) && <p role="alert" className="edition-error">{(capsule.error || seal.error)?.message}<Button variant="link" onClick={() => capsule.refetch()}>Retry</Button></p>}

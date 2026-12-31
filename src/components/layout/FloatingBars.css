@@ -1,6 +1,5 @@
-/* The app header reserves its ordinary height in document flow but the actual
-   glass surface is viewport-fixed. Hiding either bar never changes padding,
-   scroll height or the position of the content under a user's finger. */
+/* Header and dock stay in the viewport, including during fast scrolling.
+   Their reserved space prevents content and sticky section clipping. */
 .prangon-shell {
   --prangon-floating-top-height: calc(max(10px, env(safe-area-inset-top, 0px)) + 68px);
 }
@@ -35,37 +34,22 @@
   pointer-events: none;
 }
 
-.prangon-shell [data-floating-bar] {
-  opacity: 1;
-  transition: transform 180ms cubic-bezier(.22,1,.36,1), opacity 140ms ease;
-}
-.prangon-shell[data-bars-scrolling="true"] [data-floating-bar="top"] {
-  transform: translate3d(0, calc(-100% - 12px), 0);
-  opacity: 0;
-  pointer-events: none;
-}
-.prangon-shell[data-bars-scrolling="true"] [data-floating-bar="bottom"] {
-  transform: translate3d(0, calc(100% + 12px), 0);
-  opacity: 0;
-  pointer-events: none;
-}
-.prangon-shell[data-bars-scrolling="true"] [data-floating-bar="top"] .prangon-header-inner,
-.prangon-shell[data-bars-scrolling="true"] [data-floating-bar="bottom"] .pbn-glass {
-  pointer-events: none;
+/* Keep both surfaces visible regardless of direction or input method. */
+.prangon-shell [data-floating-bar] { opacity: 1; }
+.prangon-main-with-dock { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+html { scroll-padding-top: 82px; }
+
+@media (min-width: 1024px) {
+  .prangon-shell { --prangon-floating-top-height: calc(max(7px, env(safe-area-inset-top, 0px)) + 50px); }
+  .prangon-main-with-dock { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  html { scroll-padding-top: 60px; }
 }
 
-/* Keyboard users can always reach the actual controls; focusing one reveals
-   the surface without taking it out of the accessibility tree. */
-.prangon-shell[data-bars-scrolling="true"] [data-floating-bar]:has(:focus-visible) {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-.prangon-shell[data-bars-scrolling="true"] [data-floating-bar]:has(:focus-visible) .prangon-header-inner,
-.prangon-shell[data-bars-scrolling="true"] [data-floating-bar]:has(:focus-visible) .pbn-glass {
-  pointer-events: auto;
-}
-@media (prefers-reduced-motion: reduce) {
-  .prangon-shell [data-floating-bar] { transition: none; }
-  .prangon-shell[data-bars-scrolling="true"] [data-floating-bar] { transform: none; }
+@media (min-width: 1024px) {
+  .prangon-messenger-floating-top .messenger-header-actions { padding: 14px 16px 9px; gap: 9px; }
+  .prangon-messenger-floating-top .messenger-header-actions > button { width: 32px; height: 32px; }
+  .prangon-messenger-floating-top .messenger-header-actions > button > span { width: 30px; height: 30px; }
+  .prangon-messenger-floating-top .messenger-header-actions h1 { font-size: 20px; }
+  .prangon-messenger-floating-top .messenger-header-actions svg { width: 16px; height: 16px; }
+  .prangon-messenger-floating-top .chats-search-field { height: 36px; }
 }

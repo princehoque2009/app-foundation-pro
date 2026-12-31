@@ -36,41 +36,41 @@ export const MyFriends = () => {
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {friendships.map((friendship) => {
         const friend = friendship.profiles;
         return (
-          <Card key={friendship.id} className="p-4">
+          <Card key={friendship.id} className="p-4 min-w-0">
             <div className="flex items-center gap-3 mb-3">
-              <Avatar>
+              <Avatar className="shrink-0">
                 <AvatarImage src={friend.avatar_url || ""} />
                 <AvatarFallback>
                   <UserCircle className="h-8 w-8" />
                 </AvatarFallback>
               </Avatar>
-              <div className="flex-1">
-                <h3 className="font-semibold">{friend.display_name || friend.username}</h3>
-                <p className="text-sm text-muted-foreground">@{friend.username}</p>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold break-words">{friend.display_name || friend.username}</h3>
+                <p className="text-sm text-muted-foreground truncate">@{friend.username}</p>
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="grid grid-cols-2 gap-2 min-w-0">
               <Button
                 size="sm"
                 variant="outline"
-                className="flex-1"
+                className="w-full min-w-0 min-h-10 h-auto px-2 py-2 whitespace-normal text-center text-xs sm:text-sm"
                 onClick={() => navigate(`/profile/${friend.id}`)}
               >
                 View Profile
               </Button>
               <Button
                 size="sm"
-                className="flex-1"
+                className="w-full min-w-0 min-h-10 h-auto px-2 py-2 whitespace-normal text-center text-xs sm:text-sm"
                 onClick={async () => {
                   const conversationId = await createConversation.mutateAsync(friend.id);
                   navigate(`/messages?conversation=${conversationId}`);
                 }}
               >
-                <MessageCircle className="h-4 w-4 mr-1" />
+                <MessageCircle className="h-4 w-4 shrink-0" />
                 Message
               </Button>
             </div>

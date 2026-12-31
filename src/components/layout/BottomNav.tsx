@@ -7,10 +7,6 @@ import { usePrefersReducedMotion, SPRING } from "@/hooks/useScrollCollapse";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import "./BottomNav.css";
 
-interface BottomNavProps {
-  dimmed?: boolean;
-}
-
 const ProfileAvatar = memo(() => {
   const { data: profile } = useCurrentProfile();
   const initials = (profile?.display_name || profile?.username || "?").charAt(0).toUpperCase();
@@ -26,7 +22,7 @@ const ProfileAvatar = memo(() => {
 });
 ProfileAvatar.displayName = "ProfileAvatar";
 
-export const BottomNav = memo(({ dimmed = false }: BottomNavProps) => {
+export const BottomNav = memo(() => {
   const location = useLocation();
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -81,11 +77,7 @@ export const BottomNav = memo(({ dimmed = false }: BottomNavProps) => {
       data-floating-bar="bottom"
       className="prangon-bottom-nav safe-area-bottom"
     >
-      <motion.div
-        transition={spring}
-        animate={{ opacity: dimmed ? 0.94 : 1, y: dimmed && !reduced ? 4 : 0 }}
-        className="pbn-glass"
-      >
+      <div className="pbn-glass">
         {items.slice(0, 2).map(renderItem)}
         <motion.button
           type="button"
@@ -105,7 +97,7 @@ export const BottomNav = memo(({ dimmed = false }: BottomNavProps) => {
           <span className="pbn-label">{createLabel}</span>
         </motion.button>
         {items.slice(2).map(renderItem)}
-      </motion.div>
+      </div>
     </nav>
   );
 });

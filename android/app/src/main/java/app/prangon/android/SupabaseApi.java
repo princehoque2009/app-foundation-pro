@@ -137,10 +137,14 @@ final class SupabaseApi {
     void patch(String table,JSONObject values,String... filters)throws Exception{auth("PATCH","/rest/v1/"+table+query(filters),bytes(values),"application/json","return=minimal");}
     void delete(String table,String... filters)throws Exception{auth("DELETE","/rest/v1/"+table+query(filters),null,"application/json","return=minimal");}
     static final String POST_SELECT="id,user_id,caption,media_url,media_type,created_at,likes_count,comments_count,visibility,profiles:user_id(username,display_name,avatar_url,is_verified),post_media(id,media_url,media_type,display_order)";
+    synchronized long browserAuthEpoch(){return authEpoch;}
     JSONObject validateActiveAccount()throws Exception{
-        JSONArray rows=list("profiles","select","id,is_suspended,suspended_until,posting_disabled","id","eq."+uuid(userId()),"limit","1");
+        long expected=epoch();String actor=uuid(userId());
+        JSONArray rows=list("profiles","select","id,is_suspended,suspended_until,posting_disabled","id","eq."+actor,"limit","1");
+        requireEpoch(expected);
         if(rows.length()!=1)throw new ApiError(403,"This account is not available. Contact Prangon support.");
         JSONObject profile=rows.getJSONObject(0);
+        if(!actor.equals(profile.optString("id"))||!profile.has("is_suspended")||!profile.has("suspended_until")||(!profile.isNull("is_suspended")&&!(profile.opt("is_suspended") instanceof Boolean)))throw new ApiError(403,"This account is not available. Contact Prangon support.");
         if(profile.optBoolean("is_suspended") && activeSuspension(profile)){
             clear();throw new ApiError(403,"This account is suspended. Contact Prangon support for an appeal.");
         }

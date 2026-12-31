@@ -171,7 +171,7 @@ export const PostCard = ({ id, author, content, image, video, mediaItems, likes,
                   authorEffects.hasRainbowName ? "bg-gradient-to-r from-red-500 via-yellow-500 via-green-500 via-blue-500 to-purple-500 bg-clip-text text-transparent" : "profile-cosmetic-name"
                 )}>{author.name}</span>
                 {author.isVerified && <VerifiedBadge size="sm" theme={theme} />}
-                {authorEffects.hasCustomBadge && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-gradient-to-r from-violet-500 to-purple-600 text-[8px] text-white font-bold shadow-sm">★</span>}
+                {authorEffects.hasCustomBadge && <span role="img" aria-label="Custom badge" className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-sm"><Star className="h-2.5 w-2.5 fill-current" aria-hidden="true" /></span>}
                 {userRoles && userRoles.length > 0 && <UserRoleBadges roles={userRoles as any} size="sm" />}
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-muted-foreground">

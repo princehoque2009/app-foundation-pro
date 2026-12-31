@@ -70,7 +70,7 @@ const PostView = () => {
   return (
     <MainLayout>
       <Seo
-        title={post.visibility === "close_friends" ? "Close Friends post on Prangon" : `${(post.caption || "Post").slice(0, 40)} — ${post.profiles?.display_name || post.profiles?.username || "Prangon"}`}
+        title={post.visibility === "close_friends" ? "Close Friends post on Prangon" : `${(post.caption || "Post").slice(0, 40)} | ${post.profiles?.display_name || post.profiles?.username || "Prangon"}`}
         description={post.visibility === "close_friends" ? "Private Close Friends post." : (post.caption || `A post shared by ${post.profiles?.display_name || post.profiles?.username || "a member"} on Prangon.`).slice(0, 160)}
         path={`/post/${postId}`}
         type="article"
