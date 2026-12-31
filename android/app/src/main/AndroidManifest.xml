@@ -4,6 +4,10 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application android:label="Prangon" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
@@ -15,6 +19,8 @@
             <!-- Optional PKCE route (runtime rejects when not configured). -->
             <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="app.prangon.android" android:host="auth" android:path="/callback" /></intent-filter>
         </activity>
+        <service android:name=".NativeCallForegroundService" android:exported="false"
+            android:foregroundServiceType="microphone|camera" android:stopWithTask="false" />
         <!-- Keep explicit launches from shortcuts created before the native rewrite. -->
         <activity-alias android:name=".MainActivity" android:targetActivity=".NativeActivity" android:exported="true" />
         <activity-alias android:name="com.google.androidbrowserhelper.trusted.LauncherActivity" android:targetActivity=".NativeActivity" android:exported="true" />

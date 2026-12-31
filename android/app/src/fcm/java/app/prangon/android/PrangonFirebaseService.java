@@ -17,6 +17,16 @@ public final class PrangonFirebaseService extends FirebaseMessagingService {
   SupabaseApi api=NativeSession.get(this);
   if(!api.signedIn()||api.recoverySession()||!recipient.equals(api.userId())||!NativePushController.opted(this,recipient)||!NativePushController.permission(this))return;
   NotificationManager nm=NativeMessageNotificationSurface.manager(this);if(nm==null)return;
+  if("incoming_call".equals(type)){
+   // Never render a provider-only call alert: recheck the exact live invite.
+   ExecutorService callWorker=Executors.newSingleThreadExecutor();
+   Future<NativeIncomingCallNotification.Ring> ring=callWorker.submit(()->NativeIncomingCallNotification.resolve(api,id,recipient,expires));
+   try{
+    NativeIncomingCallNotification.Ring r=ring.get(5,TimeUnit.SECONDS);
+    if(r!=null&&r.expiry>System.currentTimeMillis()&&recipient.equals(api.userId())&&NativePushController.opted(this,recipient)&&NativePushController.permission(this))nm.notify(NativeIncomingCallNotification.tag(r.call),1,NativeIncomingCallNotification.build(this,r));
+   }catch(Exception ignored){ring.cancel(true);}finally{callWorker.shutdownNow();}
+   return;
+  }
   NativeMessageNotificationSurface.channels(this);
   nm.notify(id,1,NativeMessageNotificationSurface.generic(this,id,recipient,type,expires));
   if(!"message".equals(type)||!NativeFeatures.RICH_CHAT_NOTIFICATIONS_READY||!NativePushController.previews(this,recipient)||!NativeMessageNotificationSurface.unlocked(this))return;
