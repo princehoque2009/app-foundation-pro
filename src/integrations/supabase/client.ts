@@ -14,11 +14,26 @@ const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
 // The Android package has a single encrypted native owner for refresh tokens.
 // Supabase JS HTTP/Storage/Realtime still do their normal real work using
 // short-lived user access tokens. No GoTrue JS client is constructed in Android.
+// Bound native startup and API network failures.
+const boundedNativeFetch: typeof fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : String(input));
+  // Only startup access/settings reads; do not interrupt media uploads or calls.
+  if (!["/rest/v1/app_settings","/rest/v1/user_roles","/rest/v1/profiles"].includes(url.pathname) ||
+      (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase() !== "GET") return fetch(input,init);
+  const controller = new AbortController();
+  const sourceSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+  const cancel = () => controller.abort();
+  if (sourceSignal?.aborted) cancel();
+  else sourceSignal?.addEventListener("abort", cancel, {once:true});
+  const timer = setTimeout(cancel, 9000);
+  try { return await fetch(input, {...init, signal:controller.signal}); }
+  finally { clearTimeout(timer); sourceSignal?.removeEventListener("abort",cancel); }
+};
 const createPrangonClient = () => {
   if (!isNativeAndroid) return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth:{storage:brokeredPreviewStorage(),persistSession:true,autoRefreshToken:true},
   });
-  const client=createClient<Database>(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{accessToken:nativeAccessToken});
+  const client=createClient<Database>(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{accessToken:nativeAccessToken,global:{fetch:boundedNativeFetch}});
   // Supabase intentionally disables auth when a custom accessToken is supplied.
   // The existing application auth surface is replaced by the native facade only.
   client.auth=nativeAuth as unknown as typeof client.auth;

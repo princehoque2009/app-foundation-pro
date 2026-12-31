@@ -4,14 +4,21 @@ import { isNativeAndroid } from "@/lib/platform";
  * native host transfers a private MessagePort only to the main document.
  * No JS interfaces on remote pages, wildcard iframe handoffs, or storage. */
 const ORIGIN = "https://appassets.androidplatform.net";
-const HELLO = "prangon-native-v1";
+const HELLO = "prangon-native-v2";
 type Listener = (event: Record<string, unknown>) => void;
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const trusted = isNativeAndroid && typeof window !== "undefined" && window.top === window && location.origin === ORIGIN;
 let port: MessagePort | null = null;
-let resolvePort: (p: MessagePort) => void;
-const ready = new Promise<MessagePort>(resolve => { resolvePort = resolve; });
+const waiting = new Set<(p: MessagePort) => void>();
+const offers = new Map<MessagePort, ReturnType<typeof setTimeout>>();
+const requestId = () => {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+};
 const pending = new Map<string, Pending>();
 const listeners = new Set<Listener>();
 const maxMessage = 128 * 1024;
@@ -44,28 +51,48 @@ const processMessage = (event: MessageEvent) => {
     for (const listener of listeners) { try { listener(json); } catch {} }
   }
 };
-if (trusted) window.addEventListener("message", event => {
-  // Android's system-origin postWebMessage may report an empty origin/source.
-  // The package's exact top-level HTTPS origin and native explicit targetOrigin
-  // are mandatory. Accept exactly one transferred port for this document.
-  if (port || event.data !== HELLO || event.ports.length !== 1 ||
-      (event.origin !== "" && event.origin !== ORIGIN && !(event.origin === "null" && event.source === null)) || (event.source && event.source !== window)) return;
-  port = event.ports[0];
-  port.onmessage = processMessage;
-  port.start();
-  resolvePort(port);
-});
-const timeout = <T,>(promise: Promise<T>, ms: number, message: string): Promise<T> => new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new NativeBridgeError(message)), ms);
-  promise.then(value => { clearTimeout(t); resolve(value); }, error => { clearTimeout(t); reject(error); });
-});
+const dropOffer = (candidate: MessagePort) => {
+  clearTimeout(offers.get(candidate)); offers.delete(candidate);
+  try { candidate.close(); } catch {}
+};
+if (trusted) {
+  window.addEventListener("message", event => {
+    if (event.data !== HELLO || event.ports.length !== 1 ||
+        (event.origin !== "" && event.origin !== ORIGIN && !(event.origin === "null" && event.source === null)) ||
+        (event.source && event.source !== window)) return;
+    const candidate = event.ports[0];
+    if (port || offers.size >= 8) { candidate.close(); return; }
+    const id = requestId();
+    offers.set(candidate, setTimeout(() => dropOffer(candidate), 7000));
+    candidate.onmessage = e => {
+      if (port || !offers.has(candidate) || typeof e.data !== "string" || e.data.length > maxMessage) return;
+      let response: unknown; try { response = JSON.parse(e.data); } catch { return; }
+      if (!isRecord(response) || response.id !== id || response.ok !== true || !isRecord(response.result) || response.result.ready !== true) return;
+      clearTimeout(offers.get(candidate)); offers.delete(candidate);
+      port = candidate; candidate.onmessage = processMessage;
+      for (const other of offers.keys()) dropOffer(other);
+      for (const resolve of waiting) resolve(candidate);
+    };
+    candidate.start();
+    try { candidate.postMessage(JSON.stringify({id,method:"bridge/hello",args:{}})); } catch { dropOffer(candidate); }
+  });
+  (window as Window & {__prangonNativeBridgeReady?: boolean}).__prangonNativeBridgeReady = true;
+}
+const awaitPort = (ms: number): Promise<MessagePort> => {
+  if (port) return Promise.resolve(port);
+  return new Promise((resolve, reject) => {
+    const done = (p: MessagePort) => { clearTimeout(timer); waiting.delete(done); resolve(p); };
+    const timer = setTimeout(() => { waiting.delete(done); reject(new NativeBridgeError("Couldn't connect to Prangon's Android services.")); }, ms);
+    waiting.add(done);
+  });
+};
 export const nativeRequest = async <T = unknown>(method: string, args: Record<string, unknown> = {}, ms = 30000): Promise<T> => {
   if (!trusted) throw new NativeBridgeError("Android services are not available in this page.");
-  if (!["session/get","login","signup","logout","refresh","getUser","updateUser","verifyRecovery","recovery/request","push/settings","push/status","push/enable","push/disable","ui/theme","share"].includes(method))
+  if (!["session/get","login","signup","logout","refresh","getUser","updateUser","verifyRecovery","recovery/request","push/settings","push/status","push/enable","push/disable","ui/theme","share","bridge/ui-ready"].includes(method))
     throw new NativeBridgeError("Unsupported Android operation.");
-  const p = await timeout(ready, 10000, "Couldn't connect to Prangon's Android services. Close and reopen the app.");
+  const p = await awaitPort(6500);
   if (pending.size >= 64) throw new NativeBridgeError("Too many Android requests. Please retry.");
-  const id = crypto.randomUUID();
+  const id = requestId();
   const wire = JSON.stringify({id, method, args});
   if (wire.length > maxMessage) throw new NativeBridgeError("Android request is too large.");
   return new Promise<T>((resolve, reject) => {

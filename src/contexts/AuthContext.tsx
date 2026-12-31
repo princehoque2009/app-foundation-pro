@@ -2,12 +2,14 @@ import { clearLocalPushSubscription } from "@/lib/push";
 import { createContext, useContext, useEffect, useRef, useState, useCallback, ReactNode } from "react";
 import { User, Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
+import { isNativeAndroid } from "@/lib/platform";
 import { supabase } from "@/integrations/supabase/client";
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
+  startupError: boolean;
   signOut: () => Promise<void>;
 }
 
@@ -17,6 +19,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [startupError, setStartupError] = useState(false);
 
   const queryClient = useQueryClient();
   const identity = useRef<string | null | undefined>(undefined);
@@ -37,15 +40,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       identity.current = nextId;
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
+      setStartupError(false);
       setLoading(false);
     };
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       authEventReceived = true;
       updateSession(nextSession);
     });
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    const failed = () => {
+      if (!active || authEventReceived) return;
+      if (isNativeAndroid) { setStartupError(true); setLoading(false); }
+      else updateSession(null);
+    };
+    supabase.auth.getSession().then(({ data: { session }, error }) => {
+      if (error && isNativeAndroid) { failed(); return; }
       if (!authEventReceived) updateSession(session);
-    }).catch(() => { if (!authEventReceived) updateSession(null); });
+    }).catch(failed);
     return () => { active = false; subscription.unsubscribe(); };
   }, [queryClient]);
 
@@ -55,7 +65,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, signOut }}>
+    <AuthContext.Provider value={{ user, session, loading, startupError, signOut }}>
       {children}
     </AuthContext.Provider>
   );

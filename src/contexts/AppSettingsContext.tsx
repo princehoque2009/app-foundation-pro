@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { isNativeAndroid } from "@/lib/platform";
 import { toast } from "@/hooks/use-toast";
 
 export interface AppSettings {
@@ -23,6 +24,7 @@ export interface AppSettings {
 interface AppSettingsContextType {
   settings: AppSettings;
   loading: boolean;
+  startupError: boolean;
   refetch: () => Promise<void>;
   isFeatureEnabled: (feature: keyof AppSettings) => boolean;
 }
@@ -49,6 +51,7 @@ const AppSettingsContext = createContext<AppSettingsContextType | undefined>(und
 export const AppSettingsProvider = ({ children }: { children: ReactNode }) => {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
+  const [startupError, setStartupError] = useState(false);
 
   const fetchSettings = async () => {
     try {
@@ -57,12 +60,14 @@ export const AppSettingsProvider = ({ children }: { children: ReactNode }) => {
         .select("setting_key, setting_value");
 
       if (error) {
+        if (isNativeAndroid) setStartupError(true);
         console.error("Error fetching app settings:", error);
         setLoading(false);
         return;
       }
 
       if (data) {
+        setStartupError(false);
         const newSettings: AppSettings = { ...DEFAULT_SETTINGS };
         
         data.forEach((setting) => {
@@ -81,6 +86,7 @@ export const AppSettingsProvider = ({ children }: { children: ReactNode }) => {
         setSettings(newSettings);
       }
     } catch (err) {
+      if (isNativeAndroid) setStartupError(true);
       console.error("Failed to fetch app settings:", err);
     } finally {
       setLoading(false);
@@ -141,6 +147,7 @@ export const AppSettingsProvider = ({ children }: { children: ReactNode }) => {
       value={{
         settings,
         loading,
+        startupError,
         refetch: fetchSettings,
         isFeatureEnabled,
       }}
@@ -157,6 +164,7 @@ export const useAppSettings = () => {
     return {
       settings: DEFAULT_SETTINGS,
       loading: false,
+      startupError: false,
       refetch: async () => {},
       isFeatureEnabled: () => true,
     };

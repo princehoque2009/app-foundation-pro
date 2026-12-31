@@ -84,7 +84,7 @@ onNativeEvent(event=>{
 async function initialize(){
   if(initialized)return;
   if(!initRequest){const g=authGeneration;
-    initRequest=nativeRequest<NativeReply>("session/get").then(r=>install(r,"get",g)).finally(()=>{initRequest=null;});
+    initRequest=nativeRequest<NativeReply>("session/get",{},8000).then(r=>install(r,"get",g)).finally(()=>{initRequest=null;});
   }
   await initRequest;
 }
@@ -93,7 +93,7 @@ async function refresh(force=false){
   await initialize();
   if(!session||(!force&&session.expires_at!>Date.now()/1000+70))return;
   if(!refreshRequest){const g=authGeneration;
-    refreshRequest=nativeRequest<NativeReply>("refresh").then(r=>install(r,"refresh",g)).catch(e=>{
+    refreshRequest=nativeRequest<NativeReply>("refresh",{},8000).then(r=>install(r,"refresh",g)).catch(e=>{
       if(g===authGeneration&&session&&session.expires_at!<=Date.now()/1000){session=null;emit("SIGNED_OUT");}
       throw e;
     }).finally(()=>{refreshRequest=null;});
@@ -132,7 +132,7 @@ export const nativeAuth = {
     }catch(e){return {data:{user:null},error:error(e)};}
   },
   onAuthStateChange(callback:Callback){
-    callbacks.add(callback);void nativeAuth.getSession().then(({data})=>{if(callbacks.has(callback))try{void Promise.resolve(callback("INITIAL_SESSION",data.session)).catch(()=>{});}catch{}});
+    callbacks.add(callback);void nativeAuth.getSession().then(({data,error})=>{if(!error&&callbacks.has(callback))try{void Promise.resolve(callback("INITIAL_SESSION",data.session)).catch(()=>{});}catch{}});
     return {data:{subscription:{unsubscribe:()=>callbacks.delete(callback)}}};
   },
   async signInWithPassword(args:{email?:string,password?:string}){

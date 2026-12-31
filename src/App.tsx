@@ -1,3 +1,4 @@
+import { NativeStartupGate, NativeUiReady } from "@/components/auth/NativeStartup";
 import { NativeNavigationBridge } from "@/components/auth/NativeNavigationBridge";
 import { isNativeAndroid } from "@/lib/platform";
 import { PushEnrollmentNotice } from "@/components/notifications/PushEnrollmentNotice";
@@ -107,9 +108,15 @@ const Memories = lazy(() => import("./pages/Memories"));
 const Gaming = lazy(() => import("./pages/Gaming"));
 const Anniversary = lazy(() => import("./pages/Anniversary"));
 
+const readStartupFlag = (storage: "localStorage"|"sessionStorage",key:string) => {
+  try { return window[storage].getItem(key); } catch { return null; }
+};
+const writeStartupFlag = (storage: "localStorage"|"sessionStorage",key:string) => {
+  try { window[storage].setItem(key,"true"); } catch { /* UI still advances */ }
+};
 const App = () => {
-  const [showSplash, setShowSplash] = useState(() => !sessionStorage.getItem("hasSeenSplash"));
-  const [showOnboarding, setShowOnboarding] = useState(() => !localStorage.getItem("hasCompletedOnboarding"));
+  const [showSplash, setShowSplash] = useState(() => !readStartupFlag("sessionStorage","hasSeenSplash"));
+  const [showOnboarding, setShowOnboarding] = useState(() => !readStartupFlag("localStorage","hasCompletedOnboarding"));
   const anniversaryActive = useAnniversaryActive();
   const [showAnniversary, setShowAnniversary] = useState(
     () => anniversaryActive && !isAnniversaryModalDismissed()
@@ -121,12 +128,12 @@ const App = () => {
   }, [anniversaryActive]);
 
   const handleSplashComplete = useCallback(() => {
-    sessionStorage.setItem("hasSeenSplash", "true");
+    writeStartupFlag("sessionStorage","hasSeenSplash");
     setShowSplash(false);
   }, []);
 
   const handleOnboardingComplete = useCallback(() => {
-    localStorage.setItem("hasCompletedOnboarding", "true");
+    writeStartupFlag("localStorage","hasCompletedOnboarding");
     setShowOnboarding(false);
   }, []);
 
@@ -145,6 +152,7 @@ const App = () => {
               <AnniversaryModal onClose={() => setShowAnniversary(false)} />
             )}
             <AuthProvider>
+              <NativeStartupGate>
               <NativeNavigationBridge />
               <SessionManager />
               <RouteWarmup />
@@ -154,7 +162,7 @@ const App = () => {
                   {!isNativeAndroid && !showSplash && !showOnboarding && <PushEnrollmentNotice />}
                   <Suspense fallback={<RouteLoading />}>
                     <Routes>
-                    <Route path="/auth" element={<Auth />} />
+                    <Route path="/auth" element={<><Auth />{isNativeAndroid && <NativeUiReady />}</>} />
                     <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
                     <Route path="/reels" element={<ProtectedRoute><Reels /></ProtectedRoute>} />
                     <Route path="/create" element={<ProtectedRoute><Create /></ProtectedRoute>} />
@@ -196,6 +204,7 @@ const App = () => {
                   </CallProvider>
                 </RolesProvider>
               </AppSettingsProvider>
+            </NativeStartupGate>
             </AuthProvider>
           </BrowserRouter>
         </TooltipProvider>
