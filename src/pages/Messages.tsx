@@ -557,6 +557,7 @@ const Messages = () => {
           <div className={cn("flex-1 flex flex-col overflow-hidden h-full md:h-screen bg-background", selectedFriend ? "flex" : "hidden md:flex")}>
             {selectedFriend ? (
               <SupabaseChatWindow
+                key={selectedFriend.id}
                 friendProfile={selectedFriend}
                 onBack={handleBack}
                 initialDraft={chatDraft}

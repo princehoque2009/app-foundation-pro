@@ -115,35 +115,46 @@ export const useCreatePost = () => {
     }) => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
-      let media_url = null;
-      let media_type = null;
-      if (files && files.length > 0) {
-        const firstFile = files[0];
-        const fileExt = firstFile.name.split(".").pop();
-        const fileName = `${user.id}/${Date.now()}.${fileExt}`;
-        const { error: uploadError } = await supabase.storage.from("post-media").upload(fileName, firstFile);
-        if (uploadError) throw uploadError;
-        const { data: { publicUrl } } = supabase.storage.from("post-media").getPublicUrl(fileName);
-        media_url = publicUrl;
-        media_type = firstFile.type.startsWith("video/") ? "video" : "image";
+      if (!caption.trim() && !files?.length) throw new Error("Add a caption or media");
+      if (caption.length > 5000) throw new Error("Caption is too long");
+      if (isReel && (files?.length !== 1 || !files[0].type.startsWith("video/"))) {
+        throw new Error("A reel needs one video");
       }
-      const { data: post, error } = await supabase.from("posts").insert({ user_id: user.id, caption, media_url, media_type, is_reel: isReel }).select().single();
-      if (error) throw error;
-      if (files && files.length > 1) {
-        const mediaInserts = await Promise.all(files.slice(1).map(async (file, index) => {
-          const fileExt = file.name.split(".").pop();
-          const fileName = `${user.id}/${Date.now()}-${index + 1}.${fileExt}`;
-          const { error: uploadError } = await supabase.storage.from("post-media").upload(fileName, file);
+      const uploaded: { path: string; url: string; type: "image" | "video" }[] = [];
+      let newPostId: string | null = null;
+      try {
+        // Upload the actual edited files first, in selected order.
+        for (const file of files || []) {
+          if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) throw new Error("Unsupported media file");
+          if (file.size > 50 * 1024 * 1024) throw new Error(`${file.name} exceeds 50MB`);
+          const extension = (file.name.split(".").pop() || "bin").replace(/[^a-zA-Z0-9]/g, "").slice(0, 10) || "bin";
+          const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
+          const { error: uploadError } = await supabase.storage.from("post-media").upload(path, file, { contentType: file.type });
           if (uploadError) throw uploadError;
-          const { data: { publicUrl } } = supabase.storage.from("post-media").getPublicUrl(fileName);
-          return { post_id: post.id, media_url: publicUrl, media_type: file.type.startsWith("video/") ? "video" : "image", display_order: index + 1 };
-        }));
-        const firstMediaInsert = { post_id: post.id, media_url: media_url!, media_type: media_type!, display_order: 0 };
-        await supabase.from("post_media").insert([firstMediaInsert, ...mediaInserts]);
-      } else if (files && files.length === 1) {
-        await supabase.from("post_media").insert({ post_id: post.id, media_url: media_url!, media_type: media_type!, display_order: 0 });
+          const { data: { publicUrl } } = supabase.storage.from("post-media").getPublicUrl(path);
+          uploaded.push({ path, url: publicUrl, type: file.type.startsWith("video/") ? "video" : "image" });
+        }
+        const { data: post, error } = await supabase.from("posts").insert({
+          user_id: user.id, caption, media_url: uploaded[0]?.url ?? null, media_type: uploaded[0]?.type ?? null, is_reel: isReel
+        }).select().single();
+        if (error) throw error;
+        newPostId = post.id;
+        if (uploaded.length) {
+          const { error: mediaError } = await supabase.from("post_media").insert(uploaded.map((media, index) => ({
+            post_id: post.id, media_url: media.url, media_type: media.type, display_order: index
+          })));
+          if (mediaError) throw mediaError;
+        }
+        return post;
+      } catch (error) {
+        // Never silently report a successful post with missing media.
+        if (newPostId) {
+          const { error: rollbackError } = await supabase.from("posts").delete().eq("id", newPostId).eq("user_id", user.id);
+          if (rollbackError) throw new Error("The post may have been saved incompletely. Check your profile before retrying.");
+        }
+        if (uploaded.length) await supabase.storage.from("post-media").remove(uploaded.map(media => media.path));
+        throw error;
       }
-      return post;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["posts"] });

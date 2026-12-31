@@ -41,7 +41,7 @@ export const useNotes = (userIds: string[]) => {
   // Lightweight realtime refresh
   useEffect(() => {
     const channel = supabase
-      .channel("user-notes-stream")
+      .channel(`user-notes-stream-${crypto.randomUUID()}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "user_notes" }, () => {
         queryClient.invalidateQueries({ queryKey: ["user-notes"] });
       })
@@ -82,8 +82,9 @@ export const useSaveNote = () => {
       if (!user?.id) throw new Error("Not signed in");
       const d: NoteDraft = typeof draft === "string" ? { content: draft } : draft;
       const trimmed = d.content.trim().slice(0, NOTE_MAX_LENGTH);
+      if (!trimmed) throw new Error("Write a note before sharing");
       const expires = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-      const { error } = await supabase.from("user_notes" as any).upsert(
+      const { data, error } = await supabase.from("user_notes").upsert(
         {
           user_id: user.id,
           content: trimmed,
@@ -94,10 +95,17 @@ export const useSaveNote = () => {
           expires_at: expires,
         },
         { onConflict: "user_id" }
-      );
+      ).select().single();
       if (error) throw error;
+      return data as UserNote;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["user-notes"] }),
+    onSuccess: (saved) => {
+      // Show the server-confirmed note even when realtime reconnecting.
+      queryClient.setQueriesData<Record<string, UserNote>>({ queryKey: ["user-notes"] }, (old) =>
+        old && ({ ...old, [saved.user_id]: saved })
+      );
+      return queryClient.invalidateQueries({ queryKey: ["user-notes"] });
+    },
   });
 };
 

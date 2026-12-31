@@ -54,8 +54,8 @@ const formatBubbleTime = (iso: string) => {
 
 export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: SupabaseChatWindowProps) => {
   const { user } = useAuth();
-  const { conversationId, loading: convoLoading } = useDirectConversation(friendProfile.id);
-  const { messages, loading, sendText, sendMedia, deleteMessage, editMessage, forwardMessage } = useChat(conversationId);
+  const { conversationId, loading: convoLoading, error: convoError, retry: retryConversation } = useDirectConversation(friendProfile.id);
+  const { messages, loading, loadError, retry: retryMessages, sendText, sendMedia, deleteMessage, editMessage, forwardMessage } = useChat(conversationId);
   const presence = usePresence([friendProfile.id]);
   const status = presence[friendProfile.id];
   const online = isUserOnline(status);
@@ -82,6 +82,9 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
     if (initialDraft) setText(initialDraft);
   }, [initialDraft, friendProfile.id]);
   const [uploading, setUploading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+  const describeError = (e: unknown) => typeof e === "object" && e !== null && "message" in e ? String(e.message) : "Please try again.";
   const [infoOpen, setInfoOpen] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [viewerStartId, setViewerStartId] = useState<string | undefined>();
@@ -223,34 +226,42 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
   const isFriendTyping = status?.typing_in_conversation && status.typing_in_conversation === conversationId;
 
   const handleSend = async () => {
-    if (editingId) {
-      const t = editingText.trim();
-      if (t) await editMessage(editingId, t);
-      setEditingId(null);
-      setEditingText("");
+    if (sendingRef.current || !text.trim()) return;
+    if (!conversationId) { toast.error("Conversation is not ready. Please retry."); return; }
+    sendingRef.current = true;
+    setSending(true);
+    try {
+      if (editingId) {
+        const t = editingText.trim();
+        if (t) await editMessage(editingId, t);
+        setEditingId(null);
+        setEditingText("");
+      } else {
+        await sendText(text, replyTo?.id);
+        setReplyTo(null);
+      }
       setText("");
-      return;
+    } catch (error) {
+      // Keep the user's draft and reply intact for retry.
+      toast.error("Couldn't send message", { description: describeError(error) });
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
     }
-    if (!text.trim()) return;
-    const value = text;
-    const rid = replyTo?.id;
-    setText("");
-    setReplyTo(null);
-    await sendText(value, rid);
   };
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
-    const rid = replyTo?.id;
-    setReplyTo(null);
     try {
-      await sendMedia(file, rid);
+      await sendMedia(file, replyTo?.id);
+      setReplyTo(null);
+    } catch (error) {
+      toast.error("Couldn't send attachment", { description: describeError(error) });
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
-      
     }
   };
 
@@ -499,7 +510,13 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
       <ScrollArea className="flex-1 min-h-0 min-w-0 overflow-hidden">
         <div ref={scrollRef} className="p-3 sm:p-4 space-y-1.5 min-h-full min-w-0">
 
-          {(loading || convoLoading) && visibleMessages.length === 0 ? (
+          {convoError || (loadError && visibleMessages.length === 0) ? (
+            <div className="flex flex-col items-center justify-center py-20 px-4 text-center gap-3" role="alert">
+              <p className="font-medium">Couldn’t open this conversation</p>
+              <p className="text-sm text-muted-foreground">{describeError(convoError || loadError)}</p>
+              <Button variant="outline" onClick={() => convoError ? void retryConversation() : retryMessages()}>Retry</Button>
+            </div>
+          ) : (loading || convoLoading) && visibleMessages.length === 0 ? (
             <div className="flex items-center justify-center py-20">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
@@ -822,6 +839,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
               }
               if (e.key === "Escape" && editingId) cancelEdit();
             }}
+            disabled={sending}
             placeholder={editingId ? "Edit message…" : "Message…"}
             className="flex-1 border-0 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0 px-1"
           />
@@ -839,16 +857,18 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
           {text.trim() ? (
             <Button
               onClick={handleSend}
+              aria-label="Send message"
+              disabled={sending || !conversationId}
               size="icon"
               className="h-9 w-9 rounded-full shrink-0 bg-coral-gradient hover:opacity-90 text-white"
             >
-              <Send className="h-4 w-4" />
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </Button>
           ) : (
             <>
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full shrink-0" disabled={uploading}>
+                  <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full shrink-0" disabled={uploading || !conversationId}>
                     {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-5 w-5" />}
                   </Button>
                 </PopoverTrigger>
@@ -885,8 +905,12 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
                         async (pos) => {
                           toast.dismiss(t);
                           const { latitude, longitude } = pos.coords;
-                          await sendText(`📍 My location: https://maps.google.com/?q=${latitude},${longitude}`);
-                          toast.success("Location shared");
+                          try {
+                            await sendText(`📍 My location: https://maps.google.com/?q=${latitude},${longitude}`);
+                            toast.success("Location shared");
+                          } catch (error) {
+                            toast.error("Couldn't send location", { description: describeError(error) });
+                          }
                         },
                         () => { toast.dismiss(t); toast.error("Couldn't get location"); },
                         { enableHighAccuracy: true, timeout: 8000 }
@@ -905,6 +929,7 @@ export const SupabaseChatWindow = ({ friendProfile, onBack, initialDraft }: Supa
                 </PopoverContent>
               </Popover>
               <VoiceRecorder
+                disabled={!conversationId}
                 onSend={async (blob) => {
                   const file = new File([blob], `voice_${Date.now()}.webm`, { type: "audio/webm" });
                   await sendMedia(file);

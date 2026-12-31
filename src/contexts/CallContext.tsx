@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { useWebRTC } from "@/hooks/useWebRTC";
 import { CallInterface } from "@/components/calling/CallInterface";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,7 +25,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const profileRef = useRef<{ id: string; username: string; display_name?: string; avatar_url?: string } | null>(null);
   const conversationRef = useRef<string | null>(null);
   const lastLoggedRef = useRef<string | null>(null);
-  const incomingProfileRef = useRef<typeof profileRef.current>(null);
+  const [incomingProfile, setIncomingProfile] = useState<typeof profileRef.current>(null);
 
   const writeCallLog = async (
     conversationId: string,
@@ -35,7 +35,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     duration?: number
   ) => {
     try {
-      await supabase.from("messages" as any).insert({
+      const { error } = await supabase.from("messages").insert({
         conversation_id: conversationId,
         sender_id: senderId,
         message_type: "call_log",
@@ -44,6 +44,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         call_duration: duration ?? null,
         content: null,
       });
+      if (error) throw error;
       await supabase.from("conversations" as any).update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
     } catch (e) {
       console.error("[CallContext] writeCallLog failed", e);
@@ -60,22 +61,26 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const startAudioCall = async (receiverId: string, conversationId?: string | null) => {
-    const convId = conversationId || (await ensureConversation(receiverId));
-    conversationRef.current = convId;
+    conversationRef.current = conversationId || null;
     lastLoggedRef.current = null;
-    if (convId && user?.id) {
-      await writeCallLog(convId, user.id, "audio", "started");
-    }
+    void (async () => {
+      const convId = conversationId || await ensureConversation(receiverId);
+      if (convId && user?.id) {
+        await writeCallLog(convId, user.id, "audio", "started");
+      }
+    })();
     await rtc.initiateCall(receiverId, "audio");
   };
 
   const startVideoCall = async (receiverId: string, conversationId?: string | null) => {
-    const convId = conversationId || (await ensureConversation(receiverId));
-    conversationRef.current = convId;
+    conversationRef.current = conversationId || null;
     lastLoggedRef.current = null;
-    if (convId && user?.id) {
-      await writeCallLog(convId, user.id, "video", "started");
-    }
+    void (async () => {
+      const convId = conversationId || await ensureConversation(receiverId);
+      if (convId && user?.id) {
+        await writeCallLog(convId, user.id, "video", "started");
+      }
+    })();
     await rtc.initiateCall(receiverId, "video");
   };
 
@@ -116,14 +121,19 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     const incoming = rtc.incomingCall;
     if (!incoming) return;
+    conversationRef.current = null;
+    lastLoggedRef.current = null;
+    setIncomingProfile(null);
+    let cancelled = false;
     (async () => {
       const { data } = await supabase
         .from("profiles")
         .select("id, username, display_name, avatar_url")
         .eq("id", incoming.callerId)
         .single();
-      if (data) incomingProfileRef.current = data as any;
+      if (data && !cancelled) setIncomingProfile(data as any);
     })();
+    return () => { cancelled = true; };
   }, [rtc.incomingCall?.id]);
 
   const setCallProfile = (p: typeof profileRef.current) => {
@@ -131,9 +141,8 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   };
 
   // Determine which profile to show in CallInterface
-  const activeProfile = rtc.incomingCall && !rtc.currentCall
-    ? incomingProfileRef.current || undefined
-    : profileRef.current || undefined;
+  const isIncoming = (rtc.incomingCall || rtc.currentCall)?.receiverId === user?.id;
+  const activeProfile = isIncoming ? incomingProfile || undefined : profileRef.current || undefined;
 
   return (
     <CallContext.Provider value={{ ...rtc, startAudioCall, startVideoCall, setCallProfile }}>

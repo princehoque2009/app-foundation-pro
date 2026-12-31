@@ -1,5 +1,6 @@
 import { pushConversationActivity } from "@/lib/push";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { encryptText, decryptText, isEncrypted } from "@/lib/chatCrypto";
@@ -27,37 +28,19 @@ export interface ChatMessage {
 /** Find or create a 1:1 conversation between current user and otherUserId. */
 export const useDirectConversation = (otherUserId?: string) => {
   const { user } = useAuth();
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (!user?.id || !otherUserId) {
-      setConversationId(null);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-
-    (async () => {
-      const { data, error } = await supabase.rpc("get_or_create_direct_conversation" as any, {
-        p_other_user: otherUserId,
-      });
-      if (cancelled) return;
-      if (error) {
-        console.error("get_or_create_direct_conversation failed", error);
-        setLoading(false);
-        return;
-      }
-      setConversationId((data as unknown as string) || null);
-      setLoading(false);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.id, otherUserId]);
-
-  return { conversationId, loading };
+  const query = useQuery({
+    queryKey: ["direct-conversation", user?.id, otherUserId],
+    enabled: !!user?.id && !!otherUserId && user.id !== otherUserId,
+    staleTime: 60_000,
+    retry: 1,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_or_create_direct_conversation", { p_other_user: otherUserId! });
+      if (error) throw error;
+      if (!data) throw new Error("Conversation could not be opened");
+      return data;
+    },
+  });
+  return { conversationId: query.data || null, loading: query.isFetching, error: query.error, retry: query.refetch };
 };
 
 /** Realtime messages + send helpers for a Supabase conversation. */
@@ -65,165 +48,138 @@ export const useChat = (conversationId: string | null) => {
   const { user } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const activeConversation = useRef(conversationId);
+  activeConversation.current = conversationId;
+  const reloadRef = useRef<() => void>(() => {});
 
-  // Initial load + realtime subscribe
+  const mergeMessage = useCallback((row: ChatMessage, tempId?: string) => {
+    if (activeConversation.current !== row.conversation_id) return;
+    setMessages(prev => [...prev.filter(m => m.id !== row.id && m.id !== tempId), row]
+      .sort((a,b) => a.created_at.localeCompare(b.created_at)));
+  }, []);
+
+  // Subscribe before loading. Periodic refresh recovers messages if realtime reconnects.
   useEffect(() => {
-    if (!conversationId) {
-      setMessages([]);
-      return;
-    }
+    setMessages([]);
+    setLoadError(null);
+    if (!conversationId) { setLoading(false); return; }
     let cancelled = false;
+    let loadingRequest = false;
     setLoading(true);
 
     const load = async () => {
-      const { data } = await supabase
-        .from("messages" as any)
-        .select("*")
-        .eq("conversation_id", conversationId)
-        .order("created_at", { ascending: true })
-        .limit(200);
-      const rows = ((data as any[]) || []) as ChatMessage[];
-      const decrypted = await Promise.all(
-        rows.map(async (m) => ({
-          ...m,
-          content: m.content ? await decryptText(conversationId, m.content) : m.content,
-        }))
-      );
-      if (!cancelled) {
-        setMessages(decrypted);
-        setLoading(false);
-      }
-    };
-
-    load();
-
-    const channel = supabase
-      .channel(`messages-${conversationId}`)
-      .on(
-        "postgres_changes" as any,
-        { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${conversationId}` },
-        async (payload: any) => {
-          const row = payload.new as ChatMessage;
-          const content = row.content ? await decryptText(conversationId, row.content) : row.content;
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === row.id)) return prev;
-            return [...prev, { ...row, content }];
+      if (loadingRequest || cancelled) return;
+      loadingRequest = true;
+      try {
+        const { data, error } = await supabase
+          .from("messages")
+          .select("*")
+          .eq("conversation_id", conversationId)
+          .order("created_at", { ascending: false })
+          .limit(200);
+        if (error) throw error;
+        const decrypted = await Promise.all((data || []).map(async m => ({
+          ...m, content: m.content ? await decryptText(conversationId, m.content) : m.content,
+        } as ChatMessage)));
+        if (!cancelled) {
+          setLoadError(null);
+          setMessages(prev => {
+            // Preserve optimistic and just-arrived rows when a fetch races an INSERT.
+            const map = new Map(prev.map(m => [m.id, m]));
+            decrypted.forEach(m => map.set(m.id, m));
+            return [...map.values()].sort((a,b) => a.created_at.localeCompare(b.created_at));
           });
         }
-      )
-      .on(
-        "postgres_changes" as any,
-        { event: "UPDATE", schema: "public", table: "messages", filter: `conversation_id=eq.${conversationId}` },
-        async (payload: any) => {
-          const row = payload.new as ChatMessage;
-          const content = row.content ? await decryptText(conversationId, row.content) : row.content;
-          setMessages((prev) => prev.map((m) => (m.id === row.id ? { ...row, content } : m)));
-        }
-      )
-      .subscribe();
-
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") load();
+      } catch (error) {
+        if (!cancelled) setLoadError(error);
+      } finally {
+        loadingRequest = false;
+        if (!cancelled) setLoading(false);
+      }
     };
+    reloadRef.current = () => { void load(); };
+    const onRow = async (payload: {new: unknown}) => {
+      const row = payload.new as ChatMessage;
+      if (!row?.id) return;
+      const content = row.content ? await decryptText(conversationId, row.content) : row.content;
+      if (!cancelled) mergeMessage({...row, content});
+    };
+    const channel = supabase.channel(`messages-${conversationId}-${crypto.randomUUID()}`)
+      .on("postgres_changes", {event:"INSERT", schema:"public", table:"messages", filter:`conversation_id=eq.${conversationId}`}, onRow)
+      .on("postgres_changes", {event:"UPDATE", schema:"public", table:"messages", filter:`conversation_id=eq.${conversationId}`}, onRow)
+      .subscribe(status => { if (status === "SUBSCRIBED") void load(); });
+    void load();
+    const onVisibility = () => { if (document.visibilityState === "visible") void load(); };
+    const interval = window.setInterval(onVisibility, 20_000);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onVisibility);
-
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      reloadRef.current = () => {};
+      window.clearInterval(interval);
+      void supabase.removeChannel(channel);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onVisibility);
     };
-  }, [conversationId]);
+  }, [conversationId, mergeMessage]);
 
-  const sendText = useCallback(
-    async (text: string, replyToId?: string | null) => {
-      if (!conversationId || !user?.id || !text.trim()) return;
-      const plain = text.trim();
-      const tempId = `temp-${Date.now()}`;
-      const optimistic: ChatMessage = {
-        id: tempId,
-        conversation_id: conversationId,
-        sender_id: user.id,
-        content: plain,
-        media_url: null,
-        media_type: null,
-        created_at: new Date().toISOString(),
-        is_read: false,
-        reply_to_id: replyToId || null,
-      };
-      setMessages((prev) => [...prev, optimistic]);
-
+  const sendText = useCallback(async (text: string, replyToId?: string | null) => {
+    if (!conversationId || !user?.id) throw new Error("Conversation is not ready yet");
+    const plain = text.trim();
+    if (!plain) return;
+    const tempId = `temp-${crypto.randomUUID()}`;
+    const optimistic: ChatMessage = { id: tempId, conversation_id: conversationId, sender_id: user.id,
+      content: plain, media_url: null, media_type: null, created_at: new Date().toISOString(),
+      is_read: false, reply_to_id: replyToId || null };
+    mergeMessage(optimistic);
+    try {
       const cipher = await encryptText(conversationId, plain);
-      const { data, error } = await supabase
-        .from("messages" as any)
-        .insert({
-          conversation_id: conversationId,
-          sender_id: user.id,
-          content: cipher,
-          reply_to_id: replyToId || null,
-        })
-        .select()
-        .single();
-
-      if (error) {
-        setMessages((prev) => prev.filter((m) => m.id !== tempId));
-        return;
-      }
-      void pushConversationActivity(conversationId);
-      const row = data as unknown as ChatMessage;
-      setMessages((prev) =>
-        prev.map((m) => (m.id === tempId ? { ...row, content: plain } : m))
-      );
-      await supabase
-        .from("conversations" as any)
-        .update({ updated_at: new Date().toISOString() })
-        .eq("id", conversationId);
-    },
-    [conversationId, user?.id]
-  );
-
-  const sendMedia = useCallback(
-    async (file: File, replyToId?: string | null) => {
-      if (!conversationId || !user?.id) return;
-      const ext = file.name.split(".").pop();
-      const path = `${user.id}/${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from("post-media").upload(path, file);
-      if (upErr) return;
-      const { data: urlData } = supabase.storage.from("post-media").getPublicUrl(path);
-      const mediaType = file.type.startsWith("image/")
-        ? "image"
-        : file.type.startsWith("video/")
-        ? "video"
-        : file.type.startsWith("audio/")
-        ? "audio"
-        : "file";
-      const { error } = await supabase.from("messages" as any).insert({
-        conversation_id: conversationId,
-        sender_id: user.id,
-        media_url: urlData.publicUrl,
-        media_type: mediaType,
-        reply_to_id: replyToId || null,
-      });
+      const { data, error } = await supabase.from("messages").insert({
+        conversation_id: conversationId, sender_id: user.id, content: cipher,
+        message_type: "text", reply_to_id: replyToId || null,
+      }).select().single();
       if (error) throw error;
+      if (!data) throw new Error("Message could not be confirmed");
+      mergeMessage({ ...data, content: plain } as ChatMessage, tempId);
       void pushConversationActivity(conversationId);
-      await supabase
-        .from("conversations" as any)
-        .update({ updated_at: new Date().toISOString() })
-        .eq("id", conversationId);
-    },
-    [conversationId, user?.id]
-  );
+      // Timestamp refresh is not part of delivery confirmation; don't misreport success as failure.
+      void supabase.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId).then(({error}) => { if (error) console.warn("Conversation timestamp update failed", error.code); });
+    } catch (error) {
+      if (activeConversation.current === conversationId) setMessages(prev => prev.filter(m => m.id !== tempId));
+      throw error;
+    }
+  }, [conversationId, user?.id, mergeMessage]);
+
+  const sendMedia = useCallback(async (file: File, replyToId?: string | null) => {
+    if (!conversationId || !user?.id) throw new Error("Conversation is not ready yet");
+    const ext = file.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "bin";
+    const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
+    const { error: upErr } = await supabase.storage.from("post-media").upload(path, file);
+    if (upErr) throw upErr;
+    const { data: urlData } = supabase.storage.from("post-media").getPublicUrl(path);
+    const mediaType = file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "file";
+    const { data,error } = await supabase.from("messages").insert({
+      conversation_id: conversationId, sender_id:user.id, media_url:urlData.publicUrl,
+      media_type:mediaType, reply_to_id:replyToId || null,
+    }).select().single();
+    if (error || !data) {
+      void supabase.storage.from("post-media").remove([path]);
+      throw error || new Error("Message could not be confirmed");
+    }
+    mergeMessage(data as ChatMessage);
+    void pushConversationActivity(conversationId);
+    void supabase.from("conversations").update({updated_at:new Date().toISOString()}).eq("id",conversationId).then(({error}) => { if (error) console.warn("Conversation timestamp update failed",error.code); });
+  }, [conversationId, user?.id, mergeMessage]);
 
   const deleteMessage = useCallback(
     async (messageId: string) => {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === messageId ? { ...m, is_deleted: true, content: null, media_url: null } : m))
-      );
-      await supabase
+      const { error } = await supabase
         .from("messages" as any)
         .update({ is_deleted: true, content: null, media_url: null })
         .eq("id", messageId);
+      if (error) throw error;
+      setMessages(prev => prev.map(m => m.id === messageId ? {...m, is_deleted: true, content: null, media_url: null} : m));
     },
     []
   );
@@ -234,12 +190,13 @@ export const useChat = (conversationId: string | null) => {
       const plain = newText.trim();
       if (!plain) return;
       const editedAt = new Date().toISOString();
-      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, content: plain, edited_at: editedAt } : m)));
       const cipher = await encryptText(conversationId, plain);
-      await supabase
+      const { error } = await supabase
         .from("messages" as any)
         .update({ content: cipher, edited_at: editedAt })
         .eq("id", messageId);
+      if (error) throw error;
+      setMessages(prev => prev.map(m => m.id === messageId ? {...m, content: plain, edited_at: editedAt} : m));
     },
     [conversationId]
   );
@@ -265,7 +222,7 @@ export const useChat = (conversationId: string | null) => {
     [user?.id]
   );
 
-  return { messages, loading, sendText, sendMedia, deleteMessage, editMessage, forwardMessage };
+  return { messages, loading, loadError, retry: reloadRef.current, sendText, sendMedia, deleteMessage, editMessage, forwardMessage };
 };
 
 /** Build a map of friendId -> {lastMessage, lastTime, unread} via one query. */
@@ -364,7 +321,7 @@ export const useChatPreviews = (friendIds: string[]) => {
     load();
 
     const channel = supabase
-      .channel(`chat-previews-${user.id}`)
+      .channel(`chat-previews-${user.id}-${crypto.randomUUID()}`)
       .on(
         "postgres_changes" as any,
         { event: "INSERT", schema: "public", table: "messages" },

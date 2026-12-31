@@ -24,6 +24,26 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
+// Short original two-pulse call alert with a complete PCM WAV header.
+// No external ringtone download required; playback still respects browser autoplay.
+const buildRingtone = () => {
+  const sampleRate = 8000, length = sampleRate * 2;
+  const bytes = new Uint8Array(44 + length), view = new DataView(bytes.buffer);
+  const ascii = (offset: number, text: string) => { for (let i = 0; i < text.length; i++) bytes[offset + i] = text.charCodeAt(i); };
+  ascii(0, "RIFF"); view.setUint32(4, bytes.length - 8, true); ascii(8, "WAVE");
+  ascii(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate, true);
+  view.setUint16(32, 1, true); view.setUint16(34, 8, true); ascii(36, "data"); view.setUint32(40, length, true);
+  for (let i = 0; i < length; i++) {
+    const t = i / sampleRate, phase = t < .55 ? t : t - .55;
+    const gain = t < .95 && phase < .28 ? Math.min(1, phase / .02, (.28 - phase) / .03) : 0;
+    bytes[44 + i] = Math.round(128 + 35 * gain * Math.sin(2 * Math.PI * 480 * t));
+  }
+  let binary = ""; bytes.forEach(b => { binary += String.fromCharCode(b); });
+  return "data:audio/wav;base64," + btoa(binary);
+};
+const CALL_RINGTONE = buildRingtone();
+
 interface CallInterfaceProps {
   profile?: {
     id: string;
@@ -240,7 +260,7 @@ export const CallInterface = ({ profile }: CallInterfaceProps) => {
   };
 
   // Hidden audio element for audio playback
-  const AudioElement = () => (
+  const audioElement = (
     <>
       <audio
         ref={remoteAudioRef}
@@ -250,7 +270,7 @@ export const CallInterface = ({ profile }: CallInterfaceProps) => {
       />
       <audio
         ref={ringtoneRef}
-        src="data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1oa2d4i4+Ej3RnZHR9jJORhHJnaG98j5eSf21obnqLkpCCdG5vfYuRjn92cXN/iY+LfHdydoCIjIt9eHR2gIiLiHx4dHaAiIuIfHh0doCIi4h8eHR2gIiLiHx4dHaAiIuIfHh0doCIi4h8eHR2gIiLiHx4dHaAiIuIfHh0doCIi4h8eHR2gIiLiHx4dHaAiIuIfHh0doCIi4h8"
+        src={CALL_RINGTONE}
         className="hidden"
       />
       <input
@@ -311,7 +331,7 @@ export const CallInterface = ({ profile }: CallInterfaceProps) => {
   if (incomingCall && !currentCall) {
     return (
       <div className="fixed inset-0 z-[100] bg-background flex flex-col" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}>
-        <AudioElement />
+        {audioElement}
         <div className="flex-1 flex items-center justify-center px-4">
           <div className="bg-card rounded-3xl p-8 shadow-2xl max-w-sm w-full animate-fade-in">
             <div className="text-center">
@@ -347,6 +367,7 @@ export const CallInterface = ({ profile }: CallInterfaceProps) => {
                     size="lg"
                     className="h-16 w-16 rounded-full shadow-lg shadow-destructive/30"
                     onClick={declineCall}
+                    aria-label="Decline call"
                   >
                     <X className="h-7 w-7" />
                   </Button>
@@ -357,6 +378,7 @@ export const CallInterface = ({ profile }: CallInterfaceProps) => {
                     size="lg"
                     className="h-16 w-16 rounded-full bg-green-500 hover:bg-green-600 shadow-lg shadow-green-500/30"
                     onClick={answerCall}
+                    aria-label="Answer call"
                   >
                     <Phone className="h-7 w-7" />
                   </Button>
@@ -386,7 +408,7 @@ export const CallInterface = ({ profile }: CallInterfaceProps) => {
           paddingRight: 'env(safe-area-inset-right)'
         }}
       >
-        <AudioElement />
+        {audioElement}
         
         {isVideoCall ? (
           // Video call UI

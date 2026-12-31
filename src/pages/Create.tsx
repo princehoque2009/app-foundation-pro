@@ -25,12 +25,16 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
+import { DEFAULT_PHOTO_EDITS, PhotoEdits, CropRatio, PhotoFilter, renderPostPhoto } from "@/lib/postPhotoEdits";
 
 interface MediaItem {
   id: string;
   file: File;
   preview: string;
   type: "image" | "video";
+  originalFile: File;
+  originalPreview: string;
+  edits: PhotoEdits;
 }
 
 const MAX_FILES = 10;
@@ -41,7 +45,7 @@ const STEPS = [
   { id: 2, title: "Media", description: "Add photos or videos" },
   { id: 3, title: "Edit", description: "Crop and adjust" },
   { id: 4, title: "Caption", description: "Add a description" },
-  { id: 5, title: "Audience", description: "Who can see this?" },
+  { id: 5, title: "Review", description: "Review before sharing" },
 ];
 
 const Create = () => {
@@ -53,8 +57,9 @@ const Create = () => {
   const [contentType, setContentType] = useState<"post" | "reel">("post");
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [caption, setCaption] = useState("");
-  const [audience, setAudience] = useState<"public" | "friends">("public");
-  const [location, setLocation] = useState("");
+  const [activeMediaId, setActiveMediaId] = useState<string | null>(null);
+  const [editingPhoto, setEditingPhoto] = useState(false);
+  const activeMedia = mediaItems.find(item => item.id === activeMediaId) ?? mediaItems[0];
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
@@ -80,7 +85,7 @@ const Create = () => {
 
   const handleFilesAdd = useCallback((files: FileList | File[]) => {
     const fileArray = Array.from(files);
-    const remainingSlots = MAX_FILES - mediaItems.length;
+    const remainingSlots = (contentType === "reel" ? 1 : MAX_FILES) - mediaItems.length;
 
     if (fileArray.length > remainingSlots) {
       toast({
@@ -90,7 +95,7 @@ const Create = () => {
       });
     }
 
-    const filesToAdd = fileArray.slice(0, remainingSlots).filter(validateFile);
+    const filesToAdd = fileArray.slice(0, Math.max(0, remainingSlots)).filter(file => validateFile(file) && (contentType !== "reel" || file.type.startsWith("video/")));
 
     filesToAdd.forEach((file) => {
       const id = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -101,6 +106,9 @@ const Create = () => {
           {
             id,
             file,
+            originalFile: file,
+            originalPreview: reader.result as string,
+            edits: { ...DEFAULT_PHOTO_EDITS },
             preview: reader.result as string,
             type: file.type.startsWith("video/") ? "video" : "image",
           },
@@ -108,7 +116,7 @@ const Create = () => {
       };
       reader.readAsDataURL(file);
     });
-  }, [mediaItems.length]);
+  }, [mediaItems.length, contentType]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -120,8 +128,25 @@ const Create = () => {
     setMediaItems((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const applyPhotoEdits = async (changes: Partial<PhotoEdits>, reset = false) => {
+    if (!activeMedia || activeMedia.type !== "image" || editingPhoto) return;
+    const item = activeMedia;
+    const edits: PhotoEdits = reset ? { ...DEFAULT_PHOTO_EDITS } : { ...item.edits, ...changes };
+    setEditingPhoto(true);
+    try {
+      const original = edits.crop === "original" && edits.rotation % 360 === 0 && edits.filter === "original";
+      const result = original ? { file: item.originalFile, preview: item.originalPreview } : await renderPostPhoto(item.originalFile, edits);
+      setMediaItems(current => current.map(media => media.id === item.id ? { ...media, ...result, edits } : media));
+    } catch { toast({ title: "Couldn't edit this photo", description: "The original photo is still available.", variant: "destructive" }); }
+    finally { setEditingPhoto(false); }
+  };
+
   const handleSubmit = async () => {
-    if (!caption && mediaItems.length === 0) return;
+    if (editingPhoto || (!caption.trim() && mediaItems.length === 0)) return;
+    if (caption.length > 5000 || (contentType === "reel" && (mediaItems.length !== 1 || mediaItems[0].type !== "video"))) {
+      toast({ title: "Check your post", description: "A reel needs one video. Captions must be 5,000 characters or fewer.", variant: "destructive" });
+      return;
+    }
 
     setIsUploading(true);
     setUploadProgress(0);
@@ -156,11 +181,11 @@ const Create = () => {
       case 2:
         return mediaItems.length > 0 || contentType === "post";
       case 3:
-        return true;
+        return !editingPhoto;
       case 4:
         return true;
       case 5:
-        return true;
+        return !editingPhoto && caption.length <= 5000 && (caption.trim().length > 0 || mediaItems.length > 0);
       default:
         return false;
     }
@@ -269,7 +294,7 @@ const Create = () => {
                   </button>
 
                   <button
-                    onClick={() => setContentType("reel")}
+                    onClick={() => { setContentType("reel"); setMediaItems(prev => prev.filter(item => item.type === "video").slice(0, 1)); setActiveMediaId(null); }}
                     className={cn(
                       "w-full p-6 rounded-2xl flex items-center gap-4 transition-all",
                       contentType === "reel"
@@ -318,7 +343,8 @@ const Create = () => {
                               type="button"
                               variant="secondary"
                               size="icon"
-                              className="absolute top-2 right-2 h-7 w-7 rounded-full bg-background/80 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity"
+                              className="absolute top-1 right-1 h-9 w-9 rounded-full bg-background/90"
+                              aria-label="Remove media"
                               onClick={() => removeMedia(item.id)}
                             >
                               <X className="h-4 w-4" />
@@ -332,7 +358,7 @@ const Create = () => {
                             </div>
                           </div>
                         ))}
-                        {mediaItems.length < MAX_FILES && (
+                        {mediaItems.length < (contentType === "reel" ? 1 : MAX_FILES) && (
                           <button
                             onClick={() => fileInputRef.current?.click()}
                             className="aspect-square rounded-xl border-2 border-dashed border-border hover:border-primary/50 flex flex-col items-center justify-center gap-1 transition-colors"
@@ -343,7 +369,7 @@ const Create = () => {
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground text-center">
-                        {mediaItems.length}/{MAX_FILES} files added
+                        {mediaItems.length}/{contentType === "reel" ? 1 : MAX_FILES} files added
                       </p>
                     </div>
                   ) : (
@@ -363,7 +389,7 @@ const Create = () => {
                           Tap to add {contentType === "reel" ? "video" : "photos or videos"}
                         </p>
                         <p className="text-sm text-muted-foreground">
-                          Up to {MAX_FILES} files, 50MB each
+                          {contentType === "reel" ? "One video" : `Up to ${MAX_FILES} files`}, 50MB each
                         </p>
                       </div>
                       <Button variant="outline" className="rounded-full">
@@ -389,52 +415,45 @@ const Create = () => {
                 </div>
               )}
 
-              {/* Step 3: Edit/Crop */}
-              {step === 3 && mediaItems.length > 0 && (
+              {/* Step 3: real, non-destructive photo editor; the displayed export is uploaded. */}
+              {step === 3 && activeMedia && (
                 <div className="space-y-4">
-                  <div className="aspect-square rounded-2xl overflow-hidden bg-muted relative">
-                    {mediaItems[0].type === "video" ? (
-                      <video
-                        src={mediaItems[0].preview}
-                        className="w-full h-full object-contain"
-                        controls
-                      />
+                  <div className="overflow-hidden rounded-xl bg-muted flex items-center justify-center min-h-48 max-h-[55dvh]">
+                    {activeMedia.type === "video" ? (
+                      <video src={activeMedia.preview} className="block max-h-[55dvh] w-full object-contain" controls playsInline />
                     ) : (
-                      <img
-                        src={mediaItems[0].preview}
-                        alt="Edit preview"
-                        className="w-full h-full object-contain"
-                      />
+                      <img src={activeMedia.preview} alt="Edit preview" className="block max-h-[55dvh] w-full object-contain" />
                     )}
                   </div>
-
-                  <div className="flex justify-center gap-4">
-                    <Button variant="outline" className="gap-2 rounded-full">
-                      <Crop className="h-4 w-4" />
-                      Crop
-                    </Button>
-                    <Button variant="outline" className="gap-2 rounded-full">
-                      <Sparkles className="h-4 w-4" />
-                      Filters
-                    </Button>
-                  </div>
-
-                  {mediaItems.length > 1 && (
-                    <div className="flex gap-2 overflow-x-auto pb-2">
-                      {mediaItems.map((item, index) => (
-                        <div
-                          key={item.id}
-                          className={cn(
-                            "shrink-0 w-16 h-16 rounded-lg overflow-hidden cursor-pointer transition-all",
-                            index === 0 ? "ring-2 ring-primary" : "opacity-60 hover:opacity-100"
-                          )}
-                        >
-                          {item.type === "video" ? (
-                            <video src={item.preview} className="w-full h-full object-cover" muted />
-                          ) : (
-                            <img src={item.preview} alt="" className="w-full h-full object-cover" />
-                          )}
+                  {activeMedia.type === "image" ? (
+                    <div className="space-y-4" aria-busy={editingPhoto}>
+                      <div>
+                        <p className="font-medium text-sm mb-2">Crop</p>
+                        <div className="grid grid-cols-4 gap-1">
+                          {([["original","Original"],["square","1:1"],["portrait","4:5"],["wide","16:9"]] as [CropRatio,string][]).map(([crop,label]) => (
+                            <Button key={crop} type="button" size="sm" variant={activeMedia.edits.crop === crop ? "default" : "outline"} disabled={editingPhoto} aria-pressed={activeMedia.edits.crop === crop} onClick={() => void applyPhotoEdits({ crop })}>{label}</Button>
+                          ))}
                         </div>
+                      </div>
+                      <div>
+                        <p className="font-medium text-sm mb-2">Filters</p>
+                        <div className="flex flex-wrap gap-2">
+                          {(["original","warm","cool","mono","vivid"] as PhotoFilter[]).map(filter => <Button key={filter} type="button" size="sm" variant={activeMedia.edits.filter === filter ? "default" : "outline"} className="capitalize" aria-pressed={activeMedia.edits.filter === filter} disabled={editingPhoto} onClick={() => void applyPhotoEdits({ filter })}>{filter}</Button>)}
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button type="button" variant="outline" disabled={editingPhoto} onClick={() => void applyPhotoEdits({ rotation: (activeMedia.edits.rotation + 90) % 360 })}>Rotate 90°</Button>
+                        <Button type="button" variant="ghost" disabled={editingPhoto} onClick={() => void applyPhotoEdits({}, true)}>Reset photo</Button>
+                      </div>
+                      <p className="text-xs text-muted-foreground" role="status">{editingPhoto ? "Applying edits…" : "Edits are saved to the photo that will be uploaded."}</p>
+                    </div>
+                  ) : <p className="text-sm text-muted-foreground">Preview your video. Video is uploaded unchanged; photo filters and cropping are not supported for video.</p>}
+                  {mediaItems.length > 1 && (
+                    <div className="flex gap-2 overflow-x-auto pb-2" aria-label="Select media to edit">
+                      {mediaItems.map((item, index) => (
+                        <button type="button" key={item.id} disabled={editingPhoto} aria-label={`Edit media ${index+1}`} aria-pressed={activeMedia.id === item.id} onClick={() => setActiveMediaId(item.id)} className={cn("shrink-0 w-16 h-16 rounded-lg overflow-hidden", activeMedia.id === item.id ? "ring-2 ring-primary" : "opacity-60")}>
+                          {item.type === "video" ? <video src={item.preview} className="w-full h-full object-cover" muted /> : <img src={item.preview} alt="" className="w-full h-full object-cover" />}
+                        </button>
                       ))}
                     </div>
                   )}
@@ -458,57 +477,16 @@ const Create = () => {
                     {caption.length}/5,000
                   </p>
 
-                  <div className="flex items-center gap-2 p-3 rounded-xl bg-muted/30 border border-border/50">
-                    <MapPin className="h-4 w-4 text-muted-foreground shrink-0" />
-                    <input
-                      type="text"
-                      placeholder="Add location"
-                      value={location}
-                      onChange={(e) => setLocation(e.target.value)}
-                      className="bg-transparent text-sm outline-none flex-1 placeholder:text-muted-foreground"
-                    />
-                  </div>
                 </div>
               )}
 
-              {/* Step 5: Audience */}
+              {/* Step 5: review the actual uploaded content; don't promise an unsupported audience restriction. */}
               {step === 5 && (
                 <div className="space-y-4">
-                  <button
-                    onClick={() => setAudience("public")}
-                    className={cn(
-                      "w-full p-4 rounded-xl flex items-center gap-3 transition-all",
-                      audience === "public"
-                        ? "bg-primary/10 border-2 border-primary"
-                        : "bg-muted"
-                    )}
-                  >
-                    <Globe className="h-5 w-5" />
-                    <div className="text-left">
-                      <h4 className="font-medium text-sm">Public</h4>
-                      <p className="text-xs text-muted-foreground">
-                        Anyone can see this
-                      </p>
-                    </div>
-                  </button>
-                  <button
-                    onClick={() => setAudience("friends")}
-                    className={cn(
-                      "w-full p-4 rounded-xl flex items-center gap-3 transition-all",
-                      audience === "friends"
-                        ? "bg-primary/10 border-2 border-primary"
-                        : "bg-muted"
-                    )}
-                  >
-                    <Users className="h-5 w-5" />
-                    <div className="text-left">
-                      <h4 className="font-medium text-sm">Friends Only</h4>
-                      <p className="text-xs text-muted-foreground">
-                        Only your friends can see
-                      </p>
-                    </div>
-                  </button>
-
+                  <div className="rounded-xl border p-4 flex gap-3 items-start">
+                    <Globe className="h-5 w-5 shrink-0" />
+                    <div><h4 className="font-medium text-sm">Public post</h4><p className="text-xs text-muted-foreground">Posts are publicly visible. Per-post friends-only visibility is not available.</p></div>
+                  </div>
                   {/* Preview */}
                   {mediaItems.length > 0 && (
                     <div className="mt-6 p-4 rounded-xl bg-muted/30 border border-border/50">
@@ -523,12 +501,7 @@ const Create = () => {
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm line-clamp-2">{caption || "No caption"}</p>
-                          {location && (
-                            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-                              <MapPin className="h-3 w-3" />
-                              {location}
-                            </p>
-                          )}
+
                         </div>
                       </div>
                     </div>
@@ -566,6 +539,7 @@ const Create = () => {
               variant="outline"
               className="flex-1 rounded-xl h-12"
               onClick={handleBack}
+              disabled={isUploading || editingPhoto}
             >
               {step === 1 ? "Cancel" : (
                 <>
@@ -576,7 +550,7 @@ const Create = () => {
             </Button>
             <Button
               className="flex-1 rounded-xl h-12"
-              disabled={!canProceed() || createPost.isPending || isUploading}
+              disabled={!canProceed() || createPost.isPending || isUploading || editingPhoto}
               onClick={handleNext}
             >
               {createPost.isPending || isUploading ? (

@@ -89,7 +89,7 @@ export const usePresence = (userIds: string[]) => {
     })();
 
     const channel = supabase
-      .channel(`presence-${userIds.slice(0, 5).join("-")}-${userIds.length}`)
+      .channel(`presence-${crypto.randomUUID()}`)
       .on(
         "postgres_changes" as any,
         { event: "*", schema: "public", table: "user_status" },
