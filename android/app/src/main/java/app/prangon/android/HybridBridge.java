@@ -13,13 +13,14 @@ import java.util.concurrent.atomic.AtomicLong;
 /** Origin-targeted MessagePort only. No injected global Java/JS interface and no refresh token exposure. */
 final class HybridBridge {
  private final Activity activity; private final WebView web; private final SupabaseApi api; private final NativePushController push;
+ private final ExecutorService updateWorker=Executors.newSingleThreadExecutor(); private final ReleaseUpdateChecker updates;
  private final ExecutorService worker=Executors.newSingleThreadExecutor(); private final Handler ui=new Handler(Looper.getMainLooper());
  private final AtomicLong revision=new AtomicLong(); private WebMessagePort port; private volatile long pageEpoch; private boolean closed,received,polling; private int offers;
  private final java.util.ArrayList<WebMessagePort> pendingPorts=new java.util.ArrayList<>();
  private volatile String verifiedUser=""; private volatile long verifiedAt,verifiedEpoch=-1; private JSONObject verifiedAccess;
  interface Ready{void received();}
  private final Ready ready; private final Runnable startupReady;
- HybridBridge(Activity a,WebView w,SupabaseApi api,NativePushController push,Ready ready,Runnable startupReady){activity=a;web=w;this.api=api;this.push=push;this.ready=ready;this.startupReady=startupReady;}
+ HybridBridge(Activity a,WebView w,SupabaseApi api,NativePushController push,Ready ready,Runnable startupReady){activity=a;web=w;this.api=api;this.push=push;this.ready=ready;this.startupReady=startupReady;this.updates=new ReleaseUpdateChecker(a);}
  void invalidate(){pageEpoch++;received=false;polling=false;offers=0;verifiedUser="";verifiedAccess=null;verifiedEpoch=-1;if(port!=null){closePort(port);port=null;}for(WebMessagePort candidate:pendingPorts)closePort(candidate);pendingPorts.clear();ui.removeCallbacksAndMessages(null);}
  private static void closePort(WebMessagePort candidate){try{candidate.close();}catch(Exception ignored){}}
  boolean readyForNavigation(){return received&&port!=null&&current();}
@@ -65,6 +66,7 @@ final class HybridBridge {
       startupReady.run();own.postMessage(new WebMessage(SupabaseApi.json("id",id,"ok",true,"result",SupabaseApi.json("ok",true)).toString()));return;
      }
      JSONObject args=request.optJSONObject("args");if(args==null)args=new JSONObject();JSONObject params=args;
+     if(method.startsWith("update/")){handleUpdate(epoch,own,id,method,params);return;}
      worker.execute(()->respond(epoch,own,id,method,params));
     }catch(Exception ignored){}
    }});
@@ -74,6 +76,26 @@ final class HybridBridge {
   // The first valid explicit hello selects the port; delayed hellos cannot
   // orphan an already-accepted session or mutate another page's state.
   ui.postDelayed(()->{if(!received&&epoch==pageEpoch&&current())offer(epoch,deadline);},1150);
+ }
+ private boolean updateHome(){Uri url=Uri.parse(web.getUrl()==null?"":web.getUrl());return current()&&"/".equals(url.getPath())&&api.signedIn()&&!api.recoverySession()&&!activity.isFinishing()&&!activity.isDestroyed();}
+ private void handleUpdate(long epoch,WebMessagePort destination,String id,String method,JSONObject args){
+  try{
+   if(!updateHome()) { send(epoch,destination,SupabaseApi.json("id",id,"ok",true,"result",JSONObject.NULL));return; }
+   if("update/check".equals(method)){
+    if(!activity.hasWindowFocus()){send(epoch,destination,SupabaseApi.json("id",id,"ok",true,"result",JSONObject.NULL));return;}
+    updateWorker.execute(()->{try{JSONObject result=updates.check(System.currentTimeMillis());send(epoch,destination,SupabaseApi.json("id",id,"ok",true,"result",result==null?JSONObject.NULL:result));}catch(Exception ignored){}});return;
+   }
+   Object raw=args.opt("versionCode");if(!(raw instanceof Integer)&&!(raw instanceof Long))throw new IllegalArgumentException("Invalid version");
+   long code=((Number)raw).longValue();
+   if("update/snooze".equals(method)){
+    updateWorker.execute(()->{try{boolean ok=updates.snooze(code,System.currentTimeMillis());send(epoch,destination,SupabaseApi.json("id",id,"ok",true,"result",SupabaseApi.json("ok",ok)));}catch(Exception ignored){}});return;
+   }
+   if("update/open".equals(method)){
+    boolean ok=updateHome()&&activity.hasWindowFocus()&&activity instanceof NativeActivity&&((NativeActivity)activity).recentGesture()&&updates.open(activity,code,System.currentTimeMillis());
+    send(epoch,destination,SupabaseApi.json("id",id,"ok",true,"result",SupabaseApi.json("ok",ok)));return;
+   }
+   throw new IllegalArgumentException("Unsupported update operation");
+  }catch(Exception e){try{send(epoch,destination,SupabaseApi.json("id",id,"ok",false,"error",SupabaseApi.json("message","Couldn't check for updates. Try again.")));}catch(Exception ignored){}}
  }
  private void send(long epoch,WebMessagePort destination,JSONObject payload){ui.post(()->{if(!closed&&epoch==pageEpoch&&destination==port&&current())try{destination.postMessage(new WebMessage(payload.toString()));}catch(Exception ignored){}});}
  private JSONObject sessionResult(boolean refresh,boolean verify)throws Exception{
@@ -133,5 +155,5 @@ final class HybridBridge {
  private static String optional(JSONObject a,String name,int max){String v=a.optString(name,"");if(v.length()>max)throw new IllegalArgumentException("Invalid "+name);return v;}
  void navigate(String path,String recipient){if(!received||port==null||!current()||recipient==null||!recipient.equals(api.userId()))return;try{send(pageEpoch,port,SupabaseApi.json("event","navigate","path",path,"recipientId",recipient));}catch(Exception ignored){}}
  private void theme(boolean dark){int tone=dark?0xff131316:0xfff9f7f6;activity.getWindow().setStatusBarColor(tone);activity.getWindow().setNavigationBarColor(tone);if(Build.VERSION.SDK_INT>=30){android.view.WindowInsetsController ctl=activity.getWindow().getInsetsController();if(ctl!=null){int mask=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;ctl.setSystemBarsAppearance(dark?0:mask,mask);}}else activity.getWindow().getDecorView().setSystemUiVisibility(dark?0:android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|(Build.VERSION.SDK_INT>=26?android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));}
- void close(){closed=true;invalidate();worker.shutdownNow();}
+ void close(){closed=true;invalidate();worker.shutdownNow();updateWorker.shutdownNow();}
 }

@@ -88,7 +88,7 @@ const awaitPort = (ms: number): Promise<MessagePort> => {
 };
 export const nativeRequest = async <T = unknown>(method: string, args: Record<string, unknown> = {}, ms = 30000): Promise<T> => {
   if (!trusted) throw new NativeBridgeError("Android services are not available in this page.");
-  if (!["session/get","login","signup","logout","refresh","getUser","updateUser","verifyRecovery","recovery/request","push/settings","push/status","push/enable","push/disable","ui/theme","share","bridge/ui-ready"].includes(method))
+  if (!["session/get","login","signup","logout","refresh","getUser","updateUser","verifyRecovery","recovery/request","push/settings","push/status","push/enable","push/disable","ui/theme","share","bridge/ui-ready","update/check","update/open","update/snooze"].includes(method))
     throw new NativeBridgeError("Unsupported Android operation.");
   const p = await awaitPort(6500);
   if (pending.size >= 64) throw new NativeBridgeError("Too many Android requests. Please retry.");

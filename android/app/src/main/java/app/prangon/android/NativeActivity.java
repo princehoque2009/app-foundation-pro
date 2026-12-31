@@ -283,7 +283,7 @@ public final class NativeActivity extends Activity {
             if(invite!=null&&invite.incoming(recipient)&&friend.equals(invite.caller)&&recipient.equals(api.userId()))return "/messages?friend="+friend+"&call="+id;
         }catch(Exception ignored){}return "/notifications";
     }
-    private boolean recentGesture(){long elapsed=android.os.SystemClock.elapsedRealtime()-lastGesture;return lastGesture>0&&elapsed>=0&&elapsed<10000;}
+    boolean recentGesture(){long elapsed=android.os.SystemClock.elapsedRealtime()-lastGesture;return lastGesture>0&&elapsed>=0&&elapsed<10000;}
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();if(push!=null)push.resume();}
     @Override protected void onPause(){super.onPause();if(web!=null)web.onPause();}
     @Override protected void onStop(){cancelWebMedia();lastGesture=0;super.onStop();}

@@ -29,3 +29,7 @@ Run NativePushConsentTest with the existing packed SDK35 framework suite to veri
 ## Build 15 media permission lifecycle
 
 Existing physical RC5 real audio/video calls connected both parties. Build 15 removes repeated custom camera/microphone confirmations without relaxing OS permission checks or secure local-origin policy. New HybridMediaPermissionTest exercises actual NativeActivity with synthetic PermissionRequest instances, distinct OS callback codes, exact owner/epoch/document, repeated pre-granted requests, partial denial, denied unknown/untrusted/no-gesture, stale and cancelled callbacks. Physical build15 upgrade/repeated-call UX remains a device check.
+
+## Build 16 update checker
+
+ReleaseUpdateCheckerTest verifies strictly validated same-host versioned APK metadata, higher installed version, disabled/invalid/unsafe input, bounded offline retries, cached results and snooze. HybridUpdateBridgeTest exercises the actual signed-in trusted Home bridge, exact newer version and recent native gesture before explicit external browser ACTION_VIEW. No automatic install or permission. The popup hides during active/incoming calls. Android package signing continuity remains the device install guard; no remote code or update payload is silently installed.

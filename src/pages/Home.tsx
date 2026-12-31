@@ -2,6 +2,7 @@ import { NativePushEnrollmentNotice } from "@/components/notifications/NativePus
 import { AndroidAppAnnouncement } from "@/components/announcements/AndroidAppAnnouncement";
 import { Seo } from "@/components/seo/Seo";
 import { NewYearCard } from "@/components/newyear/NewYearCard";
+import { NativeUpdateNotice } from "@/components/home/NativeUpdateNotice";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Stories } from "@/components/home/Stories";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
@@ -59,6 +60,7 @@ const Home = () => {
 
   return (
     <MainLayout>
+      <NativeUpdateNotice />
       <Seo title="Prangon: Next-Generation Social Networking" description="Share moments, create reels, join private Circles and chat in real time on Prangon" path="/" />
       <div className="prangon-feed-layout">
         <div className="prangon-feed-column">
