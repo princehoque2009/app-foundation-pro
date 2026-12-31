@@ -60,11 +60,10 @@ public class VisualPreviewTest {
   });StartupTest.session(api);
   var c=Robolectric.buildActivity(NativeActivity.class).setup();NativeActivity a=c.get();
   StartupTest.waitText(a,"Welcome back");save(StartupTest.root(a),"login",a);
-  List<EditText> inputs=StartupTest.inputs(StartupTest.root(a));inputs.get(0).setText("fixture@example.invalid");inputs.get(1).setText("fixturePassword1!");StartupTest.findText(StartupTest.root(a),"Sign in").performClick();
-  StartupTest.waitText(a,"Latest posts");save(StartupTest.root(a),"home",a);
+  List<EditText> inputs=StartupTest.inputs(StartupTest.root(a));inputs.get(0).setText("fixture@example.invalid");inputs.get(1).setText("fixturePassword1!");StartupTest.click(StartupTest.exact(StartupTest.root(a),"Sign in"));
+  StartupTest.waitText(a,"What's on your mind?");save(StartupTest.root(a),"home",a);
   StartupTest.findDesc(StartupTest.root(a),"Profile").performClick();StartupTest.waitText(a,"Rafi Ahmed");save(StartupTest.root(a),"profile",a);
-  StartupTest.findDesc(StartupTest.root(a),"Circles").performClick();StartupTest.waitDialog("Creative minds");
-  Dialog circle=ShadowDialog.getLatestDialog();save(circle.getWindow().getDecorView(),"circles",a);circle.dismiss();
+  StartupTest.findDesc(StartupTest.root(a),"Circles").performClick();StartupTest.waitText(a,"Creative minds");save(StartupTest.root(a),"circles",a);
   c.pause().stop().destroy();StartupTest.session(null);
  }
 }

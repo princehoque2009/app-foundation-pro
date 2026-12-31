@@ -33,7 +33,7 @@ test {
  maxHeapSize='768m'
  systemProperty 'robolectric.enabledSdks', (findProperty('testSdks') ?: '23,26,30,35').toString()
  systemProperty 'prangon.music.dir', file('../app/src/main/assets/music').absolutePath
- if(findProperty('previewDir'))systemProperty 'prangon.preview.dir',findProperty('previewDir').toString()
+ if(findProperty('previewDir')){systemProperty 'prangon.preview.dir',findProperty('previewDir').toString();systemProperty 'preview.dir',findProperty('previewDir').toString();systemProperty 'prangon.editor.preview.dir',findProperty('previewDir').toString()}
  systemProperty 'user.home', layout.buildDirectory.dir('runtime-home').get().asFile.absolutePath
  def runtimeDir=findProperty('robolectricRuntimeDir')
  if(runtimeDir){systemProperty 'robolectric.offline','true';systemProperty 'robolectric.dependency.dir',runtimeDir.toString()}

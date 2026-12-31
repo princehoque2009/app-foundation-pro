@@ -48,10 +48,12 @@ final class NativeMedia {
     private Dialog dialog;
     private LinearLayout root,toolbar,body;
     private VideoView player;
+    private MediaPlayer preparedPlayer;private boolean reelMuted;
     private MediaController controller;
     private volatile int generation;
     private boolean closed,storyMode=true,publishing,postMode;
     private String currentPostId;
+    private String requestedStoryOwner;
     private String sessionUser,pickerUser;
     private int currentIndex;
     private List<MediaItem> items = Collections.emptyList();
@@ -76,8 +78,9 @@ final class NativeMedia {
         return outer;
     }
 
-    void showStories(){open(true,null);}
-    void showReels(){open(false,null);}
+    void showStories(){requestedStoryOwner=null;open(true,null);}
+    void showStoryFor(String owner){try{requestedStoryOwner=SupabaseApi.uuid(owner);open(true,null);}catch(Exception ex){requestedStoryOwner=null;message("Story unavailable");}}
+    void showReels(){requestedStoryOwner=null;open(false,null);}
     void showCreator(String mode){dismiss();creator.show(mode);}
     void setOnShared(Runnable r){creator.setOnShared(r);}
     void showPost(String id){try{open(false,SupabaseApi.uuid(id));}catch(Exception ex){message("Post unavailable");}}
@@ -85,7 +88,7 @@ final class NativeMedia {
     void pause(){creator.pause();storyPlayer.stop();if(player!=null){try{player.pause();}catch(Exception ignored){}}}
     /** Host must call before a sign-out/account switch. */
     void clear(){
-        dismiss();creator.clear();sessionUser=null;pickerUser=null;items=Collections.emptyList();recordedViews.clear();
+        dismiss();creator.clear();requestedStoryOwner=null;sessionUser=null;pickerUser=null;items=Collections.emptyList();recordedViews.clear();
     }
     /** Host must call from onDestroy; this does not shut down the host executor. */
     void close(){closed=true;clear();creator.close();images.shutdownNow();}
@@ -126,7 +129,7 @@ final class NativeMedia {
             &&viewer!=null&&viewer.equals(sessionUser)&&viewer.equals(api.userId());
     }
     private void toolbar(String title,Runnable back,boolean browser){
-        toolbar.removeAllViews();TextView close=button("‹",false,back);close.setContentDescription(browser?"Close media":"Back to list");toolbar.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));hgap(toolbar,11);
+        toolbar.setVisibility(View.VISIBLE);mediaChrome(false);toolbar.removeAllViews();TextView close=button("‹",false,back);close.setContentDescription(browser?"Close media":"Back to list");toolbar.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));hgap(toolbar,11);
         TextView heading=label(title,22,text,true);toolbar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         TextView refresh=button("Refresh",false,()->{if(postMode)loadPost(currentPostId);else load(storyMode);});toolbar.addView(refresh,new LinearLayout.LayoutParams(-2,dp(44)));
     }
@@ -148,7 +151,7 @@ final class NativeMedia {
             try{
                 List<MediaItem> result=stories?fetchStories(api):fetchReels(api);
                 activity.runOnUiThread(()->{if(!active(token,viewer))return;items=result;currentIndex=0;
-                    if(stories||result.isEmpty())showList();else showItem(0);});
+                    if(stories&&requestedStoryOwner!=null){String owner=requestedStoryOwner;requestedStoryOwner=null;int chosen=-1;for(int i=0;i<items.size();i++)if(owner.equals(items.get(i).owner)){chosen=i;break;}if(chosen>=0)showItem(chosen);else showList();}else if(stories||result.isEmpty())showList();else showItem(0);});
             }catch(Exception ex){activity.runOnUiThread(()->{if(active(token,viewer))fail("Couldn't load "+(stories?"stories":"reels"),safeError(ex),()->load(stories));});}
         });}catch(RejectedExecutionException ignored){}
     }
@@ -193,20 +196,24 @@ final class NativeMedia {
     private void renderItem(int index,String playbackUrl){
         if(dialog==null||index<0||index>=items.size())return;
         MediaItem item=items.get(index);currentIndex=index;int token=++generation;String viewer=sessionUser;stopPlayer();
-        toolbar(postMode?"Post":storyMode?"Story":"Reel",this::showList,false);
-        LinearLayout content=scrollContent();
-        LinearLayout author=row();TextView initials=label(item.name.substring(0,Math.min(item.name.length(),1)).toUpperCase(Locale.US),18,accent,true);initials.setGravity(Gravity.CENTER);initials.setBackground(shape(accentSoft,99,0));author.addView(initials,new LinearLayout.LayoutParams(dp(43),dp(43)));hgap(author,10);
-        LinearLayout who=column();add(who,label(item.name,16,text,true));gap(who,4);add(who,label((item.restricted?"★ Close Friends · ":"")+item.date,12,secondary,false));author.addView(who,new LinearLayout.LayoutParams(0,-2,1));author.addView(label((index+1)+" / "+items.size(),12,secondary,true),new LinearLayout.LayoutParams(-2,-2));add(content,author);gap(content,10);
-        FrameLayout frame=new FrameLayout(activity);frame.setBackground(shape(0xff101014,16,0));frame.setClipToOutline(true);
-        android.util.DisplayMetrics dm=activity.getResources().getDisplayMetrics();
-        int available=Math.max(dp(248),dm.widthPixels-dp(30));
-        int maxHeight=Math.max(dp(220),(int)(dm.heightPixels*.58));
-        int mediaWidth=Math.min(available,Math.round(maxHeight*9f/16f)),mediaHeight=Math.round(mediaWidth*16f/9f);
-        LinearLayout.LayoutParams frameLp=new LinearLayout.LayoutParams(mediaWidth,mediaHeight);frameLp.gravity=Gravity.CENTER_HORIZONTAL;content.addView(frame,frameLp);
+        final boolean immersive=!postMode;
+        final LinearLayout content;final FrameLayout stage,frame;
+        if(immersive){
+            toolbar.setVisibility(View.GONE);mediaChrome(true);body.removeAllViews();stage=new FrameLayout(activity);stage.setBackgroundColor(0xff08090c);body.addView(stage,new LinearLayout.LayoutParams(-1,-1));content=null;
+            if(storyMode){frame=new FrameLayout(activity){@Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w),height=MeasureSpec.getSize(h),mw=Math.min(width,Math.round(height*9f/16));super.onMeasure(MeasureSpec.makeMeasureSpec(mw,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(Math.round(mw*16f/9),MeasureSpec.EXACTLY));}};}else frame=new FrameLayout(activity);
+            frame.setBackgroundColor(Color.BLACK);stage.addView(frame,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        }else{
+            toolbar("Post",this::showList,false);stage=null;content=scrollContent();
+            LinearLayout author=row();TextView initials=label(item.name.substring(0,Math.min(item.name.length(),1)).toUpperCase(Locale.US),18,accent,true);initials.setGravity(Gravity.CENTER);initials.setBackground(shape(accentSoft,99,0));author.addView(initials,new LinearLayout.LayoutParams(dp(43),dp(43)));hgap(author,10);
+            LinearLayout who=column();add(who,label(item.name,16,text,true));gap(who,4);add(who,label((item.restricted?"★ Close Friends · ":"")+item.date,12,secondary,false));author.addView(who,new LinearLayout.LayoutParams(0,-2,1));author.addView(label((index+1)+" / "+items.size(),12,secondary,true),new LinearLayout.LayoutParams(-2,-2));add(content,author);gap(content,10);
+            frame=new FrameLayout(activity);frame.setBackground(shape(0xff101014,16,0));frame.setClipToOutline(true);
+            android.util.DisplayMetrics dm=activity.getResources().getDisplayMetrics();int width=Math.max(dp(248),dm.widthPixels-dp(30));int height=Math.min(width,Math.max(dp(220),(int)(dm.heightPixels*.58)));
+            content.addView(frame,new LinearLayout.LayoutParams(-1,height));
+        }
         final NativeMusicCatalog.Selection soundtrack=storyMode?musicCatalog.story(item.row.optJSONObject("sticker_data"),1):null;
         final boolean[] musicReady={false};final int[] musicClip={NativeMusicMetadata.PHOTO_CLIP};
         final NativeMusicPlayer.Position[] videoPosition={null};
-        final TextView musicControl=soundtrack==null?null:button("♫ "+soundtrack.track.title,false,()->{});
+        final TextView musicControl=soundtrack==null?null:immersive?overlayButton("♫ "+soundtrack.track.title,()->{}):button("♫ "+soundtrack.track.title,false,()->{});
         Runnable startMusic=()->{if(soundtrack==null||!musicReady[0]||!active(token,viewer))return;
             storyPlayer.play(soundtrack,musicClip[0],videoPosition[0],(playing,error)->{if(active(token,viewer)){musicControl.setText(playing?"Stop music · "+soundtrack.track.title:"♫ Play "+soundtrack.track.title);if(error!=null)message(error);}});
         };
@@ -219,8 +226,8 @@ final class NativeMedia {
         }else{
             VideoView video=new VideoView(activity);player=video;
             frame.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));frame.addView(spinner,spinLp);
-            controller=new MediaController(activity);controller.setAnchorView(video);video.setMediaController(controller);
-            video.setOnPreparedListener(mp->{if(!active(token,viewer)||player!=video){try{video.stopPlayback();}catch(Exception ignored){}return;}spinner.setVisibility(View.GONE);mp.setLooping(!storyMode&&!postMode);if(storyMode)recordView(item,viewer);video.start();
+            if(!immersive){controller=new MediaController(activity);controller.setAnchorView(video);video.setMediaController(controller);}
+            video.setOnPreparedListener(mp->{if(!active(token,viewer)||player!=video){try{video.stopPlayback();}catch(Exception ignored){}return;}spinner.setVisibility(View.GONE);preparedPlayer=mp;if(!storyMode&&!postMode)mp.setVolume(reelMuted?0:1,reelMuted?0:1);mp.setLooping(!storyMode&&!postMode);if(storyMode)recordView(item,viewer);video.start();
                 if(musicControl!=null){musicClip[0]=Math.max(1,Math.min(NativeMusicMetadata.MAX_STORY_CLIP,video.getDuration()));videoPosition[0]=new NativeMusicPlayer.Position(){public boolean playing(){return active(token,viewer)&&player==video&&video.isPlaying();}public int positionMs(){return video.getCurrentPosition();}};musicReady[0]=true;musicControl.setEnabled(true);startMusic.run();}
             });
             video.setOnCompletionListener(mp->{if(active(token,viewer)&&player==video&&storyMode)storyPlayer.stop();});
@@ -228,6 +235,7 @@ final class NativeMedia {
             try{video.setVideoURI(Uri.parse(playbackUrl));}catch(Exception ex){spinner.setVisibility(View.GONE);mediaProblem(frame,"This video couldn't be opened.",()->showItem(index));}
         }
         if(storyMode&&item.hasOverlays){StoryOverlay layer=new StoryOverlay(activity,item);frame.addView(layer,new FrameLayout.LayoutParams(-1,-1));layer.setClickable(false);}
+        if(immersive){immersiveChrome(stage,frame,item,index,token,viewer,musicControl);return;}
         gap(content,9);
         if(storyMode){
             if(musicControl!=null){add(content,musicControl);gap(content,5);add(content,label(soundtrack.track.artist,12,secondary,false));gap(content,9);}
@@ -243,11 +251,36 @@ final class NativeMedia {
         gap(content,14);LinearLayout controls=row();TextView previous=button("‹ Previous",false,()->showItem(index-1)),next=button("Next ›",true,()->showItem(index+1));previous.setEnabled(index>0);next.setEnabled(index+1<items.size());
         controls.addView(previous,new LinearLayout.LayoutParams(0,dp(46),1));hgap(controls,8);controls.addView(next,new LinearLayout.LayoutParams(0,dp(46),1));add(content,controls);gap(content,8);add(content,button("Browse "+(postMode?"attachments":storyMode?"stories":"reels"),false,this::showList));
     }
+
+    private void mediaChrome(boolean immersive){if(root==null||dialog==null)return;root.setBackgroundColor(immersive?0xff08090c:bg);Window w=dialog.getWindow();if(w!=null){w.setStatusBarColor(immersive?0xff08090c:bg);w.setNavigationBarColor(immersive?0xff08090c:bg);if(Build.VERSION.SDK_INT>=30&&w.getInsetsController()!=null){int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;w.getInsetsController().setSystemBarsAppearance(immersive||dark?0:mask,mask);}}}
+    private TextView overlayButton(String value,Runnable action){TextView b=label(value,13,Color.WHITE,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(44));b.setPadding(dp(8),dp(6),dp(8),dp(6));b.setBackground(shape(0x99101117,24,0x45ffffff));b.setOnClickListener(v->action.run());b.setFocusable(true);return b;}
+    private TextView overlayText(String value,float size,boolean bold){TextView t=label(value,size,Color.WHITE,bold);t.setShadowLayer(dp(3),0,dp(1),0xff000000);return t;}
+    private LinearLayout overlayAuthor(MediaItem item){LinearLayout author=row();TextView initial=overlayText(item.name.length()==0?"?":item.name.substring(0,1).toUpperCase(Locale.US),16,true);initial.setGravity(Gravity.CENTER);initial.setBackground(shape(0xff382a31,30,0xffe9d9dc));author.addView(initial,new LinearLayout.LayoutParams(dp(39),dp(39)));hgap(author,9);LinearLayout names=column();TextView name=overlayText(item.name,14,true);name.setSingleLine();name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(names,name);gap(names,3);add(names,overlayText((item.restricted?"★ Close Friends · ":"")+item.date,11,false));author.addView(names,new LinearLayout.LayoutParams(0,-2,1));return author;}
+    private void immersiveChrome(FrameLayout stage,FrameLayout frame,MediaItem item,int index,int token,String viewer,TextView musicControl){
+        View shade=new View(activity);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x99000000,0x00000000,0x00000000,0x00000000,0xb0000000,0xdd000000}));stage.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+        // Real native swipe navigation; tap toggles video or advances still stories.
+        final float[] finger={0,0};View.OnTouchListener gesture=(v,event)->{switch(event.getActionMasked()){case MotionEvent.ACTION_DOWN:finger[0]=event.getX();finger[1]=event.getY();return true;case MotionEvent.ACTION_UP:float dx=event.getX()-finger[0],dy=event.getY()-finger[1];if(Math.abs(dy)>dp(55)&&!storyMode){showItem(index+(dy<0?1:-1));}else if(Math.abs(dx)>dp(45)&&storyMode){showItem(index+(dx<0?1:-1));}else if(Math.abs(dx)<dp(15)&&Math.abs(dy)<dp(15)){if(storyMode){showItem(index+(event.getX()<v.getWidth()/3f?-1:1));}else if(player!=null){try{if(player.isPlaying())player.pause();else player.start();}catch(Exception ignored){}}}return true;default:return true;}};shade.setTag("immersive-swipe");if(!"media-error".equals(frame.getTag()))shade.setOnTouchListener(gesture);shade.setContentDescription(storyMode?"Swipe or tap to change story":"Swipe up or down for reels; tap to pause");
+        LinearLayout head=column();head.setPadding(dp(12),dp(8),dp(12),dp(4));FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);stage.addView(head,hp);
+        if(storyMode){LinearLayout bars=row();int start=Math.max(0,index-7),end=Math.min(items.size(),start+12);for(int j=start;j<end;j++){View bar=new View(activity);bar.setBackground(shape(j<=index?Color.WHITE:0x55ffffff,4,0));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,dp(3),1);bp.setMargins(dp(2),0,dp(2),0);bars.addView(bar,bp);}add(head,bars);gap(head,8);LinearLayout author=overlayAuthor(item);TextView close=overlayButton("×",this::showList);close.setTextSize(23);close.setContentDescription("Back to stories");author.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));add(head,author);}
+        else{LinearLayout title=row();TextView close=overlayButton("‹",this::dismiss);close.setTextSize(24);close.setContentDescription("Close reels");title.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));hgap(title,10);TextView name=overlayText("Reels",21,true);title.addView(name,new LinearLayout.LayoutParams(0,-2,1));TextView browse=overlayButton("☷",this::showList);browse.setContentDescription("Browse reels");title.addView(browse,new LinearLayout.LayoutParams(dp(44),dp(44)));hgap(title,6);TextView create=overlayButton("＋",()->showCreator("reel"));create.setContentDescription("Create reel");title.addView(create,new LinearLayout.LayoutParams(dp(44),dp(44)));add(head,title);LinearLayout audio=row();audio.setGravity(Gravity.RIGHT);TextView mute=overlayButton(reelMuted?"Sound off":"Sound on",()->{});mute.setContentDescription("Toggle reel sound");mute.setOnClickListener(v->{reelMuted=!reelMuted;mute.setText(reelMuted?"Sound off":"Sound on");try{if(preparedPlayer!=null)preparedPlayer.setVolume(reelMuted?0:1,reelMuted?0:1);}catch(Exception ignored){}});audio.addView(mute,new LinearLayout.LayoutParams(dp(85),dp(44)));gap(head,5);add(head,audio);}
+        if(storyMode){
+            LinearLayout bottom=column();bottom.setPadding(dp(12),dp(4),dp(12),dp(10));stage.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));if(musicControl!=null){add(bottom,musicControl);gap(bottom,5);}else if(item.row.optJSONObject("sticker_data")!=null&&item.row.optJSONObject("sticker_data").has("music")){add(bottom,overlayText("Music unavailable in this version",11,false));gap(bottom,5);}if(item.hasUnsupportedEffects)add(bottom,overlayText("Some editing effects may differ",11,false));if(!item.caption.isEmpty()&&!item.hasOverlays){TextView caption=overlayText(item.caption,15,true);caption.setMaxLines(3);add(bottom,caption);gap(bottom,8);}LinearLayout reacts=row();for(String emoji:new String[]{"❤️","😂","🔥","👏"}){TextView b=overlayButton(emoji,()->{});b.setEnabled(false);reacts.addView(b,new LinearLayout.LayoutParams(0,dp(44),1));hgap(reacts,4);}add(bottom,reacts);configureStoryReactions(reacts,item,token,viewer);gap(bottom,7);LinearLayout nav=row();TextView prev=overlayButton("‹",()->showItem(index-1)),next=overlayButton("›",()->showItem(index+1));prev.setEnabled(index>0);next.setEnabled(index+1<items.size());nav.addView(prev,new LinearLayout.LayoutParams(dp(44),dp(44)));TextView number=overlayText((index+1)+" / "+items.size(),12,false);number.setGravity(Gravity.CENTER);nav.addView(number,new LinearLayout.LayoutParams(0,-2,1));nav.addView(next,new LinearLayout.LayoutParams(dp(44),dp(44)));add(bottom,nav);
+        }else{
+            LinearLayout details=column();details.setPadding(dp(16),0,dp(8),dp(8));FrameLayout.LayoutParams detailLp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM|Gravity.LEFT);detailLp.setMargins(0,0,dp(76),dp(24));stage.addView(details,detailLp);add(details,overlayAuthor(item));if(!item.caption.isEmpty()){gap(details,7);TextView caption=overlayText(item.caption,14,false);caption.setMaxLines(4);caption.setEllipsize(android.text.TextUtils.TruncateAt.END);caption.setOnClickListener(v->new android.app.AlertDialog.Builder(activity).setTitle(item.name).setMessage(item.caption).setPositiveButton("Close",null).show());add(details,caption);}gap(details,6);add(details,overlayText("↑ Swipe for next reel",11,false));
+            LinearLayout rail=column();rail.setGravity(Gravity.CENTER_HORIZONTAL);FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(dp(67),-2,Gravity.RIGHT|Gravity.BOTTOM);rp.setMargins(0,0,dp(7),dp(32));stage.addView(rail,rp);TextView like=overlayButton("♡ "+item.likes,()->{});like.setEnabled(false);rail.addView(like,new LinearLayout.LayoutParams(dp(60),dp(48)));configureLike(like,item,token,viewer);gap(rail,10);TextView comments=overlayButton("◯ "+item.comments,()->{});comments.setContentDescription("Comments");comments.setOnClickListener(v->openReelComments(item,comments,token,viewer));rail.addView(comments,new LinearLayout.LayoutParams(dp(60),dp(48)));gap(rail,10);TextView save=overlayButton("Save",()->{});save.setEnabled(false);rail.addView(save,new LinearLayout.LayoutParams(dp(60),dp(48)));configureSaved(save,item,token,viewer);gap(rail,10);TextView playback=overlayButton("▶ / Ⅱ",()->{if(player!=null)try{if(player.isPlaying())player.pause();else player.start();}catch(Exception ignored){}});playback.setContentDescription("Play or pause reel");rail.addView(playback,new LinearLayout.LayoutParams(dp(60),dp(48)));gap(rail,8);TextView up=overlayButton("↑",()->showItem(index+1)),down=overlayButton("↓",()->showItem(index-1));up.setEnabled(index+1<items.size());down.setEnabled(index>0);rail.addView(up,new LinearLayout.LayoutParams(dp(48),dp(44)));gap(rail,5);rail.addView(down,new LinearLayout.LayoutParams(dp(48),dp(44)));
+            SeekBar seek=new SeekBar(activity);seek.setMax(1000);seek.setProgressTintList(ColorStateList.valueOf(Color.WHITE));seek.setThumbTintList(ColorStateList.valueOf(Color.WHITE));seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x66ffffff));seek.setContentDescription("Reel playback position");seek.setEnabled(false);FrameLayout.LayoutParams seekLp=new FrameLayout.LayoutParams(-1,dp(24),Gravity.BOTTOM);seekLp.setMargins(dp(8),0,dp(8),dp(3));stage.addView(seek,seekLp);final boolean[] dragging={false};seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){dragging[0]=true;}public void onStopTrackingTouch(SeekBar s){dragging[0]=false;}public void onProgressChanged(SeekBar s,int value,boolean user){if(user&&player!=null)try{int duration=player.getDuration();if(duration>0)player.seekTo((int)((long)duration*value/1000));}catch(Exception ignored){}}});seek.post(new Runnable(){public void run(){if(!active(token,viewer)||!seek.isAttachedToWindow())return;try{if(player!=null){int duration=player.getDuration();seek.setEnabled(duration>0);if(duration>0&&!dragging[0])seek.setProgress((int)Math.min(1000,(long)Math.max(0,player.getCurrentPosition())*1000/duration));}}catch(Exception ignored){}seek.postDelayed(this,500);}});
+        }
+    }
+    private void openReelComments(MediaItem item,TextView button,int token,String viewer){
+        if(!active(token,viewer))return;try{if(player!=null)player.pause();}catch(Exception ignored){}button.setEnabled(false);
+        try{io.execute(()->{try{JSONArray rows=api.comments(item.id);activity.runOnUiThread(()->{if(!active(token,viewer))return;button.setEnabled(true);LinearLayout box=column();box.setPadding(dp(17),dp(8),dp(17),dp(8));ScrollView sc=new ScrollView(activity);LinearLayout list=column();for(int n=0;n<rows.length();n++){JSONObject comment=rows.optJSONObject(n);if(comment==null)continue;JSONObject profile=comment.optJSONObject("profiles");String name=profile==null?"Prangon member":profile.optString("display_name",profile.optString("username","Prangon member"));add(list,label(name,13,text,true));gap(list,4);add(list,label(comment.optString("content"),14,text,false));gap(list,12);}if(rows.length()==0)add(list,label("No comments yet",13,secondary,false));sc.addView(list);box.addView(sc,new LinearLayout.LayoutParams(-1,dp(210)));EditText input=new EditText(activity);input.setHint("Write a comment…");input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});add(box,input);android.app.AlertDialog d=new android.app.AlertDialog.Builder(activity).setTitle("Comments").setView(box).setNegativeButton("Close",null).setPositiveButton("Send",null).create();d.show();d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String value=input.getText().toString().trim();if(value.isEmpty()||!active(token,viewer))return;d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setEnabled(false);try{io.execute(()->{try{if(!viewer.equals(api.userId()))return;api.comment(item.id,value);activity.runOnUiThread(()->{if(active(token,viewer)){item.comments++;button.setText("◯ "+item.comments);d.dismiss();openReelComments(item,button,token,viewer);}});}catch(Exception e){activity.runOnUiThread(()->{if(active(token,viewer)){d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setEnabled(true);message("Couldn't send comment");}});}});}catch(RejectedExecutionException ignored){}});});}catch(Exception ex){activity.runOnUiThread(()->{if(active(token,viewer)){button.setEnabled(true);message("Couldn't load comments");}});}});}catch(RejectedExecutionException ignored){}
+    }
     private void mediaProblem(FrameLayout frame,String detail,Runnable retry){
-        stopPlayer();frame.removeAllViews();LinearLayout err=column();err.setGravity(Gravity.CENTER);err.setPadding(dp(12),dp(16),dp(12),dp(16));
+        stopPlayer();frame.setTag("media-error");frame.removeAllViews();if(frame.getParent() instanceof FrameLayout){View gesture=((FrameLayout)frame.getParent()).findViewWithTag("immersive-swipe");if(gesture!=null){gesture.setOnTouchListener(null);gesture.setClickable(false);}}LinearLayout err=column();err.setGravity(Gravity.CENTER);err.setPadding(dp(12),dp(16),dp(12),dp(16));
         TextView msg=label(detail,14,0xfff0eff0,false);msg.setGravity(Gravity.CENTER);add(err,msg);gap(err,12);add(err,button("Retry",true,retry));frame.addView(err,new FrameLayout.LayoutParams(-1,-1));
     }
     private void stopPlayer(){
+        preparedPlayer=null;
         storyPlayer.stop();
         if(controller!=null){try{controller.hide();}catch(Exception ignored){}controller=null;}
         VideoView old=player;player=null;if(old!=null){try{old.setOnPreparedListener(null);old.setOnErrorListener(null);old.setOnCompletionListener(null);old.stopPlayback();}catch(Exception ignored){}}
@@ -334,7 +367,7 @@ final class NativeMedia {
     // Data and authorization helpers separated from UI code so they can be tested on the JVM.
     static final class MediaItem{
         final String id,owner,name,url,kind,caption,date,expires,visibility;final JSONObject row;final boolean restricted;
-        final boolean hasOverlays,hasUnsupportedEffects;int likes;final int comments;
+        final boolean hasOverlays,hasUnsupportedEffects;int likes;int comments;
         MediaItem(JSONObject j,String owner,String url,String kind,boolean story){
             row=j;id=j.optString("id");this.owner=owner;this.url=url;this.kind=kind;visibility=NativeContentApi.normalizeVisibility(string(j,"visibility"));restricted=NativeContentApi.CLOSE.equals(visibility);
             JSONObject profile=j.optJSONObject("profiles");String display=string(profile,"display_name");if(display.isEmpty())display=string(profile,"username");name=display.isEmpty()?"Prangon member":display;

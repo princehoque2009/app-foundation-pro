@@ -24,6 +24,10 @@ import static org.junit.Assert.*;
 public class StartupTest {
  static final String ID="11111111-1111-4111-8111-111111111111";
  static boolean hasText(View v,String t){return findText(v,t)!=null;}
+ static View exact(View v,String t){if(v instanceof TextView&&t.equals(((TextView)v).getText().toString()))return v;if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++){View found=exact(((ViewGroup)v).getChildAt(i),t);if(found!=null)return found;}return null;}
+ static boolean click(View v){if(v==null)return false;for(View x=v;x!=null;){if(x.isClickable()&&x.isEnabled())return x.performClick();ViewParent p=x.getParent();x=p instanceof View?(View)p:null;}return false;}
+ static View waitDesc(NativeActivity a,String desc)throws Exception{long end=System.currentTimeMillis()+30000;while(System.currentTimeMillis()<end){Shadows.shadowOf(Looper.getMainLooper()).idle();View v=findDesc(root(a),desc);if(v!=null&&v.isShown())return v;Thread.sleep(15);}throw new AssertionError("Missing "+desc);}
+
  static View findText(View v,String t){if(v instanceof TextView&&((TextView)v).getText().toString().contains(t))return v;if(v instanceof ViewGroup){ViewGroup group=(ViewGroup)v;for(int i=0;i<group.getChildCount();i++){View r=findText(group.getChildAt(i),t);if(r!=null)return r;}}return null;}
  static View findDesc(View v,String t){if(t.contentEquals(v.getContentDescription()==null?"":v.getContentDescription()))return v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){View r=findDesc(g.getChildAt(i),t);if(r!=null)return r;}}return null;}
  static List<EditText> inputs(View v){List<EditText> out=new ArrayList<>();if(v instanceof EditText)out.add((EditText)v);else if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)out.addAll(inputs(g.getChildAt(i)));}return out;}
@@ -56,17 +60,17 @@ public class StartupTest {
    return new SupabaseApi.Reply(200,"[]");
   });session(backend);
   var c=Robolectric.buildActivity(NativeActivity.class).setup();NativeActivity a=c.get();List<EditText> f=inputs(root(a));assertEquals(2,f.size());f.get(0).setText("fixture@example.invalid");f.get(1).setText("testPassword!");
-  assertTrue(findText(root(a),"Sign in").performClick());waitText(a,"Latest posts");assertTrue(backend.signedIn());assertTrue(hasText(root(a),"Stories & Reels"));
-  assertTrue(findText(root(a),"Search Prangon").performClick());waitDialog("Search");ShadowDialog.getLatestDialog().dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
-  assertTrue(findText(root(a),"Create post, story or reel").performClick());waitDialog("New post");Dialog creator=ShadowDialog.getLatestDialog();
-  assertTrue(findText(creator.getWindow().getDecorView(),"Story").performClick());waitDialog("New story");
-  assertTrue(findText(creator.getWindow().getDecorView(),"Choose music from Prangon Originals").performClick());waitDialog("Velvet Sky");Dialog music=ShadowDialog.getLatestDialog();music.dismiss();creator.dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
-  assertTrue(findText(root(a),"Notes").performClick());waitDialog("Write or edit my note");Dialog notes=ShadowDialog.getLatestDialog();assertTrue(findText(notes.getWindow().getDecorView(),"Write or edit my note").performClick());waitDialog("Choose music");Dialog note=ShadowDialog.getLatestDialog();assertTrue(findText(note.getWindow().getDecorView(),"Choose music").performClick());waitDialog("Velvet Sky");ShadowDialog.getLatestDialog().dismiss();note.dismiss();notes.dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
-  assertTrue(findDesc(root(a),"Circles").performClick());waitText(a,"Open Circles");waitDialog("Fixture circle");ShadowDialog.getLatestDialog().dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
-  assertTrue(findDesc(root(a),"Inbox").performClick());waitText(a,"Notifications");
-  assertTrue(findDesc(root(a),"Profile").performClick());waitText(a,"Fixture member");
-  assertTrue(findDesc(root(a),"Chats").performClick());waitText(a,"Messages");
-  assertTrue(findDesc(root(a),"Home").performClick());waitText(a,"Latest posts");
+  assertTrue(click(exact(root(a),"Sign in")));waitText(a,"What's on your mind?");assertTrue(backend.signedIn());assertTrue(hasText(root(a),"For you"));
+  assertTrue(click(waitDesc(a,"Search")));waitDialog("Search");ShadowDialog.getLatestDialog().dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
+  assertTrue(click(waitDesc(a,"Create")));waitDialog("New post");Dialog creator=ShadowDialog.getLatestDialog();
+  assertTrue(click(exact(creator.getWindow().getDecorView(),"Story")));waitDialog("New story");
+  assertTrue(click(exact(creator.getWindow().getDecorView(),"Choose music from Prangon Originals")));waitDialog("Velvet Sky");Dialog music=ShadowDialog.getLatestDialog();music.dismiss();creator.dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
+  assertTrue(click(waitDesc(a,"Messages")));waitText(a,"Chats");assertTrue(click(waitDesc(a,"Create a note")));waitDialog("New note");Dialog note=ShadowDialog.getLatestDialog();assertTrue(click(exact(note.getWindow().getDecorView(),"Add music")));waitDialog("Velvet Sky");ShadowDialog.getLatestDialog().dismiss();note.dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
+  assertTrue(click(waitDesc(a,"Back to home")));waitText(a,"What's on your mind?");
+  assertTrue(click(waitDesc(a,"Circles")));waitText(a,"Fixture circle");
+  assertTrue(click(waitDesc(a,"Notifications")));waitText(a,"Notifications");
+  assertTrue(click(waitDesc(a,"Profile")));waitText(a,"Fixture member");
+  assertTrue(click(waitDesc(a,"Home")));waitText(a,"What's on your mind?");
   c.pause().stop().destroy();
  }
 }

@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.*;
 import android.net.Uri;
+import android.os.Build;
 import android.text.InputType;
 import android.view.*;
 import android.view.inputmethod.InputMethodManager;
@@ -24,7 +25,8 @@ final class NativeAuthScreen {
     private final Runnable authenticated;
     private final NativeOAuth oauth=new NativeOAuth();
     private final boolean dark;
-    private final int bg,card,ink,muted,border,accent=0xffed3e53,soft;
+    private final NativeDesign design;private EditText loginAddress;
+    private final int bg,card,ink,muted,border,accent=NativeDesign.ACCENT,soft;
     private LinearLayout panel;
     private TextView status;
     private Page page;
@@ -34,9 +36,9 @@ final class NativeAuthScreen {
     private interface Job<T>{T run()throws Exception;}
     private interface Done<T>{void accept(T value)throws Exception;}
     NativeAuthScreen(Activity activity,LinearLayout root,SupabaseApi backend,Executor executor,Runnable onAuth){
-        a=activity;host=root;api=backend;io=executor;authenticated=onAuth;
+        a=activity;host=root;api=backend;io=executor;authenticated=onAuth;design=new NativeDesign(a);
         dark=(a.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
-        bg=dark?0xff121216:0xfff7f6f5;card=dark?0xff202024:Color.WHITE;ink=dark?0xfff2f1f1:0xff242125;muted=dark?0xffaaa5b0:0xff716b74;border=dark?0xff38353b:0xffe5e0df;soft=dark?0xff43252f:0xffffe7ea;
+        bg=design.bg;card=design.card;ink=design.ink;muted=design.muted;border=design.line;soft=design.soft;
     }
     void show(){if(api.recoverySession())reset();else login();}
     void close(){generation++;closed=true;oauth.clear();if(panel!=null)clearPasswords(panel);}
@@ -52,27 +54,35 @@ final class NativeAuthScreen {
     private void add(View v){panel.addView(v,new LinearLayout.LayoutParams(-1,-2));}
     private void gap(int h){View v=new View(a);panel.addView(v,new LinearLayout.LayoutParams(1,dp(h)));}
     private GradientDrawable shape(int color,int radius,int line){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));if(line!=0)d.setStroke(dp(1),line);return d;}
-    private TextView text(String s,float size,int color,boolean bold){TextView v=new TextView(a);v.setText(s);v.setTextColor(color);v.setTextSize(size);v.setIncludeFontPadding(false);v.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));v.setLineSpacing(dp(3),1);return v;}
+    private TextView text(String s,float size,int color,boolean bold){TextView v=new TextView(a);v.setText(s);v.setTextColor(color);v.setTextSize(size);v.setIncludeFontPadding(false);v.setTypeface(NativeDesign.font(a,bold));v.setLineSpacing(dp(2),1);return v;}
     private TextView button(String s,boolean primary,Runnable action){
-        TextView b=text(s,15,primary?Color.WHITE:accent,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(50));b.setPadding(dp(12),dp(12),dp(12),dp(12));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22ff6578),shape(primary?accent:soft,16,0),null));b.setClickable(true);b.setFocusable(true);
+        TextView b=text(s,15,primary?Color.WHITE:accent,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(48));b.setPadding(dp(12),dp(9),dp(12),dp(9));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22ff6578),shape(primary?accent:soft,12,primary?0:border),null));b.setClickable(true);b.setFocusable(true);
         b.setOnClickListener(v->{if(!busy&&!closed)try{action.run();}catch(RuntimeException e){error(e.getMessage());}});return b;
     }
     private EditText field(String title,String hint,int type,String value){
-        add(text(title,13,ink,true));gap(7);EditText e=new EditText(a);e.setSingleLine(true);e.setTextSize(16);e.setTextColor(ink);e.setHintTextColor(muted);e.setHint(hint);e.setInputType(type);e.setText(value);e.setBackground(shape(card,15,border));e.setPadding(dp(15),dp(13),dp(15),dp(13));e.setMinHeight(dp(52));
-        if(android.os.Build.VERSION.SDK_INT>=26){if(type==EMAIL)e.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);else if(type==PASSWORD)e.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);}
-        add(e);gap(15);return e;
+        LinearLayout labelRow=new LinearLayout(a);labelRow.setOrientation(LinearLayout.HORIZONTAL);labelRow.setGravity(Gravity.CENTER_VERTICAL);labelRow.addView(text(title,14,ink,true),new LinearLayout.LayoutParams(0,-2,1));
+        if(page==Page.LOGIN&&type==PASSWORD){TextView forgot=text("Forgot password?",12,accent,false);forgot.setMinHeight(dp(32));forgot.setGravity(Gravity.CENTER_VERTICAL);forgot.setOnClickListener(v->{email=loginAddress==null?"":value(loginAddress);recovery();});labelRow.addView(forgot,new LinearLayout.LayoutParams(-2,-2));}
+        add(labelRow);gap(6);FrameLayout box=new FrameLayout(a);box.setBackground(shape(dark?0x8827272a:0x55efedeb,12,border));
+        EditText e=new EditText(a);e.setSingleLine(true);e.setTextSize(14);e.setTextColor(ink);e.setHintTextColor(muted);e.setHint(type==PASSWORD&&page==Page.LOGIN?"••••••••":hint);e.setInputType(type);e.setTypeface(NativeDesign.font(a,false));e.setText(value);e.setBackgroundColor(Color.TRANSPARENT);boolean icon=type==EMAIL||type==PASSWORD;e.setPadding(dp(icon?46:13),dp(9),dp(type==PASSWORD?44:13),dp(9));e.setMinHeight(dp(48));box.addView(e,new FrameLayout.LayoutParams(-1,dp(48)));
+        if(icon){View glyph=design.icon(type==EMAIL?"Mail":"Lock",muted);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.START|Gravity.CENTER_VERTICAL);lp.leftMargin=dp(15);box.addView(glyph,lp);}
+        if(type==PASSWORD){FrameLayout eye=new FrameLayout(a);NativeDesign.Icon g=(NativeDesign.Icon)design.icon("Eye",muted);eye.addView(g,new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(44),dp(48),Gravity.END|Gravity.CENTER_VERTICAL);box.addView(eye,lp);eye.setContentDescription("Show password");eye.setOnClickListener(v->{boolean hidden=e.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod;e.setTransformationMethod(hidden?null:android.text.method.PasswordTransformationMethod.getInstance());e.setSelection(e.getText().length());g.setGlyph(hidden?"EyeOff":"Eye",muted);eye.setContentDescription(hidden?"Hide password":"Show password");});}
+        if(Build.VERSION.SDK_INT>=26){if(type==EMAIL)e.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);else if(type==PASSWORD)e.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);}
+        if(page==Page.LOGIN&&type==EMAIL)loginAddress=e;
+        add(box);gap(15);return e;
     }
     private static final int EMAIL=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,PASSWORD=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD;
     private static String value(EditText e){return e.getText().toString();}
     private void build(Page next,String title,String subtitle){
-        generation++;page=next;busy=false;if(panel!=null)clearPasswords(panel);host.removeAllViews();
+        generation++;page=next;busy=false;loginAddress=null;if(panel!=null)clearPasswords(panel);host.removeAllViews();host.setBackground(design.page());
         ScrollView sc=new ScrollView(a);sc.setFillViewport(true);sc.setVerticalScrollBarEnabled(false);sc.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);host.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout outer=column();outer.setPadding(dp(23),dp(32),dp(23),dp(24));outer.setGravity(Gravity.CENTER_VERTICAL);sc.addView(outer,new ScrollView.LayoutParams(-1,-2));
-        panel=column();panel.setPadding(dp(18),dp(22),dp(18),dp(20));panel.setBackground(shape(card,25,border));outer.addView(panel,new LinearLayout.LayoutParams(-1,-2));
-        panel.addView(new NativeDesign(a).logo(60),new LinearLayout.LayoutParams(dp(60),dp(60)));gap(15);
-        add(text("Prangon",15,accent,true));gap(6);add(text(title,28,ink,true));gap(8);add(text(subtitle,14,muted,false));gap(19);
-        status=text("",13,accent,true);status.setVisibility(View.GONE);add(status);
+        LinearLayout outer=column();outer.setPadding(dp(16),dp(22),dp(16),dp(22));outer.setGravity(Gravity.CENTER);sc.addView(outer,new ScrollView.LayoutParams(-1,-2));
+        panel=column();panel.setPadding(dp(30),dp(30),dp(30),dp(26));panel.setBackground(shape(dark?0xe81d1d20:0xf5ffffff,24,border));panel.setElevation(dp(7));LinearLayout.LayoutParams pl=new LinearLayout.LayoutParams(-1,-2);pl.gravity=Gravity.CENTER;outer.addView(panel,pl);
+        FrameLayout markHolder=new FrameLayout(a);View mark=design.wordmark();FrameLayout.LayoutParams logo=new FrameLayout.LayoutParams(dp(157),dp(48),Gravity.CENTER);markHolder.addView(mark,logo);add(markHolder);gap(12);
+        if(next==Page.LOGIN){TextView description=text("Welcome back! Sign in to continue",14,muted,false);description.setGravity(Gravity.CENTER);add(description);}
+        else{TextView heading=text(title,22,ink,true);heading.setGravity(Gravity.CENTER);add(heading);gap(7);TextView description=text(subtitle,14,muted,false);description.setGravity(Gravity.CENTER);add(description);}
+        gap(22);status=text("",13,accent,true);status.setVisibility(View.GONE);add(status);
+        TextView support=text("Need help?  service.prangon@outlook.com",12,muted,false);support.setGravity(Gravity.CENTER);support.setPadding(0,dp(16),0,0);outer.addView(support,new LinearLayout.LayoutParams(-1,-2));support.setOnClickListener(v->{try{a.startActivity(new Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:service.prangon@outlook.com")));}catch(Exception e){error("No email app available.");}});
     }
     private void clearPasswords(View view){
         if(view instanceof EditText){EditText e=(EditText)view;if((e.getInputType()&InputType.TYPE_MASK_VARIATION)==InputType.TYPE_TEXT_VARIATION_PASSWORD)e.setText("");}
@@ -88,9 +98,8 @@ final class NativeAuthScreen {
         build(Page.LOGIN,"Welcome back","Your people. Your place.");
         EditText address=field("Email","you@example.com",EMAIL,email),password=field("Password","Enter your password",PASSWORD,"");
         add(button("Sign in",true,()->{email=AuthRules.email(value(address));String secret=value(password);if(secret.isEmpty())throw new IllegalArgumentException("Enter your password.");run(()->{api.login(email,secret);return true;},ok->{password.setText("");authenticated.run();});}));
-        gap(10);add(button("Forgot password?",false,()->{email=value(address);recovery();}));gap(10);add(button("Create an account",false,()->{email=value(address);signup();}));
-        if(NativeAuthConfig.APP_CALLBACK_ENABLED&&NativeAuthConfig.GOOGLE_PROVIDER_ENABLED){gap(10);add(button("Continue with Google",false,()->{try{a.startActivity(new Intent(Intent.ACTION_VIEW,oauth.google()));}catch(Exception ex){error("Couldn't open Google sign-in. Try email and password.");}}));}
-        gap(18);add(text("Your account stays on Prangon. Sign-in uses the same secure database as the website.",12,muted,false));
+        if(NativeAuthConfig.APP_CALLBACK_ENABLED&&NativeAuthConfig.GOOGLE_PROVIDER_ENABLED){gap(16);TextView or=text("or continue with",12,muted,false);or.setGravity(Gravity.CENTER);add(or);gap(12);add(button("Continue with Google",false,()->{try{a.startActivity(new Intent(Intent.ACTION_VIEW,oauth.google()));}catch(Exception ex){error("Couldn't open Google sign-in. Try email and password.");}}));}
+        gap(21);TextView signup=text("Don't have an account?  Sign up",14,accent,false);signup.setGravity(Gravity.CENTER);signup.setPadding(0,dp(5),0,dp(5));signup.setOnClickListener(v->{email=value(address);signup();});add(signup);
     }
     private void signup(){
         build(Page.SIGNUP,"Join Prangon","Choose your account details.");
@@ -107,7 +116,7 @@ final class NativeAuthScreen {
         add(button("Create account",true,()->{
             email=AuthRules.email(value(address));String secret=value(password),n=AuthRules.displayName(value(name)),u=AuthRules.username(value(username)),date=AuthRules.birthDate(dob[0]);AuthRules.password(secret);
             run(()->api.signup(email,secret,u,n,date),session->{password.setText("");if(session)authenticated.run();else confirm();});
-        }));gap(10);add(button("Already have an account? Sign in",false,this::login));
+        }));gap(19);TextView signin=text("Already have an account?  Sign in",14,accent,false);signin.setGravity(Gravity.CENTER);signin.setOnClickListener(v->login());add(signin);
         gap(12);add(text("You must be at least 13 years old.",12,muted,false));
     }
     private void confirm(){

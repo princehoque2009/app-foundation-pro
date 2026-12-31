@@ -34,7 +34,7 @@ if command -v readelf >/dev/null; then
 fi
 "$T/aapt2" compile --dir app/src/main/res -o .build/resources.zip
 "$T/aapt2" link -o .build/base.apk -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 35 \
-  --version-code "${PRANGON_VERSION_CODE:-7}" --version-name "${PRANGON_VERSION_NAME:-1.3.0-dev.2}" --java .build/generated -A app/src/main/assets -0 mp3 --auto-add-overlay -R .build/resources.zip
+  --version-code "${PRANGON_VERSION_CODE:-8}" --version-name "${PRANGON_VERSION_NAME:-1.3.0-dev.3}" --java .build/generated -A app/src/main/assets -0 mp3 --auto-add-overlay -R .build/resources.zip
 "$JAVA_HOME/bin/javac" -source 8 -target 8 -classpath "$PLATFORM:$WEBRTC_JAR" -d .build/classes $(find app/src/main/java .build/generated -name '*.java')
 "$JAVA_HOME/bin/jar" cf .build/classes.jar -C .build/classes .
 "$T/d8" --release --min-api 23 --lib "$PLATFORM" --output .build/dex .build/classes.jar "$WEBRTC_JAR"
