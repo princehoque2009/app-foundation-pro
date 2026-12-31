@@ -1,6 +1,6 @@
 // Generated metadata for the actual apksigner-verified release.
 export const androidRelease = Object.freeze({
-  enabled: true,
+  enabled: false,
   version: "1.2.0",
   url: "/downloads/prangon.apk",
   filename: "Prangon-Native-Preview-1.2.0.apk",
