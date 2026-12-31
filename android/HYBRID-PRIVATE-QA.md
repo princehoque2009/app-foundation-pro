@@ -25,3 +25,7 @@ The reviewed Android-mode React source fixes the double root scroll-container is
 ## Build 14 native enrollment consent
 
 Run NativePushConsentTest with the existing packed SDK35 framework suite to verify explicit permission only, deny handling, late callback refusal, account-bound enrollment, opt-out persistence and recreation retention without silent unregister. Actual Android-origin browser consent fixture exercises Home, Settings and identity changes with fake transport. Physical handset still must confirm the changed prompt and call behavior.
+
+## Build 15 media permission lifecycle
+
+Existing physical RC5 real audio/video calls connected both parties. Build 15 removes repeated custom camera/microphone confirmations without relaxing OS permission checks or secure local-origin policy. New HybridMediaPermissionTest exercises actual NativeActivity with synthetic PermissionRequest instances, distinct OS callback codes, exact owner/epoch/document, repeated pre-granted requests, partial denial, denied unknown/untrusted/no-gesture, stale and cancelled callbacks. Physical build15 upgrade/repeated-call UX remains a device check.

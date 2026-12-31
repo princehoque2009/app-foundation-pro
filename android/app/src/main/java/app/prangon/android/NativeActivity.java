@@ -52,9 +52,20 @@ public final class NativeActivity extends Activity {
     static final String ASSET_HOST="appassets.androidplatform.net";
     static final String LOCAL="https://"+ASSET_HOST;
     static final String SITE_HOST="prangon.lovable.app";
-    private static final int REQUEST_MEDIA=41, REQUEST_FILES=42, REQUEST_CAMERA_CAPTURE=43;
+    private static final int REQUEST_FILES=42, REQUEST_CAMERA_CAPTURE=43;
+    private static final int MEDIA_PERMISSION_BASE=0x4600,MEDIA_PERMISSION_COUNT=512;
+    private static final java.util.concurrent.atomic.AtomicInteger MEDIA_PERMISSION_SEQUENCE=new java.util.concurrent.atomic.AtomicInteger();
+    private static final class PendingMedia {
+        final PermissionRequest request; final String pageUrl,actor; final long authEpoch,gesture;
+        final String[] resources; final LinkedHashSet<String> missing; final int code;
+        PendingMedia(PermissionRequest request,String pageUrl,String actor,long authEpoch,long gesture,String[] resources,LinkedHashSet<String> missing,int code){
+            this.request=request;this.pageUrl=pageUrl;this.actor=actor;this.authEpoch=authEpoch;this.gesture=gesture;
+            this.resources=resources;this.missing=missing;this.code=code;
+        }
+    }
     private WebView web;
-    private PermissionRequest pendingPermission;
+    private PendingMedia pendingMedia;
+    private final java.util.Set<PermissionRequest> cancelledMedia=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<PermissionRequest,Boolean>());
     private ValueCallback<Uri[]> pendingFiles;
     private Uri captureUri;
     private File captureFile;
@@ -66,7 +77,7 @@ public final class NativeActivity extends Activity {
     private View startupPanel; private boolean startupComplete,documentCommitted,rendererGone;
     private SupabaseApi api; private NativePushController push; private HybridBridge bridge;
     private final ExecutorService nativeIo=Executors.newSingleThreadExecutor();
-    private String pendingNotification,pendingRecipient; private long lastGesture; private long permissionGesture;
+    private String pendingNotification,pendingRecipient; private long lastGesture;
     private String lastLocalUrl=LOCAL+"/";
 
     @Override public void onCreate(Bundle state){
@@ -158,7 +169,7 @@ public final class NativeActivity extends Activity {
                 return handleNavigation(request.getUrl());
             }
             @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap favicon){
-                Uri uri=Uri.parse(url);
+                Uri uri=Uri.parse(url);cancelWebMedia();lastGesture=0;
                 if(bridge!=null)bridge.invalidate();
                 if(isLocal(uri)){lastLocalUrl=url;armStartup();return;}
                 // POST navigations and certain renderer redirects may not
@@ -169,18 +180,21 @@ public final class NativeActivity extends Activity {
                 if("https".equals(uri.getScheme())&&uri.getHost()!=null&&uri.getUserInfo()==null&&recentGesture())openExternal(uri);
                 view.loadUrl(lastLocalUrl);
             }
+            @Override public void doUpdateVisitedHistory(WebView view,String url,boolean reload){
+                if(pendingMedia!=null&&!pendingMedia.pageUrl.equals(url))cancelWebMedia();
+            }
             @Override public void onPageCommitVisible(WebView view,String url){if(isLocal(Uri.parse(url))){documentCommitted=true;if(bridge!=null)bridge.connect();}}
             @Override public void onPageFinished(WebView view,String url){if(bridge!=null&&isLocal(Uri.parse(url))){documentCommitted=true;bridge.connect();}}
             @Override public void onReceivedError(WebView view,WebResourceRequest request,android.webkit.WebResourceError error){if(request.isForMainFrame()&&isLocal(request.getUrl()))showStartupFailure("Prangon could not open its bundled interface. Try opening the app again.","LOCAL-LOAD");}
             @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,WebResourceResponse response){if(request.isForMainFrame()&&isLocal(request.getUrl()))showStartupFailure("Prangon could not open this screen. Try opening the app again.","LOCAL-HTTP");}
             @Override public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
-                rendererGone=true;startupComplete=false;if(bridge!=null){bridge.close();bridge=null;}try{root.removeView(view);view.destroy();}catch(Exception ignored){}web=null;
+                cancelWebMedia();lastGesture=0;rendererGone=true;startupComplete=false;if(bridge!=null){bridge.close();bridge=null;}try{root.removeView(view);view.destroy();}catch(Exception ignored){}web=null;
                 showStartupFailure("Android stopped the display engine. Try opening Prangon again.","WEBVIEW-RENDER");return true;
             }
         });
         web.setWebChromeClient(new WebChromeClient(){
             @Override public void onPermissionRequest(PermissionRequest request){ runOnUiThread(()->requestWebMedia(request)); }
-            @Override public void onPermissionRequestCanceled(PermissionRequest request){ if(pendingPermission==request)pendingPermission=null; }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request){runOnUiThread(()->{cancelledMedia.add(request);if(pendingMedia!=null&&pendingMedia.request==request)pendingMedia=null;});}
             @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
                 return launchFileChooser(callback,params);
             }
@@ -272,39 +286,87 @@ public final class NativeActivity extends Activity {
     private boolean recentGesture(){long elapsed=android.os.SystemClock.elapsedRealtime()-lastGesture;return lastGesture>0&&elapsed>=0&&elapsed<10000;}
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();if(push!=null)push.resume();}
     @Override protected void onPause(){super.onPause();if(web!=null)web.onPause();}
+    @Override protected void onStop(){cancelWebMedia();lastGesture=0;super.onStop();}
 
 
-    private void requestWebMedia(PermissionRequest request){
-        if(!isLocal(request.getOrigin())||!isLocal(Uri.parse(web.getUrl()==null?"":web.getUrl()))||!recentGesture()){request.deny();return;}
-        permissionGesture=lastGesture;
-        if(pendingPermission!=null)pendingPermission.deny();
-        pendingPermission=request;
-        LinkedHashSet<String> perms=new LinkedHashSet<>();
-        for(String resource:request.getResources()){
-            if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource))perms.add(Manifest.permission.CAMERA);
-            else if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource))perms.add(Manifest.permission.RECORD_AUDIO);
-        }
-        if(perms.isEmpty()){request.deny();pendingPermission=null;return;}
-        String capability=perms.size()==2?"camera and microphone":perms.contains(Manifest.permission.CAMERA)?"camera":"microphone";
-        new android.app.AlertDialog.Builder(this).setTitle("Use "+capability+"?")
-          .setMessage("Allow Prangon to use your "+capability+" for this action?")
-          .setNegativeButton("Cancel",(dialog,which)->{if(pendingPermission==request){pendingPermission=null;request.deny();}})
-          .setOnCancelListener(dialog->{if(pendingPermission==request){pendingPermission=null;request.deny();}})
-          .setPositiveButton("Allow",(dialog,which)->{if(pendingPermission!=request)return;ArrayList<String> missing=new ArrayList<>();for(String p:perms)if(checkSelfPermission(p)!=PackageManager.PERMISSION_GRANTED)missing.add(p);if(!missing.isEmpty())requestPermissions(missing.toArray(new String[0]),REQUEST_MEDIA);else finishWebMedia();}).show();
+    private static String androidPermissionFor(String resource){
+        if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource))return Manifest.permission.CAMERA;
+        if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource))return Manifest.permission.RECORD_AUDIO;
+        return null;
     }
-    private void finishWebMedia(){
-        PermissionRequest r=pendingPermission;pendingPermission=null;if(r==null)return;
-        ArrayList<String> allowed=new ArrayList<>();
-        for(String resource:r.getResources()){
-            if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)&&checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)allowed.add(resource);
-            if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)allowed.add(resource);
+    private static void denyMedia(PermissionRequest request){try{request.deny();}catch(RuntimeException ignored){}}
+    private void cancelWebMedia(){PendingMedia old=pendingMedia;pendingMedia=null;if(old!=null&&!cancelledMedia.contains(old.request))denyMedia(old.request);}
+    private boolean validMediaContext(PendingMedia p){
+        return p!=null&&web!=null&&api!=null&&!isFinishing()&&!isDestroyed()&&!rendererGone
+            &&!cancelledMedia.contains(p.request)&&isLocal(p.request.getOrigin())&&isLocal(Uri.parse(web.getUrl()==null?"":web.getUrl()))
+            &&p.pageUrl.equals(web.getUrl())&&p.gesture>0&&api.signedIn()&&!api.recoverySession()
+            &&p.actor.equals(api.userId())&&p.authEpoch==api.browserAuthEpoch();
+    }
+    private void requestWebMedia(PermissionRequest request){
+        // Frame content is disallowed by HybridAssets CSP. Require the exact
+        // trusted synthetic request origin and trusted current top-level URL.
+        if(request==null||cancelledMedia.contains(request))return;
+        if(web==null||api==null||!isLocal(request.getOrigin())||!isLocal(Uri.parse(web.getUrl()==null?"":web.getUrl()))||!recentGesture()
+            ||isFinishing()||isDestroyed()||rendererGone||!api.signedIn()||api.recoverySession()){denyMedia(request);return;}
+        if(pendingMedia!=null){
+            if(!validMediaContext(pendingMedia))cancelWebMedia();
+            else {if(pendingMedia.request!=request)denyMedia(request);return;}
         }
-        if(allowed.isEmpty()||!isLocal(r.getOrigin())||!isLocal(Uri.parse(web.getUrl()==null?"":web.getUrl()))||permissionGesture==0)r.deny();else r.grant(allowed.toArray(new String[0]));
+        final String[] requested=request.getResources();
+        if(requested==null||requested.length==0){denyMedia(request);return;}
+        LinkedHashSet<String> resources=new LinkedHashSet<>(),missing=new LinkedHashSet<>();
+        for(String resource:requested){
+            String permission=androidPermissionFor(resource);
+            if(permission==null){denyMedia(request);return;} // entire mixed/unknown capability request fails closed
+            resources.add(resource);
+            if(checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED)missing.add(permission);
+        }
+        synchronized(api){
+            String actor=api.userId();long authEpoch=api.browserAuthEpoch();
+            int code=MEDIA_PERMISSION_BASE+(MEDIA_PERMISSION_SEQUENCE.getAndIncrement()&(MEDIA_PERMISSION_COUNT-1));
+            PendingMedia p=new PendingMedia(request,web.getUrl(),actor,authEpoch,lastGesture,resources.toArray(new String[0]),missing,code);
+            if(!validMediaContext(p)){denyMedia(request);return;}
+            if(missing.isEmpty()){
+                // Prior OS consent + recent gesture: no redundant custom dialog.
+                finishWebMedia(p,java.util.Collections.emptySet());return;
+            }
+            pendingMedia=p;
+            try{requestPermissions(missing.toArray(new String[0]),code);}
+            catch(RuntimeException unavailable){cancelWebMedia();}
+        }
+    }
+    private void finishWebMedia(PendingMedia p,java.util.Set<String> grantedNow){
+        if(p==null||api==null)return;
+        if(cancelledMedia.contains(p.request))return;
+        synchronized(api){
+            if(!validMediaContext(p)){denyMedia(p.request);return;}
+            ArrayList<String> allowed=new ArrayList<>();
+            for(String resource:p.resources){
+                String permission=androidPermissionFor(resource);
+                if(permission!=null&&checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED
+                    &&(!p.missing.contains(permission)||grantedNow.contains(permission)))allowed.add(resource);
+            }
+            if(allowed.isEmpty())denyMedia(p.request);
+            else try{p.request.grant(allowed.toArray(new String[0]));}catch(RuntimeException ignored){}
+        }
+    }
+    private void completeWebMedia(int code,String[] permissions,int[] results){
+        PendingMedia p=pendingMedia;if(p==null||p.code!=code)return;
+        pendingMedia=null;
+        if(cancelledMedia.contains(p.request))return;
+        if(permissions==null||results==null||permissions.length!=p.missing.size()||results.length!=permissions.length){denyMedia(p.request);return;}
+        LinkedHashSet<String> received=new LinkedHashSet<>(),granted=new LinkedHashSet<>();
+        for(int i=0;i<permissions.length;i++){
+            String permission=permissions[i];
+            if(!p.missing.contains(permission)||!received.add(permission)){denyMedia(p.request);return;}
+            if(results[i]==PackageManager.PERMISSION_GRANTED)granted.add(permission);
+        }
+        finishWebMedia(p,granted);
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
         if(push!=null&&push.permissionResult(code,results))return;
-        if(code==REQUEST_MEDIA)finishWebMedia();
+        if(code>=MEDIA_PERMISSION_BASE&&code<MEDIA_PERMISSION_BASE+MEDIA_PERMISSION_COUNT){completeWebMedia(code,permissions,results);return;}
         else if(code==REQUEST_CAMERA_CAPTURE&&pendingFiles!=null){
             Intent camera=pendingCameraIntent;pendingCameraIntent=null;
             if(camera!=null&&checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED){
@@ -374,11 +436,11 @@ public final class NativeActivity extends Activity {
     private void cleanOldCaptures(){
         File dir=new File(getCacheDir(),"captures");File[] items=dir.listFiles();if(items!=null)for(File f:items)if(f.lastModified()<System.currentTimeMillis()-86400000L)f.delete();
     }
-    private void navigateBack(){if(web!=null&&web.canGoBack())web.goBack();else finish();}
+    private void navigateBack(){cancelWebMedia();lastGesture=0;if(web!=null&&web.canGoBack())web.goBack();else finish();}
     @Override public void onBackPressed(){navigateBack();}
     @Override protected void onDestroy(){
         if(pendingFiles!=null)pendingFiles.onReceiveValue(null);
-        if(pendingPermission!=null)pendingPermission.deny();
+        cancelWebMedia();lastGesture=0;
         startupHandler.removeCallbacksAndMessages(null);if(bridge!=null)bridge.close();if(push!=null)push.close();nativeIo.shutdownNow();
         if(web!=null){web.stopLoading();web.destroy();}
         super.onDestroy();
