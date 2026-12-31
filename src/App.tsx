@@ -1,5 +1,6 @@
 import { isNativeAndroid } from "@/lib/platform";
 import { PushEnrollmentNotice } from "@/components/notifications/PushEnrollmentNotice";
+import { AndroidReleaseLaunchDialog } from "@/components/announcements/AndroidReleaseLaunchDialog";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -166,6 +167,7 @@ const App = () => {
                 <RolesProvider>
                   <CallProvider>
                   {!isNativeAndroid && !showSplash && !showOnboarding && <PushEnrollmentNotice />}
+                  {!isNativeAndroid && !showSplash && !showOnboarding && <AndroidReleaseLaunchDialog />}
                   <Suspense fallback={<RouteLoading />}>
                     <Routes>
                     <Route path="/auth" element={<Auth />} />

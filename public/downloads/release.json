@@ -1,0 +1,16 @@
+{
+  "versionCode": 17,
+  "versionName": "1.3.0",
+  "downloadPath": "/downloads/prangon-1.3.0.apk",
+  "sizeBytes": 9800003,
+  "sha256": "c99b2e8667fb7f6bf6107ee45733cfe9a4b7623b9ff1fa278fe45787a67af92d",
+  "enabled": true,
+  "releaseNotes": [
+    "Familiar Prangon experience with your existing account",
+    "Fixed touch scrolling and navigation",
+    "Native Android notifications and easier permission setup",
+    "Improved media permission handling",
+    "In-app notifications for future app updates",
+    "Sharper Prangon launch screen"
+  ]
+}

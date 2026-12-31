@@ -318,14 +318,14 @@ const Menu = () => {
               href={androidRelease.url}
               download={androidRelease.filename}
               className="w-full flex items-center gap-3.5 p-3.5 rounded-2xl hover:bg-muted/40 transition-all text-left group"
-              aria-label={`Download Prangon native Android preview, version ${androidRelease.version}`}
+              aria-label={`Download Prangon for Android, version ${androidRelease.version}`}
             >
               <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-primary/10 text-primary">
                 <Download className="h-5 w-5" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-foreground">Download native Android preview</p>
-                <p className="text-xs text-muted-foreground">Native preview · v{androidRelease.version} · Android 6+</p>
+                <p className="text-sm font-semibold text-foreground">Download Prangon for Android</p>
+                <p className="text-xs text-muted-foreground">v{androidRelease.version} · Android 7+</p>
               </div>
               <ChevronRight className="h-4 w-4 text-muted-foreground/50 shrink-0" />
             </a>
