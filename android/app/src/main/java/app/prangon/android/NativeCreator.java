@@ -22,6 +22,7 @@ final class NativeCreator {
  private final ExecutorService work=Executors.newSingleThreadExecutor();
  private final int bg,card,text,muted,soft,border,accent=0xffed3e53,accentSoft;
  private Dialog dialog;private LinearLayout root,header,body;private VideoView player;private MediaController controls;
+ private final NativeMusicCatalog musicCatalog;private final NativeMusicPicker musicPicker;private NativeMusicCatalog.Selection storyMusic;
  private Runnable onShared;
  void setOnShared(Runnable r){onShared=r;}
  private File draftDir;private String viewer,mode="post",audience=NativeContentApi.PUBLIC,caption="";
@@ -33,7 +34,7 @@ final class NativeCreator {
    boolean video(){return mime.startsWith("video/");}
  }
  NativeCreator(Activity a,SupabaseApi api,ExecutorService io){
-   activity=a;this.api=api;this.io=io;boolean dark=(a.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
+   activity=a;this.api=api;this.io=io;musicCatalog=new NativeMusicCatalog(a);musicPicker=new NativeMusicPicker(a,musicCatalog);boolean dark=(a.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
    bg=dark?0xff121216:0xfff7f6f5;card=dark?0xff202024:0xffffffff;text=dark?0xfff2f1f1:0xff252226;muted=dark?0xffa5a3ae:0xff756e75;soft=dark?0xff29272d:0xfff0eded;border=dark?0xff343239:0xffe8e3e2;accentSoft=dark?0xff42242d:0xffffe7ea;
  }
  void show(String type){
@@ -48,10 +49,10 @@ final class NativeCreator {
    }
    render();
  }
- void pause(){if(player!=null)try{player.pause();}catch(Exception ignored){}}
- void clear(){generation++;stop();Dialog old=dialog;dialog=null;if(old!=null)try{old.dismiss();}catch(Exception ignored){}disposeDraft();}
+ void pause(){musicPicker.pause();if(player!=null)try{player.pause();}catch(Exception ignored){}}
+ void clear(){generation++;musicPicker.clear();stop();Dialog old=dialog;dialog=null;if(old!=null)try{old.dismiss();}catch(Exception ignored){}disposeDraft();}
  void close(){closed=true;clear();work.shutdownNow();}
- private void disposeDraft(){pickerPending=false;busy=false;viewer=null;drafts.clear();caption="";selected=0;File dir=draftDir;draftDir=null;if(dir!=null)deleteTree(dir);}
+ private void disposeDraft(){musicPicker.clear();storyMusic=null;pickerPending=false;busy=false;viewer=null;drafts.clear();caption="";selected=0;File dir=draftDir;draftDir=null;if(dir!=null)deleteTree(dir);}
  private static void deleteTree(File f){File[] children=f.listFiles();if(children!=null)for(File child:children)deleteTree(child);f.delete();}
  private boolean active(int token,String owner){return !closed&&dialog!=null&&dialog.isShowing()&&generation==token&&owner!=null&&owner.equals(viewer)&&owner.equals(api.userId());}
  private void stop(){if(controls!=null){try{controls.hide();}catch(Exception ignored){}controls=null;}VideoView p=player;player=null;if(p!=null)try{p.setOnPreparedListener(null);p.stopPlayback();}catch(Exception ignored){}}
@@ -94,15 +95,22 @@ final class NativeCreator {
      actions.addView(button("Remove",false,()->{Draft removed=drafts.remove(selected);removed.source.delete();if(!removed.working.equals(removed.source))removed.working.delete();selected=Math.max(0,Math.min(selected,drafts.size()-1));render();}),new LinearLayout.LayoutParams(0,dp(44),1));add(mediaCard,actions);
      if(!"post".equals(mode)){gap(mediaCard,5);add(mediaCard,button("Choose another file",false,this::pick));}
    }
+   if("story".equals(mode)){
+     LinearLayout music=surface(list);add(music,label("Music",16,text,true));gap(music,7);
+     add(music,button(storyMusic==null?"Choose music from Prangon Originals":"♫ "+storyMusic.track.title+" · Edit clip",false,this::pickMusic));
+     if(storyMusic!=null){gap(music,6);add(music,label(storyMusic.track.artist+" · "+Math.round(storyMusic.volume*100)+"% volume",12,muted,false));gap(music,5);add(music,button("Remove music",false,()->{storyMusic=null;render();}));}
+   }
    LinearLayout captionCard=surface(list);add(captionCard,label("story".equals(mode)?"Story caption":"Caption",15,text,true));gap(captionCard,7);EditText input=new EditText(activity);input.setTextColor(text);input.setHintTextColor(muted);input.setTextSize(15);input.setHint("Write something…");input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setMinLines(3);input.setMaxLines(6);input.setGravity(Gravity.TOP);input.setPadding(dp(12),dp(10),dp(12),dp(10));input.setBackground(shape(soft,12,border));input.setFilters(new InputFilter[]{new InputFilter.LengthFilter("story".equals(mode)?240:5000)});input.setText(caption);input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){caption=s.toString();}public void afterTextChanged(Editable e){}});add(captionCard,input);gap(captionCard,7);
    add(captionCard,label("story".equals(mode)?"Caption is displayed as a real saved text overlay. Story disappears after 24 hours.":"Media is shared in the order shown above.",12,muted,false));
    add(list,button("Share "+("story".equals(mode)?"story":"reel".equals(mode)?"reel":"post"),true,this::publish));
  }
+ private int storyClip(){if(!drafts.isEmpty()&&drafts.get(0).video())return (int)Math.max(1,Math.min(NativeMusicMetadata.MAX_STORY_CLIP,drafts.get(0).duration));return NativeMusicMetadata.PHOTO_CLIP;}
+ private void pickMusic(){if(dialog==null||!active(generation,viewer)||!"story".equals(mode))return;pause();final int token=generation;final String owner=viewer;musicPicker.open(true,storyClip(),storyMusic,selection->{if(active(token,owner)){storyMusic=selection;render();}});}
  private void chooseMode(String next){
    if(mode.equals(next)||busy)return;
-   if(!drafts.isEmpty()||!caption.trim().isEmpty()){
-     new AlertDialog.Builder(activity).setTitle("Switch format?").setMessage("The current draft will be cleared.").setNegativeButton("Keep draft",null).setPositiveButton("Switch",(d,w)->{for(Draft old:drafts){old.source.delete();if(!old.working.equals(old.source))old.working.delete();}drafts.clear();caption="";selected=0;mode=next;render();}).show();
-   }else{mode=next;render();}
+   if(!drafts.isEmpty()||!caption.trim().isEmpty()||storyMusic!=null){
+     new AlertDialog.Builder(activity).setTitle("Switch format?").setMessage("The current draft will be cleared.").setNegativeButton("Keep draft",null).setPositiveButton("Switch",(d,w)->{for(Draft old:drafts){old.source.delete();if(!old.working.equals(old.source))old.working.delete();}drafts.clear();caption="";storyMusic=null;selected=0;mode=next;render();}).show();
+   }else{storyMusic=null;mode=next;render();}
  }
  private void cropDialog(Draft d){
    final String[] options={"Original","Square","4:5","9:16"};new AlertDialog.Builder(activity).setTitle("Crop ratio").setItems(options,(x,which)->{d.edit.crop=options[which];render();}).setNegativeButton("Cancel",null).show();
@@ -159,13 +167,13 @@ final class NativeCreator {
    if("reel".equals(mode)&&(drafts.size()!=1||!drafts.get(0).video())){message("Choose one video.");return;}
    if("story".equals(mode)&&drafts.get(0).video()&&drafts.get(0).duration>30_000){message("Trim the video to 30 seconds or less.");return;}
    if("post".equals(mode)&&drafts.isEmpty()&&caption.trim().isEmpty()){message("Write something or choose media.");return;}
-   final String owner=viewer,shareMode=mode,shareAudience=audience,shareCaption=caption;final ArrayList<Draft> snapshot=new ArrayList<>(drafts);final File dir=draftDir;
+   final String owner=viewer,shareMode=mode,shareAudience=audience,shareCaption=caption;final NativeMusicCatalog.Selection soundtrack="story".equals(mode)?storyMusic:null;final int soundtrackClip=storyClip();final ArrayList<Draft> snapshot=new ArrayList<>(drafts);final File dir=draftDir;
    busy=true;int token=++generation;loading("Preparing media…");
    try{io.execute(()->{ArrayList<File> rendered=new ArrayList<>();
      try{NativeContentApi.viewer(api,owner);ArrayList<NativeContentApi.Asset> assets=new ArrayList<>();
        for(Draft d:snapshot){File file=d.working;String mime=d.mime;if(!d.video()&&d.edit.changed()){file=new File(dir,"edited-"+UUID.randomUUID()+".jpg");NativePhotoEditor.render(d.source,d.edit.copy(),file);rendered.add(file);mime="image/jpeg";}
          assets.add(new NativeContentApi.Asset(file,mime,NativeContentApi.extension(mime),d.duration));}
-       NativeContentApi.publish(api,owner,shareMode,shareAudience,shareCaption,assets);
+       NativeContentApi.publish(api,owner,shareMode,shareAudience,shareCaption,assets,soundtrack==null?null:soundtrack.wire(soundtrackClip));
        activity.runOnUiThread(()->{if(active(token,owner)){message("Shared successfully");clear();if(onShared!=null)onShared.run();}});
      }catch(Exception|OutOfMemoryError ex){activity.runOnUiThread(()->{if(active(token,owner)){busy=false;message(error(ex));dialog.setCancelable(true);render();}});}
      finally{for(File f:rendered)f.delete();}

@@ -150,6 +150,12 @@ final class NativeChatApi {
         if(!isDirect(conv,friend))throw new SupabaseApi.ApiError(403,"This is not a direct conversation");
         return conversation(conv,friend);
     }
+    Conversation openConversation(String id)throws Exception{
+        session();id=SupabaseApi.uuid(id);JSONArray rows=list("conversation_participants","select","user_id","conversation_id","eq."+id,"limit","3");
+        if(rows.length()!=2)throw new SupabaseApi.ApiError(403,"Conversation unavailable");String friend=null;boolean own=false;
+        for(int i=0;i<rows.length();i++){String person=SupabaseApi.uuid(rows.getJSONObject(i).getString("user_id"));if(actor.equals(person))own=true;else friend=person;}
+        if(!own||friend==null||blocked().contains(friend)||!isDirect(id,friend))throw new SupabaseApi.ApiError(403,"Conversation unavailable");return conversation(id,friend);
+    }
     private Conversation conversation(String conv,String friend)throws Exception{
         Person p=people(Collections.singleton(friend)).get(friend);if(p==null)throw new SupabaseApi.ApiError(404,"Member unavailable");return new Conversation(p,conv,"",null,false);
     }

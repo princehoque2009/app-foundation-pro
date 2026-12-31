@@ -7,5 +7,6 @@
    <service android:name="app.prangon.android.PrangonFirebaseService" android:exported="false">
      <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
    </service>
+   <receiver android:name="app.prangon.android.NativeNotificationActionReceiver" android:exported="false" />
  </application>
 </manifest>

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "velvet-sky",
+    "title": "Velvet Sky",
+    "artist": "Prangon Originals",
+    "category": "Chill",
+    "durationMs": 28571,
+    "file": "velvet-sky.mp3",
+    "color": "#797FA8"
+  },
+  {
+    "id": "city-afterglow",
+    "title": "City Afterglow",
+    "artist": "Prangon Originals",
+    "category": "Upbeat",
+    "durationMs": 24828,
+    "file": "city-afterglow.mp3",
+    "color": "#D97A74"
+  },
+  {
+    "id": "monsoon-window",
+    "title": "Monsoon Window",
+    "artist": "Prangon Originals",
+    "category": "Ambient",
+    "durationMs": 34286,
+    "file": "monsoon-window.mp3",
+    "color": "#488A93"
+  },
+  {
+    "id": "golden-hour",
+    "title": "Golden Hour",
+    "artist": "Prangon Originals",
+    "category": "Feel good",
+    "durationMs": 27692,
+    "file": "golden-hour.mp3",
+    "color": "#E5AC56"
+  },
+  {
+    "id": "moonlit-letters",
+    "title": "Moonlit Letters",
+    "artist": "Prangon Originals",
+    "category": "Romantic",
+    "durationMs": 30769,
+    "file": "moonlit-letters.mp3",
+    "color": "#A9759E"
+  },
+  {
+    "id": "neon-bloom",
+    "title": "Neon Bloom",
+    "artist": "Prangon Originals",
+    "category": "Electronic",
+    "durationMs": 23226,
+    "file": "neon-bloom.mp3",
+    "color": "#9674C7"
+  },
+  {
+    "id": "paper-planes",
+    "title": "Paper Planes",
+    "artist": "Prangon Originals",
+    "category": "Acoustic",
+    "durationMs": 24490,
+    "file": "paper-planes.mp3",
+    "color": "#719A79"
+  },
+  {
+    "id": "distant-lights",
+    "title": "Distant Lights",
+    "artist": "Prangon Originals",
+    "category": "Cinematic",
+    "durationMs": 31579,
+    "file": "distant-lights.mp3",
+    "color": "#536B92"
+  }
+]

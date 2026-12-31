@@ -1,48 +1,20 @@
-# Prangon — genuinely native Android preview
-Pure Android Java Activity and Views (native ScrollView, LinearLayout, Android
-dialogs and input controls). No WebView, TWA, website-loaded screens, Vite
-bundle or browser service worker. Uses existing Supabase Auth, PostgREST and
-Storage directly with the project's publishable key; database RLS remains
-the authority for reads and writes. Auth tokens are encrypted at rest with
-Android Keystore AES-GCM; passwords are never saved.
+# Prangon native Android — private development
 
-Working preview scope:
-- Existing account email/password login and logout, token refresh.
-- Native scrolling latest public feed, post details, likes and comments.
-- Native photo picker, public text/photo posting with storage upload and
-  cleanup of incomplete posts.
-- Circles browse, public membership join, circle posts, member posting.
-- Profile public posts and own display name/bio edits.
-- Inbox notification list/read/read-all, routing to supported native screens.
-- Native direct-text chat, existing web protocol-compatible encrypted message
-  content, conversation/contact list, history, read markers, foreground
-  polling and idempotent send confirmation. Not end-to-end encrypted.
-- 24-hour notes with audience, emoji/music-title metadata and reactions; own
-  Close Friends list management.
-- Public active story and public reel browsing, native photo/video viewing,
-  story views and reel likes; publish public photo stories.
+Genuinely native Android Java/Views using existing Supabase backend, not a browser or website wrapper. Current development version 1.3.0-dev.2, versionCode 7. Do not publish until the release gates are satisfied.
 
-Not yet implemented: voice/video calling, group chats, chat attachments,
-video-story creation, reel creation,
-private/close-friends media, profile-theme fidelity, Google/signup/recovery
-flows, and native closed-app FCM delivery. The existing full website remains
-available; this APK never silently opens site screens. Native UI preview
-explicitly labels those limitations. The native list is a real Android
-ScrollView, avoiding previous WebView viewport/scroll behavior.
+See repository checkpoint `docs/NEXT-PRIVATE-QA.md` for exact capability status, staged SQL and credentials, privacy/lifecycle design, tests and physical Android QA; `docs/PRIVATE-NATIVE-FOUNDATION.md` for Auth and FCM setup; `docs/TURN-PRIVATE.md` for relay setup. Feature flags for unapplied group/private attachment, Circle privacy and rich notification changes default off. Existing website remains separate.
 
-Build using official Android platform 35/build-tools 35.0.0 and JDK 17+:
-```bash
-export ANDROID_HOME=/path/to/android-sdk
+Private build requires JDK17, Android SDK platform/build tools 35.0.0, pinned WebRTC Android AAR SHA256 a7fce0bd117e52e7dcf5f89a8a706ff4b7c03fb54f496fb404a03f87b215e343, and original signing key/environment supplied privately:
+
+```sh
+export ANDROID_HOME=/path/to/sdk
 export JAVA_HOME=/path/to/jdk17
-export PRANGON_KEYSTORE=/private/signing-key.p12
-# Set PRANGON_STORE_PASSWORD and PRANGON_KEY_PASSWORD privately.
+export PRANGON_WEBRTC_AAR=/path/to/android-150.7871.10.aar
+export PRANGON_KEYSTORE=/path/to/private-key.p12
+# PRANGON_STORE_PASSWORD, PRANGON_KEY_PASSWORD set privately.
 ./build-native-preview.sh
 ```
-Signed release: release/prangon.apk (package app.prangon.android, versionCode
-5, versionName 1.2.1). The original signing key must be reused for updates.
-No signing credential belongs in source control.
 
-Native UI and API Java compile with the official SDK; signature and manifest
-are statically verified, and core, direct chat, notes, Close Friends and media API contracts/rollback
-were verified with a mock transport (no production data writes). No physical Android device or
-KVM emulator was available to perform real install/scroll/render tests.
+Script verifies native dependencies, uncompressed JNI/audio packaging, 16KB alignment and signature. `release/prangon.apk` is a private QA artifact, not included in source control. Optional FCM Gradle build requires matching Android Firebase client configuration and server-only credential deployment; never put private keys in source. No public APK release is implied by this development build.
+
+Runtime QA: build first to create `.build/base.apk`, then run `cd runtime-test && gradle test -PtestSdks=35 --tests '*StartupTest' --tests '*RichNotificationUiTest'`. See checkpoint docs for representative lower APIs, music and visual test options. Do not confuse framework simulation or mocked request contracts with physical handset verification.

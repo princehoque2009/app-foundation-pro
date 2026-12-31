@@ -40,6 +40,16 @@ final class NativeCallApi {
     Invite get(String id)throws Exception{
         check();id=SupabaseApi.uuid(id);JSONArray rows=api.list("call_invites","select",SELECT,"id","eq."+id,"limit","1");check();if(rows.length()==0)return null;if(rows.length()!=1)throw new SupabaseApi.ApiError(500,"Unexpected call response");Invite invite=parse(rows.getJSONObject(0));if(!id.equals(invite.id))throw new SecurityException("Unexpected call");return invite;
     }
+    NativeTurnConfig turnCredentials(String call,String peer)throws Exception{
+        check();call=SupabaseApi.uuid(call);peer=SupabaseApi.uuid(peer);if(actor.equals(peer))throw new IllegalArgumentException("Invalid call peer");
+        try{
+            Object response=api.auth("POST","/functions/v1/turn-credentials",SupabaseApi.json("callId",call,"peerId",peer).toString().getBytes(StandardCharsets.UTF_8),"application/json",null);
+            check();return NativeTurnConfig.parse(response,System.currentTimeMillis());
+        }catch(SupabaseApi.ApiError e){
+            if(e.status==401)throw e;
+            return NativeTurnConfig.fallback(e.status==403?"forbidden":e.status==429?"rate_limited":"unavailable");
+        }catch(Exception e){check();return NativeTurnConfig.fallback("unavailable");}
+    }
     Invite create(String id,String receiver,String conversation,String type,JSONObject offer)throws Exception{
         check();id=SupabaseApi.uuid(id);receiver=SupabaseApi.uuid(receiver);if(actor.equals(receiver)||!Arrays.asList("audio","video").contains(type)||!validSdp(offer,"offer"))throw new IllegalArgumentException("Invalid outgoing call");
         JSONObject payload=SupabaseApi.json("p_id",id,"p_receiver_id",receiver,"p_call_type",type,"p_offer",offer,"p_conversation_id",conversation==null?null:SupabaseApi.uuid(conversation));

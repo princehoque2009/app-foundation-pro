@@ -1,0 +1,1 @@
+{"name":"prangon-native-private-qa","private":true,"type":"module","devDependencies":{"@electric-sql/pglite":"0.6.4"},"scripts":{"test:sql:push":"node native-push-sql.mjs","test:sql:rich":"node native-rich-notification-sql.mjs","test:fcm":"node fcm-http-test.cjs"}}

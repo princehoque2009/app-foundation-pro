@@ -20,7 +20,7 @@ import java.util.concurrent.*;
 /** Native profile, people, saved posts and account settings. Host owns
  * navigation to the shared native post/chat screens and session lifecycle. */
 final class NativeProfileHub {
-    interface Host {void openPost(String id);void openMessage(String id);void logout();default void openNotificationSettings(){}}
+    interface Host {void openPost(String id);void openMessage(String id);void logout();default void openNotificationSettings(){}default View adminEntry(){return null;}default void openGlobalSearch(){}}
     static final int PHOTO_REQUEST=93;
     private final Activity activity;
     private final SupabaseApi api;
@@ -275,8 +275,8 @@ final class NativeProfileHub {
         };watch(search,render);AdapterView.OnItemSelectedListener changes=new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){render.run();}public void onNothingSelected(AdapterView<?> p){}};filter.setOnItemSelectedListener(changes);sort.setOnItemSelectedListener(changes);render.run();},()->retry(this::showSaved));
     }
     void showSettings(){
-        screen("Settings",()->showProfile(api.userId()));LinearLayout identity=surface(body);add(identity,label("Account",17,text,true));gap(identity,7);add(identity,label(api.email(),14,muted,false));gap(identity,5);menu(identity,"Edit profile","Name, bio, username and appearance",()->run(()->data.profile(api.userId()),this::editProfile,null));separator(identity);menu(identity,"Notifications","Account preferences and inbox",this::showInboxSettings);separator(identity);menu(identity,"Close Friends","Your private list",this::showCloseFriends);separator(identity);menu(identity,"Saved posts","Find your favourites",this::showSaved);
-        LinearLayout help=surface(body);menu(help,"Help & support","Report something or view report status",this::showHelp);separator(help);menu(help,"My reports","Your submitted reports",this::showReports);
+        screen("Settings",()->showProfile(api.userId()));LinearLayout identity=surface(body);add(identity,label("Account",17,text,true));gap(identity,7);add(identity,label(api.email(),14,muted,false));gap(identity,5);menu(identity,"Edit profile","Name, bio, username and appearance",()->run(()->data.profile(api.userId()),this::editProfile,null));separator(identity);menu(identity,"Notifications","Account preferences and inbox",this::showInboxSettings);separator(identity);menu(identity,"Close Friends","Your private list",this::showCloseFriends);separator(identity);menu(identity,"Saved posts","Find your favourites",this::showSaved);separator(identity);menu(identity,"Search Prangon","Search people and authorized posts",host::openGlobalSearch);
+        View admin=host.adminEntry();if(admin!=null){gap(body,8);add(body,admin);}LinearLayout help=surface(body);menu(help,"Help & support","Report something or view report status",this::showHelp);separator(help);menu(help,"My reports","Your submitted reports",this::showReports);
         gap(body,8);add(body,button("Sign out",false,()->new AlertDialog.Builder(activity).setTitle("Sign out of Prangon?").setMessage("You can sign in again at any time.").setNegativeButton("Cancel",null).setPositiveButton("Sign out",(d,w)->{clear();host.logout();}).show()));
     }
     void showInboxSettings(){

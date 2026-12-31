@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {generateKeyPairSync,createVerify}=require('node:crypto');
-const {parseCredential,createFcmSender}=require('./fcm-js/fcm.cjs');
+const {parseCredential,createFcmSender}=require('../supabase/functions/send-native-push/fcm.ts');
 const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
 const raw=JSON.stringify({type:'service_account',project_id:'prangon-official',client_email:'synthetic@example.iam.gserviceaccount.com',private_key:privateKey.export({format:'pem',type:'pkcs8'})});
 assert.equal(parseCredential('{"type":"service_account","project_id":"other"}'),null);

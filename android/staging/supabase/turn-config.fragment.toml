@@ -1,0 +1,5 @@
+# Merge only when deploying the staged TURN credentials endpoint.
+# Handler verifies every user bearer with auth.getUser; supports new JWT signing
+# keys as well as legacy JWTs. Service-role only database reservation.
+[functions.turn-credentials]
+verify_jwt = false

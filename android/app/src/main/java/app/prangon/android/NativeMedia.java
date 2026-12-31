@@ -40,6 +40,8 @@ final class NativeMedia {
     private final SupabaseApi api;
     private final ExecutorService io;
     private final NativeCreator creator;
+    private final NativeMusicCatalog musicCatalog;
+    private final NativeMusicPlayer storyPlayer;
     private final ExecutorService images = Executors.newFixedThreadPool(2);
     private final boolean dark;
     private final int accent=0xffed3e53,bg,card,text,secondary,border,soft,accentSoft;
@@ -56,7 +58,7 @@ final class NativeMedia {
     private final Set<String> recordedViews = new HashSet<>();
 
     NativeMedia(Activity a,SupabaseApi api,ExecutorService io){
-        this.activity=a;this.api=api;this.io=io;this.creator=new NativeCreator(a,api,io);
+        this.activity=a;this.api=api;this.io=io;this.creator=new NativeCreator(a,api,io);this.musicCatalog=new NativeMusicCatalog(a);this.storyPlayer=new NativeMusicPlayer(a,musicCatalog);
         dark=(a.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         bg=dark?0xff121216:0xfff7f6f5;card=dark?0xff202024:0xffffffff;text=dark?0xfff2f1f1:0xff252226;
         secondary=dark?0xffa5a3ae:0xff756e75;border=dark?0xff343239:0xffe8e3e2;soft=dark?0xff29272d:0xfff0eded;
@@ -80,7 +82,7 @@ final class NativeMedia {
     void setOnShared(Runnable r){creator.setOnShared(r);}
     void showPost(String id){try{open(false,SupabaseApi.uuid(id));}catch(Exception ex){message("Post unavailable");}}
     /** Pauses video when the host loses foreground. Playback resumes only by user control. */
-    void pause(){creator.pause();if(player!=null){try{player.pause();}catch(Exception ignored){}}}
+    void pause(){creator.pause();storyPlayer.stop();if(player!=null){try{player.pause();}catch(Exception ignored){}}}
     /** Host must call before a sign-out/account switch. */
     void clear(){
         dismiss();creator.clear();sessionUser=null;pickerUser=null;items=Collections.emptyList();recordedViews.clear();
@@ -201,22 +203,35 @@ final class NativeMedia {
         int maxHeight=Math.max(dp(220),(int)(dm.heightPixels*.58));
         int mediaWidth=Math.min(available,Math.round(maxHeight*9f/16f)),mediaHeight=Math.round(mediaWidth*16f/9f);
         LinearLayout.LayoutParams frameLp=new LinearLayout.LayoutParams(mediaWidth,mediaHeight);frameLp.gravity=Gravity.CENTER_HORIZONTAL;content.addView(frame,frameLp);
+        final NativeMusicCatalog.Selection soundtrack=storyMode?musicCatalog.story(item.row.optJSONObject("sticker_data"),1):null;
+        final boolean[] musicReady={false};final int[] musicClip={NativeMusicMetadata.PHOTO_CLIP};
+        final NativeMusicPlayer.Position[] videoPosition={null};
+        final TextView musicControl=soundtrack==null?null:button("♫ "+soundtrack.track.title,false,()->{});
+        Runnable startMusic=()->{if(soundtrack==null||!musicReady[0]||!active(token,viewer))return;
+            storyPlayer.play(soundtrack,musicClip[0],videoPosition[0],(playing,error)->{if(active(token,viewer)){musicControl.setText(playing?"Stop music · "+soundtrack.track.title:"♫ Play "+soundtrack.track.title);if(error!=null)message(error);}});
+        };
+        if(musicControl!=null){musicControl.setEnabled(false);musicControl.setOnClickListener(v->{if(storyPlayer.playing())storyPlayer.stop();else startMusic.run();});}
         final ProgressBar progress=new ProgressBar(activity);ProgressBar spinner=progress;spinner.setIndeterminateTintList(ColorStateList.valueOf(0xfff2f1f1));
         FrameLayout.LayoutParams spinLp=new FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER);
         if("image".equals(item.kind)){
             ImageView photo=new ImageView(activity);photo.setScaleType(ImageView.ScaleType.FIT_CENTER);frame.addView(photo,new FrameLayout.LayoutParams(-1,-1));frame.addView(spinner,spinLp);
-            loadImage(photo,playbackUrl,token,viewer,success->{spinner.setVisibility(View.GONE);if(success){if(storyMode)recordView(item,viewer);}else mediaProblem(frame,"Couldn't load this photo.",()->showItem(index));});
+            loadImage(photo,playbackUrl,token,viewer,success->{spinner.setVisibility(View.GONE);if(success){if(storyMode){recordView(item,viewer);if(musicControl!=null){musicReady[0]=true;musicControl.setEnabled(true);startMusic.run();}}}else mediaProblem(frame,"Couldn't load this photo.",()->showItem(index));});
         }else{
             VideoView video=new VideoView(activity);player=video;
             frame.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));frame.addView(spinner,spinLp);
             controller=new MediaController(activity);controller.setAnchorView(video);video.setMediaController(controller);
-            video.setOnPreparedListener(mp->{if(!active(token,viewer)||player!=video){try{video.stopPlayback();}catch(Exception ignored){}return;}spinner.setVisibility(View.GONE);mp.setLooping(!storyMode&&!postMode);if(storyMode)recordView(item,viewer);video.start();});
+            video.setOnPreparedListener(mp->{if(!active(token,viewer)||player!=video){try{video.stopPlayback();}catch(Exception ignored){}return;}spinner.setVisibility(View.GONE);mp.setLooping(!storyMode&&!postMode);if(storyMode)recordView(item,viewer);video.start();
+                if(musicControl!=null){musicClip[0]=Math.max(1,Math.min(NativeMusicMetadata.MAX_STORY_CLIP,video.getDuration()));videoPosition[0]=new NativeMusicPlayer.Position(){public boolean playing(){return active(token,viewer)&&player==video&&video.isPlaying();}public int positionMs(){return video.getCurrentPosition();}};musicReady[0]=true;musicControl.setEnabled(true);startMusic.run();}
+            });
+            video.setOnCompletionListener(mp->{if(active(token,viewer)&&player==video&&storyMode)storyPlayer.stop();});
             video.setOnErrorListener((mp,what,extra)->{if(active(token,viewer)&&player==video){spinner.setVisibility(View.GONE);mediaProblem(frame,"This video couldn't be played on this device.",()->showItem(index));}return true;});
             try{video.setVideoURI(Uri.parse(playbackUrl));}catch(Exception ex){spinner.setVisibility(View.GONE);mediaProblem(frame,"This video couldn't be opened.",()->showItem(index));}
         }
         if(storyMode&&item.hasOverlays){StoryOverlay layer=new StoryOverlay(activity,item);frame.addView(layer,new FrameLayout.LayoutParams(-1,-1));layer.setClickable(false);}
         gap(content,9);
         if(storyMode){
+            if(musicControl!=null){add(content,musicControl);gap(content,5);add(content,label(soundtrack.track.artist,12,secondary,false));gap(content,9);}
+            else if(item.row.optJSONObject("sticker_data")!=null&&item.row.optJSONObject("sticker_data").has("music")){add(content,label("Music unavailable in this version.",12,secondary,false));gap(content,7);}
             if(item.hasUnsupportedEffects)add(content,label("Web editing effects may differ in the native preview.",12,secondary,false));
             if(!item.caption.isEmpty()&&!item.hasOverlays){TextView caption=label(item.caption,15,text,false);caption.setTextIsSelectable(true);add(content,caption);}
             LinearLayout reacts=row();for(String emoji:new String[]{"❤️","😂","🔥","👏"}){TextView b=button(emoji,false,()->{});b.setEnabled(false);reacts.addView(b,new LinearLayout.LayoutParams(0,dp(44),1));hgap(reacts,4);}add(content,reacts);configureStoryReactions(reacts,item,token,viewer);
@@ -233,8 +248,9 @@ final class NativeMedia {
         TextView msg=label(detail,14,0xfff0eff0,false);msg.setGravity(Gravity.CENTER);add(err,msg);gap(err,12);add(err,button("Retry",true,retry));frame.addView(err,new FrameLayout.LayoutParams(-1,-1));
     }
     private void stopPlayer(){
+        storyPlayer.stop();
         if(controller!=null){try{controller.hide();}catch(Exception ignored){}controller=null;}
-        VideoView old=player;player=null;if(old!=null){try{old.setOnPreparedListener(null);old.setOnErrorListener(null);old.stopPlayback();}catch(Exception ignored){}}
+        VideoView old=player;player=null;if(old!=null){try{old.setOnPreparedListener(null);old.setOnErrorListener(null);old.setOnCompletionListener(null);old.stopPlayback();}catch(Exception ignored){}}
     }
 
     interface ImageResult{void finish(boolean success);}

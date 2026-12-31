@@ -8,7 +8,7 @@ if(fcmEnabled){
 }
 android {
  namespace 'app.prangon.android'; compileSdk 35
- defaultConfig { applicationId 'app.prangon.android'; minSdk 23; targetSdk 35; versionCode=(System.getenv('PRANGON_VERSION_CODE')?:'6').toInteger();versionName=System.getenv('PRANGON_VERSION_NAME')?:'1.3.0-dev' }
+ defaultConfig { applicationId 'app.prangon.android'; minSdk 23; targetSdk 35; versionCode=(System.getenv('PRANGON_VERSION_CODE')?:'7').toInteger();versionName=System.getenv('PRANGON_VERSION_NAME')?:'1.3.0-dev.2' }
  flavorDimensions 'transport'
  productFlavors { core {dimension 'transport'}; fcm {dimension 'transport';minSdk 24} }
  variantFilter { variant -> if((variant.flavors[0].name=='fcm') != fcmEnabled)variant.ignore=true }
@@ -19,6 +19,7 @@ android {
  }
  buildTypes { release { minifyEnabled false; if(System.getenv('PRANGON_KEYSTORE'))signingConfig signingConfigs.release } }
  packaging { jniLibs { useLegacyPackaging = false } }
+ androidResources { noCompress += ["mp3"] }
  compileOptions {sourceCompatibility JavaVersion.VERSION_1_8;targetCompatibility JavaVersion.VERSION_1_8}
 }
 def webrtcAar=System.getenv('PRANGON_WEBRTC_AAR')

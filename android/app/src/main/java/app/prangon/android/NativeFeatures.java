@@ -9,4 +9,5 @@ final class NativeFeatures {
  // use by web. Private markers must still be signed on every native open.
  static final boolean CLOSE_FRIENDS_MEDIA_READY=true;
  static final boolean FOREGROUND_CALLS_READY=true;
+ static final boolean RICH_CHAT_NOTIFICATIONS_READY=false;
 }

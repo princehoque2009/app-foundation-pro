@@ -31,13 +31,13 @@ final class NativeCalls {
     private final AudioManager audio;
     private final int bg,ink,secondary,card,accent=0xffe83e58;
     private volatile int generation;
-    private boolean closed,paused,started,polling,permissionPending,permissionReady,peerReady,cameraCapturing,answerApplying,remoteReady,published,iceSending,muted,speaker,camEnabled=true,video,caller;
+    private boolean closed,paused,started,polling,permissionPending,permissionReady,relayFetching,relayAvailable,peerReady,cameraCapturing,answerApplying,remoteReady,published,iceSending,muted,speaker,camEnabled=true,video,caller;
     private long acceptedAt=-1,disconnectedAt=-1,createdAt=-1;
     private String id,other,conversation,name;private NativeCallApi.Invite invite;
     private final ArrayDeque<IceCandidate> localCandidates=new ArrayDeque<>();
     private final List<NativeCallApi.Ice> remoteCandidates=new ArrayList<>();
     private final Set<String> seenIce=new HashSet<>();
-    private Dialog dialog;private TextView title,status,muteButton,speakerButton,cameraButton;private LinearLayout content,controls;
+    private Dialog dialog;private TextView title,status,muteButton,speakerButton,cameraButton,relayLabel;private LinearLayout content,controls;
     private SurfaceViewRenderer remoteRenderer,localRenderer;private VideoTrack remoteTrack,localVideo;
     private org.webrtc.AudioTrack localAudio;private AudioSource audioSource;private VideoSource videoSource;private SurfaceTextureHelper textureHelper;private CameraVideoCapturer camera;
     private EglBase egl;private PeerConnectionFactory factory;private PeerConnection peer;private Ringtone ringtone;
@@ -100,20 +100,26 @@ final class NativeCalls {
         state.prepare();stopRingtone();showDialog(false);setStatus("Preparing call…");ensurePermissions();
     }
     private void beginMedia(){
-        if(closed||id==null||paused||peer!=null)return;final int g=generation;
-        try{initializePeer(g);if(caller)createOffer(g);else{
-            if(invite==null||!invite.incoming(api.actor())){finishLocal("Call no longer ringing.",true);return;}
-            setRemote(g,new SessionDescription(SessionDescription.Type.OFFER,invite.offer.optString("sdp")),()->createAnswer(g));
-        }}catch(Exception|LinkageError e){finishLocal("Couldn't initialize microphone or camera.",!caller);}
+        if(closed||id==null||paused||peer!=null||relayFetching)return;final int g=generation;final String call=id,remote=other;
+        relayFetching=true;setStatus("Preparing network…");
+        run(g,()->api.turnCredentials(call,remote),config->{
+            relayFetching=false;if(paused||closed||id==null)return;
+            relayAvailable=config.relayAvailable;if(relayLabel!=null)relayLabel.setText(config.diagnosis());
+            try{initializePeer(g,config);if(caller)createOffer(g);else{
+                if(invite==null||!invite.incoming(api.actor())){finishLocal("Call no longer ringing.",true);return;}
+                setRemote(g,new SessionDescription(SessionDescription.Type.OFFER,invite.offer.optString("sdp")),()->createAnswer(g));
+            }}catch(Exception|LinkageError e){finishLocal("Couldn't initialize microphone or camera.",!caller);}
+        },e->{relayFetching=false;finishLocal("Couldn't prepare the call network.",!caller);});
     }
-    private void initializePeer(int token)throws Exception{
+    private void initializePeer(int token,NativeTurnConfig relay)throws Exception{
         routeAudio();
-        synchronized(NativeCalls.class){if(!initialized){PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(activity.getApplicationContext()).setEnableInternalTracer(false).createInitializationOptions());initialized=true;}}
+        synchronized(NativeCalls.class){if(!initialized){PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(activity.getApplicationContext()).setEnableInternalTracer(false).createInitializationOptions());Logging.enableLogToDebugOutput(Logging.Severity.LS_NONE);initialized=true;}}
         egl=EglBase.create();
         JavaAudioDeviceModule adm=JavaAudioDeviceModule.builder(activity.getApplicationContext()).createAudioDeviceModule();
         try{factory=PeerConnectionFactory.builder().setAudioDeviceModule(adm).setVideoEncoderFactory(new DefaultVideoEncoderFactory(egl.getEglBaseContext(),true,true)).setVideoDecoderFactory(new DefaultVideoDecoderFactory(egl.getEglBaseContext())).createPeerConnectionFactory();}
         finally{adm.release();}
-        List<PeerConnection.IceServer> servers=Arrays.asList(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer());
+        List<PeerConnection.IceServer> servers=new ArrayList<>(Arrays.asList(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer()));
+        if(relay.relayAvailable)for(NativeTurnConfig.Server server:relay.servers){PeerConnection.IceServer.Builder b=PeerConnection.IceServer.builder(server.urls);if(server.username!=null)b.setUsername(server.username).setPassword(server.credential);servers.add(b.createIceServer());}
         PeerConnection.RTCConfiguration config=new PeerConnection.RTCConfiguration(servers);config.sdpSemantics=PeerConnection.SdpSemantics.UNIFIED_PLAN;config.continualGatheringPolicy=PeerConnection.ContinualGatheringPolicy.GATHER_ONCE;
         peer=factory.createPeerConnection(config,new PeerObserver(token));if(peer==null)throw new IllegalStateException("Peer unavailable");
         audioSource=factory.createAudioSource(new MediaConstraints());localAudio=factory.createAudioTrack("prangon_audio",audioSource);localAudio.setEnabled(!muted);if(peer.addTrack(localAudio,Collections.singletonList("prangon_stream"))==null)throw new IllegalStateException("Audio track unavailable");
@@ -157,7 +163,7 @@ final class NativeCalls {
     private final class PeerObserver implements PeerConnection.Observer{
         private final int g;PeerObserver(int g){this.g=g;}
         public void onSignalingChange(PeerConnection.SignalingState state){}
-        public void onIceConnectionChange(PeerConnection.IceConnectionState value){if(value==PeerConnection.IceConnectionState.FAILED)post(g,()->finishLocal("Network couldn't establish the call.",true));}
+        public void onIceConnectionChange(PeerConnection.IceConnectionState value){if(value==PeerConnection.IceConnectionState.FAILED)post(g,()->finishLocal(networkFailure(),true));}
         public void onConnectionChange(PeerConnection.PeerConnectionState value){post(g,()->{
             if(value==PeerConnection.PeerConnectionState.CONNECTED){peerReady=true;state.peerConnected(SystemClock.elapsedRealtime());disconnectedAt=-1;if(state.phase()==NativeCallState.Phase.CONNECTED)setStatus("Connected");}
             else if(value==PeerConnection.PeerConnectionState.DISCONNECTED){peerReady=false;state.peerDisconnected();disconnectedAt=SystemClock.elapsedRealtime();setStatus("Reconnecting…");}
@@ -201,7 +207,7 @@ final class NativeCalls {
         if(id!=null){
             if(state.phase()==NativeCallState.Phase.CONNECTED){int d=state.duration(now);setStatus(String.format(Locale.US,"%02d:%02d",d/60,d%60));}
             if(disconnectedAt>=0&&now-disconnectedAt>15000){finishLocal("Connection lost.",true);return;}
-            if(acceptedAt>=0&&state.phase()!=NativeCallState.Phase.CONNECTED&&state.phase()!=NativeCallState.Phase.RECONNECTING&&now-acceptedAt>45000){finishLocal("Call couldn't connect. Network relay may be required.",true);return;}
+            if(acceptedAt>=0&&state.phase()!=NativeCallState.Phase.CONNECTED&&state.phase()!=NativeCallState.Phase.RECONNECTING&&now-acceptedAt>45000){finishLocal(networkFailure(),true);return;}
             if(createdAt>=0&&acceptedAt<0&&now-createdAt>65000){finishLocal("No answer.",true);return;}
             if(!published)return;final String call=id,remote=other;polling=true;
             run(g,()->{NativeCallApi.Invite row=api.get(call);return new PollResult(row,row!=null&&row.active()?api.ice(call,remote):Collections.emptyList());},
@@ -218,7 +224,7 @@ final class NativeCalls {
         schedule();
     }
     private void resetLocal(){
-        generation++;polling=false;permissionPending=false;permissionReady=false;peerReady=false;stopRingtone();disposeMedia();Dialog existing=dialog;dialog=null;if(existing!=null)try{existing.dismiss();}catch(Exception ignored){}
+        generation++;polling=false;permissionPending=false;permissionReady=false;relayFetching=false;relayAvailable=false;peerReady=false;stopRingtone();disposeMedia();Dialog existing=dialog;dialog=null;if(existing!=null)try{existing.dismiss();}catch(Exception ignored){}
         id=null;other=null;conversation=null;invite=null;createdAt=-1;acceptedAt=-1;disconnectedAt=-1;published=false;answerApplying=false;remoteReady=false;iceSending=false;localCandidates.clear();remoteCandidates.clear();seenIce.clear();state.idle();muted=false;camEnabled=true;status=null;title=null;controls=null;
     }
     private void disposeMedia(){
@@ -252,7 +258,7 @@ final class NativeCalls {
     private void showDialog(boolean incoming){
         if(dialog!=null){try{dialog.dismiss();}catch(Exception ignored){}}
         dialog=new Dialog(activity,android.R.style.Theme_Material_NoActionBar);dialog.setCancelable(false);content=column();content.setPadding(dp(20),dp(36),dp(20),dp(24));content.setBackgroundColor(bg);content.setGravity(Gravity.CENTER_HORIZONTAL);
-        title=label(name==null?"Prangon member":name,29,ink,true);title.setGravity(Gravity.CENTER);add(content,title);space(content,9);status=label(incoming?(video?"Incoming video call":"Incoming voice call"):"Preparing call…",16,secondary,false);status.setGravity(Gravity.CENTER);add(content,status);space(content,14);
+        title=label(name==null?"Prangon member":name,29,ink,true);title.setGravity(Gravity.CENTER);add(content,title);space(content,9);status=label(incoming?(video?"Incoming video call":"Incoming voice call"):"Preparing call…",16,secondary,false);status.setGravity(Gravity.CENTER);add(content,status);space(content,8);relayLabel=label(incoming?"":"Checking relay availability…",11,secondary,false);relayLabel.setGravity(Gravity.CENTER);add(content,relayLabel);space(content,7);
         if(video&&!incoming){FrameLayout frame=new FrameLayout(activity);frame.setBackgroundColor(Color.BLACK);remoteRenderer=new SurfaceViewRenderer(activity);frame.addView(remoteRenderer,new FrameLayout.LayoutParams(-1,-1));localRenderer=new SurfaceViewRenderer(activity);FrameLayout.LayoutParams local=new FrameLayout.LayoutParams(dp(104),dp(145),Gravity.END|Gravity.TOP);local.setMargins(dp(9),dp(9),dp(9),dp(9));frame.addView(localRenderer,local);content.addView(frame,new LinearLayout.LayoutParams(-1,0,1));}
         else{TextView icon=label(name==null||name.isEmpty()?"P":new String(Character.toChars(name.codePointAt(0))).toUpperCase(Locale.ROOT),52,Color.WHITE,true);icon.setGravity(Gravity.CENTER);icon.setBackground(shape(accent,100));content.addView(icon,new LinearLayout.LayoutParams(dp(110),dp(110)));content.addView(new View(activity),new LinearLayout.LayoutParams(1,0,1));}
         controls=row();controls.setGravity(Gravity.CENTER);if(incoming){controls.addView(button("Decline",0xffd23e4d,()->finishLocal("Call declined.",true)),new LinearLayout.LayoutParams(0,dp(57),1));wide(controls,12);controls.addView(button("Answer",0xff238d57,this::acceptPressed),new LinearLayout.LayoutParams(0,dp(57),1));}
@@ -262,6 +268,7 @@ final class NativeCalls {
         TextView note=label("Foreground calls • leave the app to end this call",11,secondary,false);note.setGravity(Gravity.CENTER);add(content,note);
         dialog.setContentView(content);dialog.show();Window w=dialog.getWindow();if(w!=null){w.setLayout(-1,-1);w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);w.setStatusBarColor(bg);w.setNavigationBarColor(bg);}
     }
+    private String networkFailure(){return relayAvailable?"Could not establish the call. Try another network.":"Could not connect without a relay. Try another network.";}
     private void setStatus(String value){if(status!=null)status.setText(value);}
     private int dp(float value){return Math.round(value*activity.getResources().getDisplayMetrics().density);}
     private LinearLayout column(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);return l;}

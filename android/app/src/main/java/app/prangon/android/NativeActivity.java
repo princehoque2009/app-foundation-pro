@@ -26,9 +26,11 @@ public final class NativeActivity extends Activity {
     private NativeAuthScreen authScreen;
     private NativePushController push;
     private NativeProfileHub profiles;
+    private NativeAdminWorkspace adminWorkspace;
+    private NativeGlobalSearch search;
     private NativeCircles nativeCircles;
     private NativeCalls calls;
-    private String pendingNotification;
+    private String pendingNotification,pendingNotificationRecipient;
     private NativeMessenger messenger;
     private NativeMedia media;
     private NativeSocialExtrasDialog extras;
@@ -105,7 +107,7 @@ public final class NativeActivity extends Activity {
         android.util.Log.e("PrangonStartup",code);
         // Don't expose tokens, exception messages or arbitrary device details.
         try{
-            if(authScreen!=null){authScreen.close();authScreen=null;}closeCalls();closeMessenger();if(profiles!=null){profiles.close();profiles=null;}if(nativeCircles!=null){nativeCircles.close();nativeCircles=null;}if(media!=null){media.close();media=null;}if(extras!=null){extras.clear();extras=null;}
+            if(authScreen!=null){authScreen.close();authScreen=null;}closeCalls();closeMessenger();if(adminWorkspace!=null){adminWorkspace.close();adminWorkspace=null;}if(search!=null){search.close();search=null;}if(profiles!=null){profiles.close();profiles=null;}if(nativeCircles!=null){nativeCircles.close();nativeCircles=null;}if(media!=null){media.close();media=null;}if(extras!=null){extras.clear();extras=null;}
         }catch(RuntimeException|LinkageError ignored){}
         ScrollView safe=new ScrollView(this);safe.setFillViewport(true);LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(32,48,32,32);box.setGravity(Gravity.CENTER_VERTICAL);safe.addView(box);setContentView(safe);
         TextView title=new TextView(this);title.setText("Prangon couldn't start");title.setTextSize(24);box.addView(title);
@@ -167,20 +169,24 @@ public final class NativeActivity extends Activity {
         catch(RuntimeException|LinkageError unavailable){calls=null;android.util.Log.w("PrangonStartup","Call module unavailable: "+unavailable.getClass().getSimpleName());}
     }}
     private NativeCircles circlesUi(){if(nativeCircles==null)nativeCircles=new NativeCircles(this,api,io);return nativeCircles;}
+    private NativeAdminWorkspace adminUi(){if(adminWorkspace==null)adminWorkspace=new NativeAdminWorkspace(this,api,io);return adminWorkspace;}
+    private NativeGlobalSearch searchUi(){if(search==null)search=new NativeGlobalSearch(this,api,io,new NativeGlobalSearch.Host(){public void openProfile(String id){profileUi().showProfile(id);}public void openPost(String id){media().showPost(id);}});return search;}
     private NativeProfileHub profileUi(){if(profiles==null)profiles=new NativeProfileHub(this,api,io,new NativeProfileHub.Host(){
         public void openPost(String id){media().showPost(id);}
         public void openMessage(String id){showTab("Chats");if(messenger!=null)messenger.openFriend(id);}
         public void logout(){signOut();}
         public void openNotificationSettings(){if(push!=null)push.settings();}
+        public View adminEntry(){return adminUi().entryButton();}
+        public void openGlobalSearch(){searchUi().open();}
     });return profiles;}
     private void signOut(){
         accountValidated=false;generation++;root.removeAllViews();content=null;body=null;LinearLayout leaving=column();leaving.setGravity(Gravity.CENTER);root.addView(leaving,new LinearLayout.LayoutParams(-1,-1));add(leaving,label("Signing out…",17,secondary,true));
-        closeCalls();closeMessenger();if(nativeCircles!=null)nativeCircles.clear();if(profiles!=null)profiles.clear();if(media!=null)media.clear();if(extras!=null)extras.clear();
+        closeCalls();closeMessenger();if(adminWorkspace!=null)adminWorkspace.clear();if(search!=null)search.clear();if(nativeCircles!=null)nativeCircles.clear();if(profiles!=null)profiles.clear();if(media!=null)media.clear();if(extras!=null)extras.clear();
         task(()->{if(push!=null)push.disable();api.logout();return true;},ok->{imageCache.clear();loginScreen();},null);
     }
     private void loginScreen(){
         accountValidated=false;
-        closeCalls();closeMessenger();if(nativeCircles!=null)nativeCircles.clear();if(profiles!=null)profiles.clear();if(media!=null)media.clear();if(extras!=null)extras.clear();imageCache.clear();if(push!=null&&!api.signedIn())push.clearLocal();
+        closeCalls();closeMessenger();if(adminWorkspace!=null)adminWorkspace.clear();if(search!=null)search.clear();if(nativeCircles!=null)nativeCircles.clear();if(profiles!=null)profiles.clear();if(media!=null)media.clear();if(extras!=null)extras.clear();imageCache.clear();if(push!=null&&!api.signedIn())push.clearLocal();
         if(authScreen!=null)authScreen.close();
         generation++;root.removeAllViews();content=null;body=null;
         authScreen=new NativeAuthScreen(this,root,api,io,this::validateAndOpen);authScreen.show();
@@ -190,11 +196,11 @@ public final class NativeActivity extends Activity {
         if(authScreen!=null)authScreen.acceptCallback(intent.getData());else openPendingNotification();
     }
     private void rememberPushIntent(Intent intent){
-        String id=intent==null?null:intent.getStringExtra("prangon_notification_id");if(id!=null)try{pendingNotification=SupabaseApi.uuid(id);}catch(Exception ignored){}
+        String id=intent==null?null:intent.getStringExtra("prangon_notification_id");if(id!=null)try{pendingNotification=SupabaseApi.uuid(id);String recipient=intent.getStringExtra("prangon_notification_recipient");pendingNotificationRecipient=recipient==null?null:SupabaseApi.uuid(recipient);}catch(Exception ignored){pendingNotification=null;pendingNotificationRecipient=null;}
     }
     private void openPendingNotification(){
         if(pendingNotification==null||!accountValidated||api==null||!api.signedIn()||api.recoverySession()||body==null)return;
-        String id=pendingNotification;pendingNotification=null;showTab("Inbox");
+        String id=pendingNotification,recipient=pendingNotificationRecipient;pendingNotification=null;pendingNotificationRecipient=null;if(recipient!=null&&!recipient.equals(api.userId()))return;showTab("Inbox");
         task(()->api.notification(id),n->{apiSafeMarkRead(id,n);},null);
     }
     private void apiSafeMarkRead(String id,JSONObject n){task(()->{api.markRead(id);return true;},ok->openAlert(n),null);}
@@ -229,7 +235,7 @@ public final class NativeActivity extends Activity {
     private void home(String cursor){
         if(cursor==null){loading();}
         task(()->api.feed(cursor),posts->{
-            if(cursor==null){content.removeAllViews();try{add(content,media().entryRow());gap(content,11);}catch(RuntimeException|LinkageError unavailable){android.util.Log.w("PrangonStartup","Media entry unavailable: "+unavailable.getClass().getSimpleName());}LinearLayout composer=surface(content);add(composer,label("Share something new",17,text,true));gap(composer,10);LinearLayout actions=row();actions.addView(button("Create a post",true,()->media().showCreator("post")),new LinearLayout.LayoutParams(0,dp(46),1));hgap(actions,8);actions.addView(button("Notes",false,()->extras().openNotes()),new LinearLayout.LayoutParams(0,dp(46),1));add(composer,actions);gap(content,2);add(content,label("Latest posts",18,text,true));gap(content,12);}
+            if(cursor==null){content.removeAllViews();add(content,button("⌕  Search Prangon",false,()->searchUi().open()));gap(content,10);try{add(content,media().entryRow());gap(content,11);}catch(RuntimeException|LinkageError unavailable){android.util.Log.w("PrangonStartup","Media entry unavailable: "+unavailable.getClass().getSimpleName());}LinearLayout composer=surface(content);add(composer,label("Share something new",17,text,true));gap(composer,10);LinearLayout actions=row();actions.addView(button("Create a post",true,()->media().showCreator("post")),new LinearLayout.LayoutParams(0,dp(46),1));hgap(actions,8);actions.addView(button("Notes",false,()->extras().openNotes()),new LinearLayout.LayoutParams(0,dp(46),1));add(composer,actions);gap(content,2);add(content,label("Latest posts",18,text,true));gap(content,12);}
             if(posts.length()==0&&cursor==null)empty("You're all caught up","New public posts will appear here.");
             for(int i=0;i<posts.length();i++)postCard(posts.getJSONObject(i),true);
             if(posts.length()==20){String next=str(posts.getJSONObject(posts.length()-1),"created_at");TextView more=button("Load more",false,()->{View last=content.getChildAt(content.getChildCount()-1);content.removeView(last);home(next);});add(content,more);}
@@ -309,9 +315,9 @@ public final class NativeActivity extends Activity {
                 String id=SupabaseApi.uuid(path.get(1));showTab("Chats");messenger.openGroup(id);return;
             }
             if(path.size()==1&&path.get(0).equals("messages")){
-                String call=u.getQueryParameter("call"),friend=u.getQueryParameter("friend"),group=u.getQueryParameter("group");
+                String call=u.getQueryParameter("call"),friend=u.getQueryParameter("friend"),group=u.getQueryParameter("group"),conversation=u.getQueryParameter("conversation");
                 if(call!=null){ensureCalls();if(calls!=null)calls.openInvite(SupabaseApi.uuid(call));else message("Calls unavailable on this device.");return;}
-                showTab("Chats");if(group!=null){if(NativeFeatures.PRIVATE_CHAT_MIGRATION_READY)messenger.openGroup(SupabaseApi.uuid(group));else message("Group messages require the staged server update.");}else if(friend!=null)messenger.openFriend(SupabaseApi.uuid(friend));return;
+                showTab("Chats");if(group!=null){if(NativeFeatures.PRIVATE_CHAT_MIGRATION_READY)messenger.openGroup(SupabaseApi.uuid(group));else message("Group messages require the staged server update.");}else if(conversation!=null)messenger.openConversation(SupabaseApi.uuid(conversation));else if(friend!=null)messenger.openFriend(SupabaseApi.uuid(friend));return;
             }
             if(path.size()==1&&path.get(0).equals("circles")){String id=u.getQueryParameter("circle");if(id!=null){circlesUi().openCircle(SupabaseApi.uuid(id));return;}showTab("Circles");return;}
         }catch(Exception ignored){}
@@ -326,9 +332,9 @@ public final class NativeActivity extends Activity {
             io.execute(()->{try{api.validateActiveAccount();}catch(SupabaseApi.ApiError ex){if(ex.status==401||ex.status==403)runOnUiThread(()->{if(g==generation&&!isFinishing()){api.clear();loginScreen();message(ex.getMessage());}});}catch(Exception ignored){}});
         }
     }
-    @Override protected void onPause(){if(calls!=null)calls.pause();if(messenger!=null)messenger.pause();if(media!=null)media.pause();super.onPause();}
+    @Override protected void onPause(){if(extras!=null)extras.pause();if(calls!=null)calls.pause();if(messenger!=null)messenger.pause();if(media!=null)media.pause();super.onPause();}
     @Override public void onBackPressed(){if(!opened){super.onBackPressed();return;}if(authScreen!=null){if(authScreen.back())return;super.onBackPressed();return;}if(!accountValidated)return;if(calls!=null&&calls.back())return;if(messenger!=null&&messenger.back())return;if(detailTitle!=null)showTab(tab);else if(!"Home".equals(tab)&&api.signedIn())showTab("Home");else super.onBackPressed();}
-    @Override protected void onDestroy(){if(push!=null)push.close();if(authScreen!=null)authScreen.close();closeCalls();closeMessenger();if(profiles!=null)profiles.close();if(nativeCircles!=null)nativeCircles.close();if(media!=null)media.close();if(extras!=null)extras.clear();io.shutdownNow();imageIo.shutdownNow();imageCache.clear();super.onDestroy();}
+    @Override protected void onDestroy(){if(push!=null)push.close();if(authScreen!=null)authScreen.close();closeCalls();closeMessenger();if(adminWorkspace!=null)adminWorkspace.close();if(search!=null)search.close();if(profiles!=null)profiles.close();if(nativeCircles!=null)nativeCircles.close();if(media!=null)media.close();if(extras!=null)extras.clear();io.shutdownNow();imageIo.shutdownNow();imageCache.clear();super.onDestroy();}
     /** Native vector nav icons (Canvas strokes, no web fonts/images). */
     private final class Glyph extends View {
         private final String name;private final Paint p=new Paint(3);

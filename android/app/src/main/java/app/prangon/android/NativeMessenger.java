@@ -106,6 +106,10 @@ final class NativeMessenger {
         add(main,statusView("Opening conversation…"));
         run(g,()->{chat.validateAccount();return chat.openFriend(userId);},c->{loading=false;showThread(c);},e->{loading=false;showList();setListStatus(error(e));});schedule();
     }
+    void openConversation(String id){
+        if(closed||sending||pending!=null)return;started=true;final int g=++generation;selected=null;loading=true;main.removeAllViews();setTitle("Messages",this::leaveThread,null);add(main,statusView("Opening conversation…"));
+        run(g,()->{chat.validateAccount();return chat.openConversation(id);},result->{loading=false;showThread(result);},e->{loading=false;showList();setListStatus(error(e));});schedule();
+    }
     void openGroup(String id){
         if(!NativeFeatures.PRIVATE_CHAT_MIGRATION_READY){message("Group chat needs the staged server update.");return;}
         if(closed||sending||pending!=null)return;started=true;final int g=++generation;selected=null;loading=true;main.removeAllViews();setTitle("Group",this::leaveThread,null);add(main,statusView("Opening group…"));

@@ -26,6 +26,8 @@ final class NativePushController {
  private static Driver loadDriver(){try{return (Driver)Class.forName("app.prangon.android.FcmNativePushDriver").getDeclaredConstructor().newInstance();}catch(Exception|LinkageError e){return null;}}
  private static SharedPreferences prefs(Context c){return c.getApplicationContext().getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
  static String installation(Context c){synchronized(LOCK){SharedPreferences p=prefs(c);String id=p.getString("installation_id",null);if(id==null){id=UUID.randomUUID().toString();p.edit().putString("installation_id",id).commit();}return id;}}
+ static boolean previews(Context c,String user){return opted(c,user)&&user.equals(prefs(c).getString("preview_user",""));}
+ static void previews(Context c,String user,boolean enabled){if(enabled&&opted(c,user))prefs(c).edit().putString("preview_user",user).commit();else{prefs(c).edit().remove("preview_user").commit();NativeNotificationTickets.clear(c);}}
  static boolean opted(Context c,String user){return user!=null&&!user.isEmpty()&&user.equals(prefs(c).getString("opted_user",""));}
  static boolean permission(Context c){if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return false;if(Build.VERSION.SDK_INT>=24){NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null&&!nm.areNotificationsEnabled())return false;}return true;}
  static void register(Context c,SupabaseApi api,String token,String expectedUser)throws Exception{
@@ -53,9 +55,12 @@ final class NativePushController {
  }
  void settings(){
   if(driver==null){new AlertDialog.Builder(activity).setTitle("Native notifications").setMessage(status()).setPositiveButton("OK",null).show();return;}
-  AlertDialog.Builder b=new AlertDialog.Builder(activity).setTitle("Notifications").setMessage(status()).setNegativeButton("Close",null);
-  if(opted(activity,api.userId())&&permission(activity))b.setPositiveButton("Disable",(d,w)->io.execute(this::disable));
-  else b.setPositiveButton("Enable",(d,w)->enable());
+  if(!opted(activity,api.userId())||!permission(activity)){new AlertDialog.Builder(activity).setTitle("Notifications").setMessage(status()).setNegativeButton("Close",null).setPositiveButton("Enable",(d,w)->enable()).show();return;}
+  final String user=api.userId();
+  String detail=status()+"\n\nMessage previews and quick actions are "+(NativeFeatures.RICH_CHAT_NOTIFICATIONS_READY?(previews(activity,user)?"on (unlocked device only).":"off. Lock-screen text remains generic."):"not yet configured.");
+  AlertDialog.Builder b=new AlertDialog.Builder(activity).setTitle("Notifications").setMessage(detail).setNegativeButton("Close",null)
+    .setPositiveButton("Disable",(d,w)->io.execute(this::disable));
+  if(NativeFeatures.RICH_CHAT_NOTIFICATIONS_READY)b.setNeutralButton(previews(activity,user)?"Hide previews":"Show previews",(d,w)->{if(previews(activity,user))previews(activity,user,false);else new AlertDialog.Builder(activity).setTitle("Show message previews?").setMessage("Prangon will display decoded message text and reply/like actions when your device is unlocked. On the lock screen only a generic alert appears.").setNegativeButton("Cancel",null).setPositiveButton("Show previews",(x,y)->previews(activity,user,true)).show();});
   b.show();
  }
  void enable(){
@@ -102,7 +107,7 @@ final class NativePushController {
   try{unregister(activity,api,user);}catch(Exception ignored){}
  }
  void clearLocal(){
-  prefs(activity).edit().remove("opted_user").remove("registered_at").commit();
+  prefs(activity).edit().remove("opted_user").remove("registered_at").remove("preview_user").commit();NativeNotificationTickets.clear(activity);
   if(driver!=null){try{driver.autoInit(false);}catch(Exception|LinkageError ignored){}}
   NotificationManager nm=(NotificationManager)activity.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)nm.cancelAll();
  }

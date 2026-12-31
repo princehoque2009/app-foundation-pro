@@ -112,6 +112,9 @@ final class NativeContentApi {
    api.auth("POST","/rest/v1/story_reactions?on_conflict=story_id%2Cuser_id",jsonBytes(json("story_id",story,"user_id",viewer,"reaction",emoji)),"application/json","resolution=merge-duplicates,return=minimal");return emoji;
  }
  static JSONObject publish(SupabaseApi api,String viewer,String mode,String audience,String caption,List<Asset> assets)throws Exception{
+   return publish(api,viewer,mode,audience,caption,assets,null);
+ }
+ static JSONObject publish(SupabaseApi api,String viewer,String mode,String audience,String caption,List<Asset> assets,JSONObject storyMusic)throws Exception{
    viewer(api,viewer);api.ensureCanPost();viewer(api,viewer);
    if(!Arrays.asList("post","story","reel").contains(mode)||!Arrays.asList(PUBLIC,CLOSE).contains(audience))throw new IllegalArgumentException("Choose a supported content type and audience");
    boolean story="story".equals(mode),reel="reel".equals(mode),restricted=CLOSE.equals(audience);if(restricted&&!NativeFeatures.CLOSE_FRIENDS_MEDIA_READY)throw new SupabaseApi.ApiError(403,"Close Friends media is not configured.");caption=caption==null?"":caption.trim();
@@ -121,6 +124,8 @@ final class NativeContentApi {
    if(!story&&!reel&&caption.isEmpty()&&assets.isEmpty())throw new IllegalArgumentException("Write something or select media");
    for(Asset a:assets){if(a==null||a.file==null||!a.file.isFile()||a.file.length()<=0||a.file.length()>MAX_FILE||(!photoMime(a.mime)&&!videoMime(a.mime)))throw new IllegalArgumentException("Each supported media file must be 50 MB or less");
      if(story&&"video".equals(a.kind)&&(a.durationMs<=0||a.durationMs>30_000))throw new IllegalArgumentException("Story videos must be 30 seconds or less. Trim before sharing.");}
+   if(storyMusic!=null&&!story)throw new IllegalArgumentException("Music is available for Stories only.");
+   JSONObject safeMusic=NativeMusicMetadata.safeWire(storyMusic);
    String id=UUID.randomUUID().toString(),kind=story?"story":"post";
    ArrayList<Uploaded> uploaded=new ArrayList<>();boolean inserted=false,uncertain=false;String table=story?"stories":"posts";
    try{
@@ -139,6 +144,7 @@ final class NativeContentApi {
        JSONObject overlay=json("id",UUID.randomUUID().toString(),"text",caption,"x",50,"y",82,"color","#FFFFFF","fontStyle","modern","fontSize",22,"bold",true,"italic",false);
        row.put("text_overlay",caption);row.put("text_style",json("texts",new JSONArray().put(overlay),"drawings",new JSONArray()));
      }
+     if(story&&safeMusic!=null)row.put("sticker_data",NativeMusicMetadata.mergeStickerData(row.optJSONObject("sticker_data"),safeMusic));
      JSONObject result;
      try{result=api.insert(table,row);inserted=true;}
      catch(Exception insertError){

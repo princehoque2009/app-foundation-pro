@@ -7,6 +7,8 @@ repositories {
  else { mavenCentral(); google() }
 }
 sourceSets.main.java.srcDirs=['../app/src/main/java']
+sourceSets.test.java.srcDirs += ['../app/src/fcm/java']
+sourceSets.test.java.exclude '**/PrangonFirebaseService.java', '**/FcmNativePushDriver.java'
 dependencies {
  compileOnly files(sdkHome+'/platforms/android-35/android.jar')
  testImplementation files(sdkHome+'/platforms/android-35/android.jar')
@@ -30,6 +32,8 @@ test {
  testLogging{events 'passed','failed','skipped';exceptionFormat 'full'}
  maxHeapSize='768m'
  systemProperty 'robolectric.enabledSdks', (findProperty('testSdks') ?: '23,26,30,35').toString()
+ systemProperty 'prangon.music.dir', file('../app/src/main/assets/music').absolutePath
+ if(findProperty('previewDir'))systemProperty 'prangon.preview.dir',findProperty('previewDir').toString()
  systemProperty 'user.home', layout.buildDirectory.dir('runtime-home').get().asFile.absolutePath
  def runtimeDir=findProperty('robolectricRuntimeDir')
  if(runtimeDir){systemProperty 'robolectric.offline','true';systemProperty 'robolectric.dependency.dir',runtimeDir.toString()}
