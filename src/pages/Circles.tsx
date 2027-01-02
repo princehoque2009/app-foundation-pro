@@ -1,4 +1,3 @@
-import { Seo } from "@/components/seo/Seo";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { useState, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -77,7 +76,7 @@ export default function Circles(){
  const changeMode=(m:Mode)=>{setMode(m);setSearch("");setCategory("All");setPrivacy("all");setShowFilters(false)};
  const empty=(_Icon:any,title:string,desc:string,action?:()=>void,label?:string)=><div className="pc-empty"><h3>{title}</h3><p>{desc}</p>{action&&<button className="pc-secondary" onClick={action}>{label}</button>}</div>;
  if(circleId&&activeCircle)return <InsideCirclePage key={activeCircle.id} circle={activeCircle} userId={user?.id} onBack={closeCircle} initialPostId={initialPostId||undefined}/>;
- return <MainLayout><Seo title="Circles on Prangon" description="Find communities, share ideas and connect with your circles." path="/circles"/>
+ return <MainLayout>
   <div className="prangon-circles">
    {circleId?<>{isLoading?empty(CircleDot,"Loading circle…",""):empty(Users,"Circle unavailable","It may be private, deleted or not available to your account.",closeCircle,"Back to circles")}</>:<>
    <header className="pc-directory-header"><h1>Circles</h1><button className="pc-create-circle" onClick={()=>setShowCreate(true)} aria-label="Create a circle"><Plus/><span>New circle</span></button></header>

@@ -1,5 +1,4 @@
 import { AndroidAppAnnouncement } from "@/components/announcements/AndroidAppAnnouncement";
-import { Seo } from "@/components/seo/Seo";
 import { NewYearCard } from "@/components/newyear/NewYearCard";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Stories } from "@/components/home/Stories";
@@ -58,7 +57,6 @@ const Home = () => {
 
   return (
     <MainLayout>
-      <Seo title="Prangon: Next-Generation Social Networking" description="Share moments, create reels, join private Circles and chat in real time on Prangon" path="/" />
       <div className="prangon-feed-layout">
         <div className="prangon-feed-column">
           <h1 className="sr-only">Home feed</h1>

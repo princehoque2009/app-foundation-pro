@@ -1,4 +1,3 @@
-import { Seo } from "@/components/seo/Seo";
 import { ReelCard } from "@/components/reels/ReelCard";
 import { usePosts } from "@/hooks/usePosts";
 import { Loader2, ArrowLeft, ChevronUp, ChevronDown, Video } from "lucide-react";
@@ -52,7 +51,6 @@ const Reels = () => {
 
   return (
     <div className="reels-screen">
-      <Seo title="Prangon Reels: Short-Form Video Feed" description="Watch and create short-form vertical videos on Prangon Reels." path="/reels" />
       <header className="reels-chrome">
         <button onClick={() => navigate("/")} aria-label="Back to home" className="reels-icon"><ArrowLeft size={22} /></button>
         <h1>Reels</h1>

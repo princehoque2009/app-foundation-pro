@@ -13,6 +13,7 @@ import { useDeviceEnforcement } from "@/hooks/useDeviceEnforcement";
 import { AppSettingsProvider } from "@/contexts/AppSettingsContext";
 import { RolesProvider } from "@/contexts/RolesContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { RouteSeo } from "@/components/seo/Seo";
 import { FeatureGate } from "@/components/layout/FeatureGate";
 import { SplashScreen } from "@/components/SplashScreen";
 import { useSessionTimeout } from "@/hooks/useSessionTimeout";
@@ -157,6 +158,7 @@ const App = () => {
           )}
           <BrowserRouter future={{ v7_startTransition: true }}>
             <RouteScrollReset />
+            <RouteSeo />
             {!showSplash && !showOnboarding && anniversaryActive && showAnniversary && (
               <AnniversaryModal onClose={() => setShowAnniversary(false)} />
             )}
@@ -171,7 +173,7 @@ const App = () => {
                   <Suspense fallback={<RouteLoading />}>
                     <Routes>
                     <Route path="/auth" element={<Auth />} />
-                    <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+                    <Route path="/" element={<ProtectedRoute unauthenticated={isNativeAndroid ? undefined : <Auth publicHome />}><Home /></ProtectedRoute>} />
                     <Route path="/reels" element={<ProtectedRoute><Reels /></ProtectedRoute>} />
                     <Route path="/create" element={<ProtectedRoute><Create /></ProtectedRoute>} />
                     <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />

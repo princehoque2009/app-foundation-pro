@@ -7,7 +7,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { EditProfileDialog } from "@/components/profile/EditProfileDialog";
 import { ProfileAboutSection } from "@/components/profile/ProfileAboutSection";
 import { LiveInsights } from "@/components/profile/LiveInsights";
-import { Seo } from "@/components/seo/Seo";
 import { ProfileHeader } from "@/components/profile/ProfileHeader";
 import { ProfileTabs } from "@/components/profile/ProfileTabs";
 import { ProfileContentGrid } from "@/components/profile/ProfileContentGrid";
@@ -101,7 +100,6 @@ const Profile = () => {
 
   return (
     <MainLayout>
-      <Seo title="Your Profile on Prangon" description="View and manage your Prangon profile, posts, reels and activity." path="/profile" />
       <div className="prangon-profile-page max-w-screen-lg mx-auto min-h-screen">
         <ProfileHeader profile={profile} userId={user?.id || ""} isOwner={true} postsCount={posts?.length || 0} onEditClick={() => setIsEditDialogOpen(true)} onAnalyticsClick={() => setShowAnalytics(!showAnalytics)} onAboutClick={() => setShowAbout(!showAbout)} isLoading={profileLoading} />
         {showAnalytics && <div className="px-4 sm:px-6 py-4"><LiveInsights profileViews={100} profileViewsChange={10} contentReach={totalReactions*3} contentReachChange={5} totalReactions={totalReactions} reactionsChange={10} totalShares={10} sharesChange={5} /></div>}

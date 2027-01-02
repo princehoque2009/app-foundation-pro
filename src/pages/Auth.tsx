@@ -1,6 +1,6 @@
 import { verificationRedirectUrl } from "@/lib/platform";
 import { useState, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -52,7 +52,7 @@ const loginSchema = z.object({
 
 type SignupStep = "auth" | "identity" | "profile" | "complete";
 
-const Auth = () => {
+const Auth = ({ publicHome = false }: { publicHome?: boolean }) => {
   const [isLogin, setIsLogin] = useState(true);
   const [signupStep, setSignupStep] = useState<SignupStep>("auth");
   const [searchParams] = useSearchParams();
@@ -332,6 +332,13 @@ const Auth = () => {
               <Sparkles className="absolute -top-1 -right-1 h-4 w-4 text-primary" />
             </motion.div>
             
+            {publicHome && (
+              <div className="mt-3 space-y-1">
+                <h1 className="text-xl font-semibold leading-tight">Prangon (প্রাঙ্গণ)</h1>
+                <p className="text-sm text-muted-foreground">Share moments, discover reels, message friends and join Circles.</p>
+              </div>
+            )}
+
             {/* Progress bar for signup */}
             {!isLogin && (
               <div className="mt-4 px-4">
@@ -407,6 +414,7 @@ const Auth = () => {
                       />
                       <button
                         type="button"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
                         onClick={() => setShowPassword(!showPassword)}
                         className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground/50 hover:text-foreground"
                       >
@@ -469,6 +477,7 @@ const Auth = () => {
                         />
                         <button
                           type="button"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
                           onClick={() => setShowPassword(!showPassword)}
                           className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground/50"
                         >
@@ -620,6 +629,14 @@ const Auth = () => {
           </div>
         </div>
 
+        {publicHome && (
+          <nav aria-label="About Prangon" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-muted-foreground mt-4">
+            <Link to="/about" className="hover:underline">About Prangon</Link>
+            <Link to="/community-standards" className="hover:underline">Community Standards</Link>
+            <Link to="/cookies-policy" className="hover:underline">Cookies Policy</Link>
+            <Link to="/manage-info" className="hover:underline">Manage information</Link>
+          </nav>
+        )}
         {/* Support email */}
         <p className="text-center text-xs text-muted-foreground mt-4">
           Need help?{" "}

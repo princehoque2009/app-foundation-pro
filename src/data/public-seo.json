@@ -1,0 +1,22 @@
+{
+  "/": {
+    "title": "Prangon (প্রাঙ্গণ) | Social Networking, Reels & Messaging",
+    "description": "Prangon is a social networking app to share photos, videos and stories, discover reels, connect with friends through messaging and join Circles."
+  },
+  "/about": {
+    "title": "About Prangon | Our Story and Community",
+    "description": "Learn about Prangon, a social networking platform for sharing moments, discovering reels, connecting with friends and building communities."
+  },
+  "/community-standards": {
+    "title": "Prangon Community Standards",
+    "description": "Read the Prangon community standards covering authenticity, privacy, dignity, prohibited content, reporting and enforcement."
+  },
+  "/cookies-policy": {
+    "title": "Prangon Cookies Policy",
+    "description": "Learn how Prangon uses cookies for authentication, preferences and analytics, and how you can manage them."
+  },
+  "/manage-info": {
+    "title": "Manage Your Information on Prangon",
+    "description": "Learn how to access, download, edit or delete your Prangon account information."
+  }
+}

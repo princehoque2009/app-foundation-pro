@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
-import { Seo } from "@/components/seo/Seo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -63,7 +62,6 @@ const Anniversary = () => {
   ] : [];
   const slide = wrapSlides[step];
   return <MainLayout>
-    <Seo title="PRANGON v2.0: Anniversary Edition" description="One year. All of us. Earn anniversary collectibles, explore your personal Prangon Wrapped and seal a private Time Capsule." path="/anniversary" />
     <div className="anniversary-page">
       <header className="anniversary-hero">
         <img src={sculpture} alt="Sculptural glass Prangon 2.0 anniversary edition" width={1536} height={1024} className="anniversary-hero-art" />

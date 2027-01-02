@@ -8,6 +8,7 @@ import Maintenance from "@/pages/Maintenance";
 
 interface ProtectedRouteProps {
   children: ReactNode;
+  unauthenticated?: ReactNode;
   requireAdmin?: boolean;
   requireModerator?: boolean;
   requireAdvisor?: boolean;
@@ -17,6 +18,7 @@ interface ProtectedRouteProps {
 
 export const ProtectedRoute = ({
   children,
+  unauthenticated,
   requireAdmin = false,
   requireModerator = false,
   requireAdvisor = false,
@@ -44,7 +46,7 @@ export const ProtectedRoute = ({
 
   // Redirect to auth if not logged in
   if (!user) {
-    return <Navigate to="/auth" replace state={{ from: location }} />;
+    return unauthenticated ?? <Navigate to="/auth" replace state={{ from: location }} />;
   }
 
   if(restriction.isLoading) return <div className="flex min-h-screen items-center justify-center bg-background"><p className="text-sm text-muted-foreground">Checking account access…</p></div>;
